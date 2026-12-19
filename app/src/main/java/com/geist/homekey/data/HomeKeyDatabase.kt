@@ -113,7 +113,19 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                 dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
             }
 
+            val bundledCid = com.geist.homekey.network.PlaidBuildDefaults.defaultClientId()
+            val bundledSec = com.geist.homekey.network.PlaidBuildDefaults.defaultSecret()
+            val plaidBackfill = buildList {
+                if (bundledCid.isNotBlank() && existingSettings["plaidClientId"].isNullOrBlank()) {
+                    add(AppSettingEntity("plaidClientId", bundledCid))
+                }
+                if (bundledSec.isNotBlank() && existingSettings["plaidSecret"].isNullOrBlank()) {
+                    add(AppSettingEntity("plaidSecret", bundledSec))
+                }
+            }
+
             val mergedSettings = SeedData.defaultSettings().filter { it.key !in existingSettings } +
+                plaidBackfill +
                 listOf(
                     AppSettingEntity("seeded_v1", "true"),
                     AppSettingEntity("seeded_accounts_v2", "true"),

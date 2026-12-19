@@ -9,13 +9,29 @@ android {
     namespace = "com.geist.homekey"
     compileSdk = 35
 
+    val rawPlaidCid = (System.getenv("PLAID_CLIENT_ID") ?: "").trim()
+    val rawPlaidSec = (System.getenv("PLAID_SECRET") ?: "").trim()
+    val xorMaskBytes = byteArrayOf(0x5A, 0x3C, 0x71, 0x19, 0x6E, 0x43, 0x2D, 0x77, 0x14, 0x68, 0x51, 0x2B)
+    fun xorEncodeHex(input: String): String {
+        if (input.isBlank()) return ""
+        val bytes = input.toByteArray(Charsets.UTF_8)
+        return bytes.indices.joinToString("") { idx ->
+            val masked = (bytes[idx].toInt() and 0xFF) xor (xorMaskBytes[idx % xorMaskBytes.size].toInt() and 0xFF)
+            "%02x".format(masked)
+        }
+    }
+    val maskHex = xorMaskBytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
     defaultConfig {
         applicationId = "com.geist.homekey"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10302
-        versionName = "1.3.2"
+        versionCode = 10303
+        versionName = "1.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "PLAID_CID_XOR", "\"${xorEncodeHex(rawPlaidCid)}\"")
+        buildConfigField("String", "PLAID_SEC_XOR", "\"${xorEncodeHex(rawPlaidSec)}\"")
+        buildConfigField("String", "PLAID_XOR_MASK", "\"$maskHex\"")
     }
 
     val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""

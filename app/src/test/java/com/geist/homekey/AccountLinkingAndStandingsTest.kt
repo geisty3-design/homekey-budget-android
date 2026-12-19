@@ -6,6 +6,7 @@ import com.geist.homekey.data.SeedData
 import com.geist.homekey.domain.BankStatementParser
 import com.geist.homekey.domain.WhereIStandAnalyzer
 import com.geist.homekey.network.LiveBankConnectorClient
+import com.geist.homekey.network.PlaidBuildDefaults
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -14,6 +15,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountLinkingAndStandingsTest {
+
+    @Test
+    fun xorDecoder_roundTripsSamplePlaidCredentials() {
+        val mask = byteArrayOf(0x5A, 0x3C, 0x71, 0x19)
+        val maskHex = mask.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val sample = "sample_plaid_hex_0123456789abcdef"
+        val encodedHex = sample.toByteArray(Charsets.UTF_8).indices.joinToString("") { idx ->
+            val b = sample.toByteArray(Charsets.UTF_8)[idx].toInt() and 0xFF
+            val m = mask[idx % mask.size].toInt() and 0xFF
+            "%02x".format(b xor m)
+        }
+        assertEquals(sample, PlaidBuildDefaults.decodeXorHex(encodedHex, maskHex))
+    }
 
     @Test
     fun plaidParser_mapsAccountsCreditLimitsAndTransactionsSyncSignConvention() {

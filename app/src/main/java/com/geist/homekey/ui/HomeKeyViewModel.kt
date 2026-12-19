@@ -436,8 +436,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     // 1. Official Plaid Bank Linking (In-App Plaid Link Modal, Chrome Hosted OAuth, & Sandbox Instant Demo)
     fun launchInAppPlaidLink(environment: String, clientId: String, secret: String) {
         val cleanEnv = environment.trim().ifBlank { "production" }
-        val cleanId = clientId.trim()
-        val cleanSec = secret.trim()
+        val cleanId = clientId.trim().ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultClientId() }
+        val cleanSec = secret.trim().ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultSecret() }
         if (cleanId.isBlank() || cleanSec.isBlank()) {
             postBanner("Enter your Plaid client_id and secret first.")
             return
@@ -451,18 +451,37 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     AppSettingEntity("plaidSecret", cleanSec),
                 )
             )
-            LiveBankConnectorClient.createPlaidLinkToken(
+            var resolvedEnv = cleanEnv
+            var autoSwitchedNote = ""
+            var tokenResult = LiveBankConnectorClient.createPlaidLinkToken(
                 clientId = cleanId,
                 secret = cleanSec,
                 environment = cleanEnv,
-            ).fold(
+            )
+            val firstErr = tokenResult.exceptionOrNull()?.message.orEmpty()
+            if (tokenResult.isFailure && firstErr.contains("INVALID_API_KEYS", ignoreCase = true)) {
+                val altEnv = if (cleanEnv == "production") "sandbox" else "production"
+                val retryResult = LiveBankConnectorClient.createPlaidLinkToken(
+                    clientId = cleanId,
+                    secret = cleanSec,
+                    environment = altEnv,
+                )
+                if (retryResult.isSuccess) {
+                    resolvedEnv = altEnv
+                    tokenResult = retryResult
+                    dao.upsertSetting(AppSettingEntity("plaidEnvironment", altEnv))
+                    autoSwitchedNote = "Auto-detected Plaid ${altEnv.replaceFirstChar { it.uppercase() }} key."
+                }
+            }
+
+            tokenResult.fold(
                 onSuccess = { session ->
                     dao.upsertSetting(AppSettingEntity("plaidPendingLinkToken", session.linkToken))
                     _session.value = _session.value.copy(
                         cloud = _session.value.cloud.copy(
                             isBankSyncing = false,
-                            activePlaidLinkSession = session,
-                            statusBanner = "",
+                            activePlaidLinkSession = session.copy(environment = resolvedEnv),
+                            statusBanner = autoSwitchedNote,
                         )
                     )
                 },
@@ -494,7 +513,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val env = dao.getSettingValue("plaidEnvironment")?.ifBlank { "production" } ?: "production"
             val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultClientId() }
             val secret = dao.getSettingValue("plaidSecret").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultSecret() }
             dao.upsertSetting(AppSettingEntity("plaidPendingLinkToken", ""))
 
             LiveBankConnectorClient.exchangePlaidPublicToken(
@@ -531,8 +552,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun connectPlaidSandboxDemoBank(clientId: String, secret: String) {
-        val cleanId = clientId.trim()
-        val cleanSec = secret.trim()
+        val cleanId = clientId.trim().ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultClientId() }
+        val cleanSec = secret.trim().ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultSecret() }
         if (cleanId.isBlank() || cleanSec.isBlank()) return
         setBankSyncing(true, "Creating Plaid Sandbox demo bank connection...")
         viewModelScope.launch(Dispatchers.IO) {
@@ -560,7 +581,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             if (pendingLinkToken.isBlank()) return@launch
             val env = dao.getSettingValue("plaidEnvironment")?.ifBlank { "production" } ?: "production"
             val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultClientId() }
             val secret = dao.getSettingValue("plaidSecret").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultSecret() }
             if (clientId.isBlank() || secret.isBlank()) return@launch
 
             if (!silent) setBankSyncing(true, "Checking Plaid session completed in Chrome...")
@@ -670,7 +693,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     fun refreshLinkedBankFeeds(silent: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultClientId() }
             val secret = dao.getSettingValue("plaidSecret").orEmpty()
+                .ifBlank { com.geist.homekey.network.PlaidBuildDefaults.defaultSecret() }
             val savedItems = LiveBankConnectorClient.parseSavedPlaidItems(dao.getSettingValue("plaidLinkedItemsJson"))
             if (savedItems.isEmpty() || clientId.isBlank() || secret.isBlank()) {
                 if (!silent) postBanner("Tap 'Link with Plaid' or 'Import CSV/OFX' to connect your accounts.")

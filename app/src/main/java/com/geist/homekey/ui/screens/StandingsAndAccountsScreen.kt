@@ -840,14 +840,20 @@ private fun PlaidConnectDialog(
     onClaimChromeSession: () -> Unit,
     onUnlinkItem: (String) -> Unit,
 ) {
-    var env by remember {
+    var env by remember(state.settings["plaidEnvironment"]) {
         mutableStateOf(state.settings["plaidEnvironment"]?.takeIf { it.isNotBlank() } ?: "production")
     }
-    var clientId by remember {
-        mutableStateOf(state.settings["plaidClientId"].orEmpty())
+    var clientId by remember(state.settings["plaidClientId"]) {
+        mutableStateOf(
+            state.settings["plaidClientId"]?.takeIf { it.isNotBlank() }
+                ?: com.geist.homekey.network.PlaidBuildDefaults.defaultClientId()
+        )
     }
-    var secret by remember {
-        mutableStateOf(state.settings["plaidSecret"].orEmpty())
+    var secret by remember(state.settings["plaidSecret"]) {
+        mutableStateOf(
+            state.settings["plaidSecret"]?.takeIf { it.isNotBlank() }
+                ?: com.geist.homekey.network.PlaidBuildDefaults.defaultSecret()
+        )
     }
 
     AlertDialog(
@@ -864,6 +870,24 @@ private fun PlaidConnectDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                if (clientId.isNotBlank() && secret.isNotBlank()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "✓ Your Plaid client_id & secret are pre-loaded — just tap Launch Plaid Link below (HomeKey auto-detects Production vs Sandbox).",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
                 }
 
                 if (linkedItems.isNotEmpty()) {
