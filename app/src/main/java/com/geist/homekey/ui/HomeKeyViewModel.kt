@@ -13,22 +13,28 @@ import com.geist.homekey.BuildConfig
 import com.geist.homekey.data.AppSettingEntity
 import com.geist.homekey.data.BudgetCategoryEntity
 import com.geist.homekey.data.BudgetTransactionEntity
+import com.geist.homekey.data.FinancialAccountEntity
 import com.geist.homekey.data.GoogleSyncAccountEntity
 import com.geist.homekey.data.HomeKeyDatabase
 import com.geist.homekey.data.HouseDepositEntity
 import com.geist.homekey.data.HouseGoalEntity
 import com.geist.homekey.data.RecurringBillEntity
 import com.geist.homekey.data.SeedData
+import com.geist.homekey.domain.BankStatementParser
 import com.geist.homekey.domain.CashToCloseBreakdown
 import com.geist.homekey.domain.CutbackSimulationResult
 import com.geist.homekey.domain.HomeSavingsCalculator
 import com.geist.homekey.domain.MonthlyBudgetSummary
 import com.geist.homekey.domain.MortgageBreakdown
 import com.geist.homekey.domain.SavingsTimelineProjection
+import com.geist.homekey.domain.WhereIStandAnalyzer
+import com.geist.homekey.domain.WhereIStandReport
 import com.geist.homekey.network.AppUpdater
+import com.geist.homekey.network.BankSyncBatchResult
 import com.geist.homekey.network.CloudSyncManager
-import com.geist.homekey.network.LiveMortgageRates
+import com.geist.homekey.network.LiveBankConnectorClient
 import com.geist.homekey.network.LiveMortgageRateClient
+import com.geist.homekey.network.LiveMortgageRates
 import com.geist.homekey.network.ReleaseUpdateInfo
 import com.geist.homekey.network.VaultSerializer
 import com.geist.homekey.widget.HomeKeyWidgetProvider
@@ -41,7 +47,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.BufferedReader
 import java.io.File
+import java.io.InputStreamReader
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -49,6 +57,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 enum class AppTab {
+    STANDINGS,
     HOME_FUND,
     BUDGET,
     SIMULATOR,
@@ -76,6 +85,7 @@ data class MortgagePlaygroundState(
 
 data class CloudAndUpdateUiState(
     val isSyncing: Boolean = false,
+    val isBankSyncing: Boolean = false,
     val statusBanner: String = "",
     val liveRates: LiveMortgageRates? = null,
     val fetchingRates: Boolean = false,
@@ -85,12 +95,13 @@ data class CloudAndUpdateUiState(
 )
 
 data class HomeKeyUiState(
-    val activeTab: AppTab = AppTab.HOME_FUND,
+    val activeTab: AppTab = AppTab.STANDINGS,
     val quickLogRequestedType: String? = null, // EXPENSE | INCOME | HOUSE_DEPOSIT
     val selectedMonthKey: String = YearMonth.now().toString(),
     val isOnline: Boolean = false,
     val pendingOfflineSyncCount: Int = 0,
     val houseGoal: HouseGoalEntity = SeedData.defaultHouseGoal(),
+    val financialAccounts: List<FinancialAccountEntity> = emptyList(),
     val categories: List<BudgetCategoryEntity> = emptyList(),
     val monthTransactions: List<BudgetTransactionEntity> = emptyList(),
     val allTransactionsCount: Int = 0,
@@ -98,6 +109,13 @@ data class HomeKeyUiState(
     val houseDeposits: List<HouseDepositEntity> = emptyList(),
     val googleAccounts: List<GoogleSyncAccountEntity> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
+    val whereIStand: WhereIStandReport = WhereIStandAnalyzer.analyze(
+        goal = SeedData.defaultHouseGoal(),
+        accounts = emptyList(),
+        categories = emptyList(),
+        allTransactions = emptyList(),
+        existingBills = emptyList(),
+    ),
     val cashToClose: CashToCloseBreakdown = HomeSavingsCalculator.computeCashToClose(SeedData.defaultHouseGoal()),
     val baselineTimeline: SavingsTimelineProjection = HomeSavingsCalculator.projectSavingsTimeline(
         currentSaved = 24_500.0,
@@ -131,14 +149,15 @@ private data class CoreDbSnapshot(
 )
 
 private data class MetaDbSnapshot(
-    val accounts: List<GoogleSyncAccountEntity>,
+    val financialAccounts: List<FinancialAccountEntity>,
+    val googleAccounts: List<GoogleSyncAccountEntity>,
     val settings: Map<String, String>,
     val pendingSyncCount: Int,
     val isOnline: Boolean,
 )
 
 private data class LocalSessionState(
-    val activeTab: AppTab = AppTab.HOME_FUND,
+    val activeTab: AppTab = AppTab.STANDINGS,
     val quickLogRequestedType: String? = null,
     val selectedMonthKey: String = YearMonth.now().toString(),
     val simulator: SimulatorControlsState = SimulatorControlsState(),
@@ -152,7 +171,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     private val _session = MutableStateFlow(LocalSessionState())
     private var autoSyncJob: Job? = null
     private var pendingPkceVerifier: String = ""
-    private var pendingOAuthState: String = ""
 
     private val coreDbFlow = combine(
         dao.observeHouseGoal(),
@@ -171,13 +189,15 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private val metaDbFlow = combine(
+        dao.observeFinancialAccounts(),
         dao.observeGoogleAccounts(),
         dao.observeSettings(),
         dao.observePendingSyncCount(),
         CloudSyncManager.observeOnlineStatus(application),
-    ) { accounts, settingsList, pendingCount, online ->
+    ) { finAccounts, googleAccounts, settingsList, pendingCount, online ->
         MetaDbSnapshot(
-            accounts = accounts,
+            financialAccounts = finAccounts,
+            googleAccounts = googleAccounts,
             settings = settingsList.associate { it.key to it.value },
             pendingSyncCount = pendingCount,
             isOnline = online,
@@ -190,6 +210,13 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         _session,
     ) { core, meta, session ->
         val monthTxs = core.allTransactions.filter { it.monthKey == session.selectedMonthKey }
+        val standings = WhereIStandAnalyzer.analyze(
+            goal = core.goal,
+            accounts = meta.financialAccounts,
+            categories = core.categories,
+            allTransactions = core.allTransactions,
+            existingBills = core.bills,
+        )
         val cash = HomeSavingsCalculator.computeCashToClose(core.goal)
         val timeline = HomeSavingsCalculator.projectSavingsTimeline(
             currentSaved = core.goal.currentSavedAmount,
@@ -228,13 +255,15 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             isOnline = meta.isOnline,
             pendingOfflineSyncCount = maxOf(meta.pendingSyncCount, dirtyEdits),
             houseGoal = core.goal,
+            financialAccounts = meta.financialAccounts,
             categories = core.categories,
             monthTransactions = monthTxs,
             allTransactionsCount = core.allTransactions.size,
             recurringBills = core.bills,
             houseDeposits = core.deposits,
-            googleAccounts = meta.accounts,
+            googleAccounts = meta.accountsOrEmpty(),
             settings = meta.settings,
+            whereIStand = standings,
             cashToClose = cash,
             baselineTimeline = timeline,
             monthlyBudget = budgetSummary,
@@ -250,8 +279,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         initialValue = HomeKeyUiState(),
     )
 
+    private fun MetaDbSnapshot.accountsOrEmpty() = googleAccounts
+
     init {
-        // Watch connectivity transitions: when Pixel reconnects online with queued offline edits, auto-flush to cloud!
         viewModelScope.launch(Dispatchers.IO) {
             var wasOnline = false
             CloudSyncManager.observeOnlineStatus(getApplication()).collect { online ->
@@ -260,9 +290,13 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     if (dirty > 0) {
                         scheduleAutoCloudBackup(immediate = true)
                     }
-                    // Refresh live mortgage rates quietly if never fetched
                     if (dao.getSettingValue("cachedLiveRateDate").isNullOrBlank()) {
                         fetchLiveMortgageRates(applyImmediately = false, silent = true)
+                    }
+                    // Auto-refresh SimpleFIN bank accounts quietly on launch if linked
+                    val sfin = dao.getSettingValue("simpleFinAccessUrl").orEmpty()
+                    if (sfin.isNotBlank()) {
+                        refreshLinkedBankFeeds(silent = true)
                     }
                 }
                 wasOnline = online
@@ -310,13 +344,387 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    // Linked Financial Accounts Management
+    fun saveFinancialAccount(
+        existingId: String?,
+        institutionName: String,
+        accountName: String,
+        maskLast4: String,
+        accountType: String,
+        currentBalance: Double,
+        creditLimitOrOriginal: Double,
+        aprPercent: Double,
+        minimumMonthlyPayment: Double,
+        includeInHouseFund: Boolean,
+    ) {
+        if (accountName.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val id = existingId ?: "acct_${UUID.randomUUID().toString().take(10)}"
+            val existing = dao.getAllFinancialAccounts().firstOrNull { it.id == id }
+            val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+            dao.upsertFinancialAccount(
+                FinancialAccountEntity(
+                    id = id,
+                    institutionName = institutionName.trim().ifBlank { "Bank" },
+                    accountName = accountName.trim(),
+                    maskLast4 = maskLast4.trim().takeLast(4),
+                    accountType = accountType,
+                    currentBalance = currentBalance.coerceAtLeast(0.0),
+                    creditLimitOrOriginalPrincipal = creditLimitOrOriginal.coerceAtLeast(0.0),
+                    aprPercent = aprPercent.coerceAtLeast(0.0),
+                    minimumMonthlyPayment = minimumMonthlyPayment.coerceAtLeast(0.0),
+                    connectionSource = existing?.connectionSource ?: "MANUAL",
+                    externalAccountId = existing?.externalAccountId.orEmpty(),
+                    includeInHouseFund = includeInHouseFund || accountType == "HOUSE_HYSA",
+                    lastSyncedLabel = "Updated at $stamp",
+                    updatedAt = now,
+                )
+            )
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+        }
+    }
+
+    fun deleteFinancialAccount(accountId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteFinancialAccount(accountId)
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+        }
+    }
+
+    private suspend fun syncHouseGoalFromLinkedAccountsInternal() {
+        val accounts = dao.getAllFinancialAccounts()
+        val houseAccts = accounts.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
+        val debtAccts = accounts.filter { it.accountType == "CREDIT_CARD" || it.accountType == "LOAN" }
+        val totalDebtMinimums = debtAccts.sumOf { it.minimumMonthlyPayment.coerceAtLeast(0.0) }
+        val bestHysaApy = houseAccts.maxOfOrNull { it.aprPercent } ?: 0.0
+
+        val goal = dao.getHouseGoal() ?: return
+        var changed = false
+        var updated = goal
+        if (houseAccts.isNotEmpty()) {
+            val sumHouse = houseAccts.sumOf { it.currentBalance }
+            if (kotlin.math.abs(sumHouse - updated.currentSavedAmount) >= 0.5) {
+                updated = updated.copy(currentSavedAmount = sumHouse)
+                changed = true
+            }
+            if (bestHysaApy > 0.5 && kotlin.math.abs(bestHysaApy - updated.hysaApyPercent) >= 0.05) {
+                updated = updated.copy(hysaApyPercent = bestHysaApy)
+                changed = true
+            }
+        }
+        if (totalDebtMinimums > 0.0 && kotlin.math.abs(totalDebtMinimums - updated.existingMonthlyDebts) >= 0.5) {
+            updated = updated.copy(existingMonthlyDebts = totalDebtMinimums)
+            changed = true
+        }
+        if (changed) {
+            dao.upsertHouseGoal(updated.copy(updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    // 1. Live Bank Connection: SimpleFIN Bridge (12,000+ US Banks)
+    fun connectSimpleFinToken(setupTokenOrAccessUrl: String) {
+        val cleaned = setupTokenOrAccessUrl.trim()
+        if (cleaned.isBlank()) return
+        setBankSyncing(true, "Linking your bank accounts via SimpleFIN Bridge...")
+        viewModelScope.launch(Dispatchers.IO) {
+            // If user still has sample blueprint accounts, remove untouched sample accounts on first real bank link!
+            LiveBankConnectorClient.claimSimpleFinSetupToken(cleaned).fold(
+                onSuccess = { accessUrl ->
+                    dao.upsertSetting(AppSettingEntity("simpleFinAccessUrl", accessUrl))
+                    val existingByExt = dao.getAllFinancialAccounts()
+                        .filter { it.externalAccountId.isNotBlank() }
+                        .associateBy { it.externalAccountId }
+                    val existingSyncIds = dao.getAllExternalTransactionSyncIds().toSet()
+                    LiveBankConnectorClient.syncFromSimpleFin(
+                        accessUrl = accessUrl,
+                        existingAccountsByExtId = existingByExt,
+                        existingSyncIds = existingSyncIds,
+                    ).fold(
+                        onSuccess = { batch ->
+                            persistBankSyncBatch(batch, removeSampleAccountsIfFirstLink = existingByExt.isEmpty())
+                        },
+                        onFailure = { err ->
+                            setBankSyncing(false, "SimpleFIN sync failed: ${err.message}")
+                        }
+                    )
+                },
+                onFailure = { err ->
+                    setBankSyncing(false, "Could not claim SimpleFIN token: ${err.message}")
+                }
+            )
+        }
+    }
+
+    // 2. Live Bank Connection: Teller.io Direct Bank API
+    fun connectTellerAccessToken(accessToken: String) {
+        val cleaned = accessToken.trim()
+        if (cleaned.isBlank()) return
+        setBankSyncing(true, "Connecting to your bank via Teller API...")
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("tellerAccessToken", cleaned))
+            val existingByExt = dao.getAllFinancialAccounts()
+                .filter { it.externalAccountId.isNotBlank() }
+                .associateBy { it.externalAccountId }
+            val existingSyncIds = dao.getAllExternalTransactionSyncIds().toSet()
+            LiveBankConnectorClient.syncFromTeller(
+                tellerAccessToken = cleaned,
+                existingAccountsByExtId = existingByExt,
+                existingSyncIds = existingSyncIds,
+            ).fold(
+                onSuccess = { batch ->
+                    persistBankSyncBatch(batch, removeSampleAccountsIfFirstLink = existingByExt.isEmpty())
+                },
+                onFailure = { err ->
+                    setBankSyncing(false, "Teller connection error: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun refreshLinkedBankFeeds(silent: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val sfinUrl = dao.getSettingValue("simpleFinAccessUrl").orEmpty()
+            val tellerToken = dao.getSettingValue("tellerAccessToken").orEmpty()
+            if (sfinUrl.isBlank() && tellerToken.isBlank()) {
+                if (!silent) postBanner("Link SimpleFIN, Teller, or import a bank CSV/OFX statement first.")
+                return@launch
+            }
+            if (!silent) setBankSyncing(true, "Refreshing live bank balances & 90-day transactions...")
+
+            val existingByExt = dao.getAllFinancialAccounts()
+                .filter { it.externalAccountId.isNotBlank() }
+                .associateBy { it.externalAccountId }
+            val existingSyncIds = dao.getAllExternalTransactionSyncIds().toMutableSet()
+            var totalAccts = 0
+            var totalNewTxs = 0
+
+            if (sfinUrl.isNotBlank()) {
+                LiveBankConnectorClient.syncFromSimpleFin(sfinUrl, existingByExt, existingSyncIds).onSuccess { batch ->
+                    dao.upsertFinancialAccounts(batch.accounts)
+                    if (batch.newTransactions.isNotEmpty()) dao.upsertTransactions(batch.newTransactions)
+                    existingSyncIds.addAll(batch.newTransactions.map { it.externalSyncId })
+                    totalAccts += batch.accounts.size
+                    totalNewTxs += batch.newTransactions.size
+                }
+            }
+            if (tellerToken.isNotBlank()) {
+                LiveBankConnectorClient.syncFromTeller(tellerToken, existingByExt, existingSyncIds).onSuccess { batch ->
+                    dao.upsertFinancialAccounts(batch.accounts)
+                    if (batch.newTransactions.isNotEmpty()) dao.upsertTransactions(batch.newTransactions)
+                    totalAccts += batch.accounts.size
+                    totalNewTxs += batch.newTransactions.size
+                }
+            }
+
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            setBankSyncing(
+                false,
+                if (silent) _session.value.cloud.statusBanner
+                else "Synced $totalAccts linked account(s) & $totalNewTxs new transaction(s)!"
+            )
+        }
+    }
+
+    private suspend fun persistBankSyncBatch(batch: BankSyncBatchResult, removeSampleAccountsIfFirstLink: Boolean) {
+        if (removeSampleAccountsIfFirstLink && batch.accounts.isNotEmpty()) {
+            val existing = dao.getAllFinancialAccounts()
+            existing.filter { it.id.endsWith("_sample") }.forEach { dao.deleteFinancialAccount(it.id) }
+            // Also clear starter sample transactions so their auto-built budget reflects 100% real bank data!
+            val sampleTxIds = setOf(
+                "tx_paycheck_1", "tx_rent_1", "tx_groc_1", "tx_dining_1",
+                "tx_sub_1", "tx_gas_1", "tx_util_1", "tx_paycheck_2", "tx_house_1"
+            )
+            sampleTxIds.forEach { dao.deleteTransaction(it) }
+        }
+        if (batch.accounts.isNotEmpty()) {
+            dao.upsertFinancialAccounts(batch.accounts)
+        }
+        if (batch.newTransactions.isNotEmpty()) {
+            dao.upsertTransactions(batch.newTransactions)
+            // Switch active month to most recent imported transaction month
+            val latestMonth = batch.newTransactions.maxOf { it.monthKey }
+            _session.value = _session.value.copy(selectedMonthKey = latestMonth)
+        }
+        syncHouseGoalFromLinkedAccountsInternal()
+        markDirtyAndSync()
+        setBankSyncing(
+            false,
+            "${batch.providerName}: Linked ${batch.accounts.size} account(s) & imported ${batch.newTransactions.size} transactions! Tap 'Auto-Build My Budget' below."
+        )
+    }
+
+    // 3. Universal CSV / OFX / QFX Bank & Credit Card Statement Importer
+    fun importBankStatementFromUri(
+        uri: Uri,
+        targetAccountId: String?, // null or "NEW" creates an account automatically
+        newInstitutionName: String = "Linked Bank",
+        newAccountName: String = "Imported Account",
+        newAccountType: String = "CHECKING",
+        clearSampleDataFirst: Boolean = true,
+    ) {
+        val appCtx = getApplication<Application>()
+        setBankSyncing(true, "Analyzing bank statement & categorizing merchants...")
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val rawText = appCtx.contentResolver.openInputStream(uri)?.use { stream ->
+                    BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
+                } ?: throw IllegalStateException("Could not open selected statement file.")
+
+                if (clearSampleDataFirst) {
+                    dao.getAllFinancialAccounts().filter { it.id.endsWith("_sample") }
+                        .forEach { dao.deleteFinancialAccount(it.id) }
+                    listOf(
+                        "tx_paycheck_1", "tx_rent_1", "tx_groc_1", "tx_dining_1",
+                        "tx_sub_1", "tx_gas_1", "tx_util_1", "tx_paycheck_2", "tx_house_1"
+                    ).forEach { dao.deleteTransaction(it) }
+                }
+
+                val existingAccounts = dao.getAllFinancialAccounts()
+                val existingTarget = existingAccounts.firstOrNull { it.id == targetAccountId }
+                val resolvedAcctId = existingTarget?.id ?: "acct_${UUID.randomUUID().toString().take(10)}"
+                val resolvedAcctType = existingTarget?.accountType ?: newAccountType
+
+                val existingSyncIds = dao.getAllExternalTransactionSyncIds().toSet()
+                val parsed = BankStatementParser.parseStatementContent(
+                    rawContent = rawText,
+                    targetAccountId = resolvedAcctId,
+                    targetAccountType = resolvedAcctType,
+                    existingSyncIds = existingSyncIds,
+                )
+
+                val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+                val acctToSave = if (existingTarget != null) {
+                    existingTarget.copy(
+                        maskLast4 = existingTarget.maskLast4.ifBlank { parsed.detectedAccountMask },
+                        currentBalance = parsed.detectedLedgerBalance ?: existingTarget.currentBalance,
+                        connectionSource = "CSV_OFX",
+                        lastSyncedLabel = "Imported ${parsed.detectedFormat} · $stamp",
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                } else {
+                    FinancialAccountEntity(
+                        id = resolvedAcctId,
+                        institutionName = newInstitutionName.trim().ifBlank { "Bank" },
+                        accountName = newAccountName.trim().ifBlank { "Statement Account" },
+                        maskLast4 = parsed.detectedAccountMask,
+                        accountType = resolvedAcctType,
+                        currentBalance = parsed.detectedLedgerBalance ?: 0.0,
+                        includeInHouseFund = resolvedAcctType == "HOUSE_HYSA",
+                        connectionSource = "CSV_OFX",
+                        lastSyncedLabel = "Imported ${parsed.detectedFormat} · $stamp",
+                    )
+                }
+                dao.upsertFinancialAccount(acctToSave)
+
+                if (parsed.parsedTransactions.isNotEmpty()) {
+                    dao.upsertTransactions(parsed.parsedTransactions)
+                    val latestMonth = parsed.parsedTransactions.maxOf { it.monthKey }
+                    _session.value = _session.value.copy(selectedMonthKey = latestMonth)
+                }
+                syncHouseGoalFromLinkedAccountsInternal()
+                markDirtyAndSync()
+                parsed
+            }.fold(
+                onSuccess = { res ->
+                    setBankSyncing(
+                        false,
+                        "Imported ${res.parsedTransactions.size} ${res.detectedFormat} transactions" +
+                            (if (res.skippedTransfersCount > 0) " (filtered ${res.skippedTransfersCount} card-payment transfers)" else "") +
+                            "! Tap 'Auto-Build My Budget' to lock your baseline."
+                    )
+                },
+                onFailure = { err ->
+                    setBankSyncing(false, "Statement import failed: ${err.message}")
+                }
+            )
+        }
+    }
+
+    // 4. Scan Gmail Bank & Card Alerts via Connected Google Account
+    fun scanGmailForBankTransactions() {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val accounts = dao.getAllGoogleAccounts()
+            if (accounts.isEmpty()) {
+                postBanner("Connect your Pixel Google Account in Cloud Sync (top-right) first to scan Gmail receipts.")
+                return@launch
+            }
+            setBankSyncing(true, "Scanning Gmail for recent bank & card purchase alerts...")
+            val clientId = dao.getSettingValue("googleOAuthClientId")
+            val fresh = CloudSyncManager.ensureFreshAccessToken(clientId, accounts.first(), appCtx)
+            if (fresh == null) {
+                setBankSyncing(false, "Google token expired — tap Cloud Sync to re-authorize.")
+                return@launch
+            }
+            dao.upsertGoogleAccount(fresh)
+            val existingIds = dao.getAllExternalTransactionSyncIds().toSet()
+            LiveBankConnectorClient.scanGmailBankAlerts(fresh.accessToken, existingIds).fold(
+                onSuccess = { found ->
+                    if (found.isNotEmpty()) {
+                        dao.upsertTransactions(found)
+                        markDirtyAndSync()
+                    }
+                    setBankSyncing(
+                        false,
+                        if (found.isNotEmpty()) "Captured ${found.size} new bank/card alerts from ${fresh.email}!"
+                        else "Gmail scan complete — no new unlogged bank alert emails found."
+                    )
+                },
+                onFailure = { err ->
+                    setBankSyncing(false, "Gmail scan note: ${err.message}")
+                }
+            )
+        }
+    }
+
+    // 5. One-Tap Auto-Build Baseline Budget From Linked Accounts & Real Spending
+    fun applyAutoGeneratedBudgetPlan() {
+        val plan = uiState.value.whereIStand.autoBudgetPlan
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val cats = dao.getAllCategories()
+            val updatedCats = cats.map { cat ->
+                val recommended = plan.updatedCategoryLimits[cat.id]
+                if (recommended != null && recommended > 0.0) {
+                    cat.copy(monthlyLimit = recommended, updatedAt = now)
+                } else {
+                    cat
+                }
+            }
+            dao.upsertCategories(updatedCats)
+
+            if (plan.detectedRecurringBills.isNotEmpty()) {
+                dao.upsertRecurringBills(plan.detectedRecurringBills)
+            }
+
+            val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+            dao.upsertHouseGoal(
+                goal.copy(
+                    monthlyNetTakeHome = plan.detectedMonthlyNetIncome,
+                    plannedMonthlyContribution = plan.recommendedMonthlyHouseSavings,
+                    currentSavedAmount = plan.syncedHouseFundBalance ?: goal.currentSavedAmount,
+                    existingMonthlyDebts = plan.syncedMonthlyDebtMinimums ?: goal.existingMonthlyDebts,
+                    updatedAt = now,
+                )
+            )
+
+            markDirtyAndSync()
+            postBanner(
+                "Auto-built your budget! Net income $${plan.detectedMonthlyNetIncome.toInt()}/mo · House savings $${plan.recommendedMonthlyHouseSavings.toInt()}/mo → Keys ${plan.projectedNewKeysLabel}."
+            )
+        }
+    }
+
     // House Goal Mutations
     fun updateHouseGoal(transform: (HouseGoalEntity) -> HouseGoalEntity) {
         viewModelScope.launch(Dispatchers.IO) {
             val current = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
             val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
             dao.upsertHouseGoal(updated)
-            // Clear temporary mortgage playground overrides when saving to primary goal
             _session.value = _session.value.copy(mortgagePlay = MortgagePlaygroundState())
             markDirtyAndSync()
         }
@@ -324,7 +732,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
 
     // Fast Transaction & House Deposit Logging
     fun logTransaction(
-        type: String, // EXPENSE | INCOME | HOUSE_DEPOSIT
+        type: String,
         title: String,
         amount: Double,
         categoryId: String,
@@ -376,13 +784,26 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                         updatedAt = now,
                     )
                 )
-                val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
-                dao.upsertHouseGoal(
-                    goal.copy(
-                        currentSavedAmount = (goal.currentSavedAmount + amount).coerceAtLeast(0.0),
-                        updatedAt = now,
+                // Also increment linked HOUSE_HYSA account if present, else goal.currentSavedAmount directly
+                val houseAccts = dao.getAllFinancialAccounts().filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
+                if (houseAccts.isNotEmpty()) {
+                    val primaryHouseAcct = houseAccts.first()
+                    dao.upsertFinancialAccount(
+                        primaryHouseAcct.copy(
+                            currentBalance = (primaryHouseAcct.currentBalance + amount).coerceAtLeast(0.0),
+                            updatedAt = now,
+                        )
                     )
-                )
+                    syncHouseGoalFromLinkedAccountsInternal()
+                } else {
+                    val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+                    dao.upsertHouseGoal(
+                        goal.copy(
+                            currentSavedAmount = (goal.currentSavedAmount + amount).coerceAtLeast(0.0),
+                            updatedAt = now,
+                        )
+                    )
+                }
             }
 
             markDirtyAndSync()
@@ -589,7 +1010,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     updatedAt = now,
                 )
             )
-            // Reset trim sliders to 0% since limits are now committed
             _session.value = _session.value.copy(
                 simulator = SimulatorControlsState(cutbackPercents = emptyMap())
             )
@@ -621,7 +1041,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         postBanner("Saved target home price & mortgage settings to your House Goal!")
     }
 
-    // Live Online US Mortgage Rate Fetcher (with offline Room cache)
+    // Live Online US Mortgage Rate Fetcher
     fun fetchLiveMortgageRates(applyImmediately: Boolean, silent: Boolean = false) {
         _session.value = _session.value.copy(
             cloud = _session.value.cloud.copy(fetchingRates = true)
@@ -690,9 +1110,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             dao.clearAllTransactions()
             dao.clearAllHouseDeposits()
+            dao.clearAllFinancialAccounts()
             dao.upsertHouseGoal(SeedData.zeroSlateHouseGoal())
             markDirtyAndSync()
-            postBanner("Reset to a fresh $0 savings slate — ready for your exact numbers!")
+            postBanner("Reset to a clean $0 slate — ready to link or import your real bank accounts!")
         }
     }
 
@@ -704,17 +1125,18 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dao.clearAllHouseDeposits()
             dao.clearAllCategories()
             dao.clearAllRecurringBills()
+            dao.clearAllFinancialAccounts()
             dao.upsertHouseGoal(SeedData.defaultHouseGoal())
+            dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
             dao.upsertCategories(SeedData.defaultCategories())
             dao.upsertRecurringBills(SeedData.defaultRecurringBills(ym))
             dao.upsertHouseDeposits(SeedData.defaultHouseDeposits(today))
             dao.upsertTransactions(SeedData.defaultSampleTransactions(today))
             markDirtyAndSync()
-            postBanner("Loaded realistic $425k house-buying blueprint!")
+            postBanner("Loaded $425k house-buying blueprint with sample accounts!")
         }
     }
 
-    // 1-Tap Pixel Google Drive SAF File Link
     fun bindPersistedGoogleDriveFile(uri: Uri) {
         val appCtx = getApplication<Application>()
         runCatching {
@@ -750,11 +1172,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Native Pixel AccountManager Google Drive v3 Authorization
     fun authorizePixelGoogleAccount(activity: Activity, email: String) {
         val cleanEmail = email.trim()
         if (cleanEmail.isBlank()) return
-        setSyncing(true, "Authorizing $cleanEmail for Google Drive sync...")
+        setSyncing(true, "Authorizing $cleanEmail for Google Drive & Gmail receipt scan...")
         val account = Account(cleanEmail, "com.google")
         val am = AccountManager.get(activity)
         am.getAuthToken(
@@ -806,24 +1227,13 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    fun launchBrowserOAuthSignIn(activity: Activity, loginHint: String = "") {
-        val verifier = CloudSyncManager.generatePkceVerifier()
-        val challenge = CloudSyncManager.computePkceChallenge(verifier)
-        val stateNonce = UUID.randomUUID().toString().take(12)
-        pendingPkceVerifier = verifier
-        pendingOAuthState = stateNonce
-        val clientId = uiState.value.settings["googleOAuthClientId"]
-        val authUri = CloudSyncManager.buildOAuthUri(clientId, challenge, stateNonce, loginHint)
-        activity.startActivity(Intent(Intent.ACTION_VIEW, authUri))
-    }
-
     private fun handleOAuthCallback(uri: Uri) {
         val code = uri.getQueryParameter("code").orEmpty()
         if (code.isBlank() || pendingPkceVerifier.isBlank()) return
         val verifier = pendingPkceVerifier
         pendingPkceVerifier = ""
         viewModelScope.launch(Dispatchers.IO) {
-            setSyncing(true, "Completing Google Drive OAuth...")
+            setSyncing(true, "Completing Google OAuth...")
             val clientId = dao.getSettingValue("googleOAuthClientId")
             CloudSyncManager.exchangeAuthCode(clientId, code, verifier).fold(
                 onSuccess = { acct ->
@@ -944,10 +1354,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             val accounts = dao.getAllGoogleAccounts().filter { it.autoSyncEnabled }
             val online = CloudSyncManager.isCurrentlyOnline(appCtx)
 
-            var syncedTargets = mutableListOf<String>()
+            val syncedTargets = mutableListOf<String>()
             var lastErr = ""
 
-            // 1. Persisted Pixel Google Drive SAF File works both locally via Drive provider & syncs upstream automatically!
             if (persistedUri.isNotBlank()) {
                 CloudSyncManager.writeToPersistedDriveUri(appCtx, persistedUri, payload).fold(
                     onSuccess = {
@@ -957,7 +1366,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
 
-            // 2. Online REST targets (Google Drive API v3 + Optional Custom Cloud Server)
             if (online) {
                 if (accounts.isNotEmpty()) {
                     val clientId = dao.getSettingValue("googleOAuthClientId")
@@ -1002,7 +1410,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // In-App GitHub Release Auto-Updater
     fun checkForAppUpdate() {
         val repo = uiState.value.settings["githubRepoSlug"]
             ?.takeIf { it.isNotBlank() }
@@ -1091,6 +1498,15 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         _session.value = _session.value.copy(
             cloud = _session.value.cloud.copy(
                 isSyncing = syncing,
+                statusBanner = banner,
+            )
+        )
+    }
+
+    private fun setBankSyncing(syncing: Boolean, banner: String) {
+        _session.value = _session.value.copy(
+            cloud = _session.value.cloud.copy(
+                isBankSyncing = syncing,
                 statusBanner = banner,
             )
         )

@@ -135,22 +135,28 @@ fun HomeKeyApp(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
+                    selected = state.activeTab == AppTab.STANDINGS,
+                    onClick = { viewModel.selectTab(AppTab.STANDINGS) },
+                    icon = { Icon(androidx.compose.material.icons.Icons.Outlined.Insights, contentDescription = "Standings") },
+                    label = { Text("Standings") },
+                )
+                NavigationBarItem(
                     selected = state.activeTab == AppTab.HOME_FUND,
                     onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
-                    icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home Fund") },
-                    label = { Text("Home Fund") },
+                    icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home") },
+                    label = { Text("Home") },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.BUDGET,
                     onClick = { viewModel.selectTab(AppTab.BUDGET) },
-                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
+                    icon = { Icon(androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
                     label = { Text("Budget") },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.SIMULATOR,
                     onClick = { viewModel.selectTab(AppTab.SIMULATOR) },
-                    icon = { Icon(Icons.Outlined.AutoGraph, contentDescription = "Save Faster") },
-                    label = { Text("Save Faster") },
+                    icon = { Icon(Icons.Outlined.AutoGraph, contentDescription = "Faster") },
+                    label = { Text("Faster") },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.MORTGAGE,
@@ -201,6 +207,10 @@ fun HomeKeyApp(
 
             Box(modifier = Modifier.fillMaxSize()) {
                 when (state.activeTab) {
+                    AppTab.STANDINGS -> com.geist.homekey.ui.screens.StandingsAndAccountsScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
                     AppTab.HOME_FUND -> HouseFundScreen(
                         state = state,
                         viewModel = viewModel,

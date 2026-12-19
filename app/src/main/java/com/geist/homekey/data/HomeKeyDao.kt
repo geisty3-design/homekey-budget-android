@@ -19,6 +19,28 @@ interface HomeKeyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertHouseGoal(goal: HouseGoalEntity)
 
+    // Linked Financial Accounts
+    @Query("SELECT * FROM financial_accounts ORDER BY accountType ASC, currentBalance DESC")
+    fun observeFinancialAccounts(): Flow<List<FinancialAccountEntity>>
+
+    @Query("SELECT * FROM financial_accounts ORDER BY accountType ASC, currentBalance DESC")
+    suspend fun getAllFinancialAccounts(): List<FinancialAccountEntity>
+
+    @Query("SELECT * FROM financial_accounts WHERE externalAccountId = :externalId AND externalAccountId != '' LIMIT 1")
+    suspend fun getAccountByExternalId(externalId: String): FinancialAccountEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFinancialAccount(account: FinancialAccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertFinancialAccounts(accounts: List<FinancialAccountEntity>)
+
+    @Query("DELETE FROM financial_accounts WHERE id = :id")
+    suspend fun deleteFinancialAccount(id: String)
+
+    @Query("DELETE FROM financial_accounts")
+    suspend fun clearAllFinancialAccounts()
+
     // Budget Categories
     @Query("SELECT * FROM budget_categories ORDER BY sortOrder ASC, name ASC")
     fun observeCategories(): Flow<List<BudgetCategoryEntity>>
@@ -47,6 +69,9 @@ interface HomeKeyDao {
 
     @Query("SELECT * FROM budget_transactions ORDER BY dateIso DESC, updatedAt DESC")
     suspend fun getAllTransactions(): List<BudgetTransactionEntity>
+
+    @Query("SELECT externalSyncId FROM budget_transactions WHERE externalSyncId != ''")
+    suspend fun getAllExternalTransactionSyncIds(): List<String>
 
     @Query("SELECT COUNT(*) FROM budget_transactions WHERE pendingCloudSync = 1")
     fun observePendingSyncCount(): Flow<Int>

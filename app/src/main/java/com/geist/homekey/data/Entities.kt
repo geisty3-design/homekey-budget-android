@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "house_goal")
 data class HouseGoalEntity(
     @PrimaryKey val id: String = "primary",
-    val goalName: String = "Pixel HomeKey Fund",
+    val goalName: String = "Our Future House Fund",
     val targetHomePrice: Double = 425_000.0,
     val downPaymentPercent: Double = 20.0,
     val closingCostPercent: Double = 3.5,
@@ -30,6 +30,27 @@ data class HouseGoalEntity(
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(
+    tableName = "financial_accounts",
+    indices = [Index(value = ["externalAccountId"])]
+)
+data class FinancialAccountEntity(
+    @PrimaryKey val id: String,
+    val institutionName: String,
+    val accountName: String,
+    val maskLast4: String = "",
+    val accountType: String, // CHECKING | HOUSE_HYSA | EMERGENCY_SAVINGS | CREDIT_CARD | LOAN | INVESTMENT
+    val currentBalance: Double,
+    val creditLimitOrOriginalPrincipal: Double = 0.0,
+    val aprPercent: Double = 0.0,
+    val minimumMonthlyPayment: Double = 0.0,
+    val connectionSource: String = "MANUAL", // SIMPLEFIN | TELLER | CSV_OFX | PIXEL_ALERTS | GMAIL_ALERTS | MANUAL
+    val externalAccountId: String = "",
+    val includeInHouseFund: Boolean = false,
+    val lastSyncedLabel: String = "Manual entry",
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
 @Entity(tableName = "budget_categories")
 data class BudgetCategoryEntity(
     @PrimaryKey val id: String,
@@ -44,7 +65,11 @@ data class BudgetCategoryEntity(
 
 @Entity(
     tableName = "budget_transactions",
-    indices = [Index(value = ["monthKey"]), Index(value = ["categoryId"])]
+    indices = [
+        Index(value = ["monthKey"]),
+        Index(value = ["categoryId"]),
+        Index(value = ["externalSyncId"]),
+    ]
 )
 data class BudgetTransactionEntity(
     @PrimaryKey val id: String,
@@ -55,6 +80,10 @@ data class BudgetTransactionEntity(
     val title: String,
     val amount: Double,
     val note: String = "",
+    val accountId: String = "",
+    val merchantRaw: String = "",
+    val sourceChannel: String = "MANUAL", // MANUAL | SIMPLEFIN | TELLER | CSV_OFX | PIXEL_NOTIFICATION | GMAIL_RECEIPT
+    val externalSyncId: String = "",
     val isRecurringGenerated: Boolean = false,
     val pendingCloudSync: Boolean = true,
     val updatedAt: Long = System.currentTimeMillis(),
@@ -76,7 +105,7 @@ data class RecurringBillEntity(
 data class HouseDepositEntity(
     @PrimaryKey val id: String,
     val dateIso: String,
-    val sourceType: String, // MONTHLY_CONTRIBUTION | BUDGET_SWEEP | WINDFALL | HYSA_INTEREST | INITIAL_BALANCE
+    val sourceType: String, // MONTHLY_CONTRIBUTION | BUDGET_SWEEP | WINDFALL | HYSA_INTEREST | INITIAL_BALANCE | ACCOUNT_SYNC
     val title: String,
     val amount: Double,
     val note: String = "",

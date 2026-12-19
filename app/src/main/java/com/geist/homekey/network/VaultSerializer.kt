@@ -1,8 +1,8 @@
 package com.geist.homekey.network
 
-import com.geist.homekey.data.AppSettingEntity
 import com.geist.homekey.data.BudgetCategoryEntity
 import com.geist.homekey.data.BudgetTransactionEntity
+import com.geist.homekey.data.FinancialAccountEntity
 import com.geist.homekey.data.HomeKeyDao
 import com.geist.homekey.data.HouseDepositEntity
 import com.geist.homekey.data.HouseGoalEntity
@@ -16,12 +16,16 @@ object VaultSerializer {
     private val localOnlySettingKeys = setOf(
         "persistedDriveUri",
         "customSyncBearerToken",
+        "simpleFinAccessUrl",
+        "tellerAccessToken",
+        "plaidSyncProxyUrl",
         "seeded_v1",
+        "seeded_accounts_v2",
     )
 
     suspend fun exportVaultJson(dao: HomeKeyDao): String {
         val root = JSONObject()
-        root.put("schema", "homekey-budget-vault-v1")
+        root.put("schema", "homekey-budget-vault-v2")
         root.put("exportedAtIso", Instant.now().toString())
         root.put("exportedAtMillis", System.currentTimeMillis())
 
@@ -54,6 +58,28 @@ object VaultSerializer {
             )
         }
 
+        val acctArr = JSONArray()
+        for (a in dao.getAllFinancialAccounts()) {
+            acctArr.put(
+                JSONObject()
+                    .put("id", a.id)
+                    .put("institutionName", a.institutionName)
+                    .put("accountName", a.accountName)
+                    .put("maskLast4", a.maskLast4)
+                    .put("accountType", a.accountType)
+                    .put("currentBalance", a.currentBalance)
+                    .put("creditLimitOrOriginalPrincipal", a.creditLimitOrOriginalPrincipal)
+                    .put("aprPercent", a.aprPercent)
+                    .put("minimumMonthlyPayment", a.minimumMonthlyPayment)
+                    .put("connectionSource", a.connectionSource)
+                    .put("externalAccountId", a.externalAccountId)
+                    .put("includeInHouseFund", a.includeInHouseFund)
+                    .put("lastSyncedLabel", a.lastSyncedLabel)
+                    .put("updatedAt", a.updatedAt)
+            )
+        }
+        root.put("financialAccounts", acctArr)
+
         val catArr = JSONArray()
         for (c in dao.getAllCategories()) {
             catArr.put(
@@ -82,6 +108,10 @@ object VaultSerializer {
                     .put("title", t.title)
                     .put("amount", t.amount)
                     .put("note", t.note)
+                    .put("accountId", t.accountId)
+                    .put("merchantRaw", t.merchantRaw)
+                    .put("sourceChannel", t.sourceChannel)
+                    .put("externalSyncId", t.externalSyncId)
                     .put("isRecurringGenerated", t.isRecurringGenerated)
                     .put("updatedAt", t.updatedAt)
             )
@@ -141,7 +171,7 @@ object VaultSerializer {
                 dao.upsertHouseGoal(
                     HouseGoalEntity(
                         id = "primary",
-                        goalName = g.optString("goalName", "Pixel HomeKey Fund"),
+                        goalName = g.optString("goalName", "Our Future House Fund"),
                         targetHomePrice = g.optDouble("targetHomePrice", 425_000.0),
                         downPaymentPercent = g.optDouble("downPaymentPercent", 20.0),
                         closingCostPercent = g.optDouble("closingCostPercent", 3.5),
@@ -165,6 +195,42 @@ object VaultSerializer {
                     )
                 )
                 importedCount++
+            }
+        }
+
+        val localAccts = dao.getAllFinancialAccounts().associateBy { it.id }
+        root.optJSONArray("financialAccounts")?.let { arr ->
+            val toUpsert = mutableListOf<FinancialAccountEntity>()
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONObject(i) ?: continue
+                val id = a.optString("id")
+                if (id.isBlank()) continue
+                val remoteUpd = a.optLong("updatedAt", 0L)
+                val existing = localAccts[id]
+                if (existing == null || remoteUpd >= existing.updatedAt) {
+                    toUpsert.add(
+                        FinancialAccountEntity(
+                            id = id,
+                            institutionName = a.optString("institutionName", "Bank"),
+                            accountName = a.optString("accountName", "Account"),
+                            maskLast4 = a.optString("maskLast4", ""),
+                            accountType = a.optString("accountType", "CHECKING"),
+                            currentBalance = a.optDouble("currentBalance", 0.0),
+                            creditLimitOrOriginalPrincipal = a.optDouble("creditLimitOrOriginalPrincipal", 0.0),
+                            aprPercent = a.optDouble("aprPercent", 0.0),
+                            minimumMonthlyPayment = a.optDouble("minimumMonthlyPayment", 0.0),
+                            connectionSource = a.optString("connectionSource", "MANUAL"),
+                            externalAccountId = a.optString("externalAccountId", ""),
+                            includeInHouseFund = a.optBoolean("includeInHouseFund", false),
+                            lastSyncedLabel = a.optString("lastSyncedLabel", "Synced"),
+                            updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
+                        )
+                    )
+                }
+            }
+            if (toUpsert.isNotEmpty()) {
+                dao.upsertFinancialAccounts(toUpsert)
+                importedCount += toUpsert.size
             }
         }
 
@@ -219,6 +285,10 @@ object VaultSerializer {
                             title = t.optString("title", "Transaction"),
                             amount = t.optDouble("amount", 0.0),
                             note = t.optString("note", ""),
+                            accountId = t.optString("accountId", ""),
+                            merchantRaw = t.optString("merchantRaw", ""),
+                            sourceChannel = t.optString("sourceChannel", "MANUAL"),
+                            externalSyncId = t.optString("externalSyncId", ""),
                             isRecurringGenerated = t.optBoolean("isRecurringGenerated", false),
                             pendingCloudSync = false,
                             updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
@@ -296,9 +366,10 @@ object VaultSerializer {
 
     suspend fun exportCsvReport(dao: HomeKeyDao): String {
         val cats = dao.getAllCategories().associateBy { it.id }
+        val accts = dao.getAllFinancialAccounts().associateBy { it.id }
         val txs = dao.getAllTransactions()
         val sb = StringBuilder()
-        sb.appendLine("Date,Month,Type,Category,Group,Title,Amount,Note")
+        sb.appendLine("Date,Month,Type,Account,Category,Group,Title,Amount,Source,Note")
         for (tx in txs) {
             val catName = when (tx.type) {
                 "INCOME" -> "Income"
@@ -310,13 +381,16 @@ object VaultSerializer {
                 "HOUSE_DEPOSIT" -> "SAVINGS"
                 else -> cats[tx.categoryId]?.groupType ?: "EXPENSE"
             }
+            val acctName = accts[tx.accountId]?.let { "${it.institutionName} ${it.accountName}" } ?: ""
             sb.append(csvEscape(tx.dateIso)).append(',')
             sb.append(csvEscape(tx.monthKey)).append(',')
             sb.append(csvEscape(tx.type)).append(',')
+            sb.append(csvEscape(acctName)).append(',')
             sb.append(csvEscape(catName)).append(',')
             sb.append(csvEscape(group)).append(',')
             sb.append(csvEscape(tx.title)).append(',')
             sb.append(String.format(java.util.Locale.US, "%.2f", tx.amount)).append(',')
+            sb.append(csvEscape(tx.sourceChannel)).append(',')
             sb.appendLine(csvEscape(tx.note))
         }
         return sb.toString()

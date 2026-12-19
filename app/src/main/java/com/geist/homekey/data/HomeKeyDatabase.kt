@@ -14,6 +14,7 @@ import java.time.YearMonth
 @Database(
     entities = [
         HouseGoalEntity::class,
+        FinancialAccountEntity::class,
         BudgetCategoryEntity::class,
         BudgetTransactionEntity::class,
         RecurringBillEntity::class,
@@ -21,7 +22,7 @@ import java.time.YearMonth
         GoogleSyncAccountEntity::class,
         AppSettingEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class HomeKeyDatabase : RoomDatabase() {
@@ -51,28 +52,37 @@ abstract class HomeKeyDatabase : RoomDatabase() {
 
         suspend fun ensureSeeded(dao: HomeKeyDao) {
             val existingSettings = dao.getAllSettings().associate { it.key to it.value }
-            if (existingSettings["seeded_v1"] == "true") return
-
             val today = LocalDate.now()
             val ym = YearMonth.from(today).toString()
 
-            if (dao.getHouseGoal() == null) {
-                dao.upsertHouseGoal(SeedData.defaultHouseGoal())
+            if (existingSettings["seeded_v1"] != "true") {
+                if (dao.getHouseGoal() == null) {
+                    dao.upsertHouseGoal(SeedData.defaultHouseGoal())
+                }
+                if (dao.getAllFinancialAccounts().isEmpty()) {
+                    dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
+                }
+                if (dao.getAllCategories().isEmpty()) {
+                    dao.upsertCategories(SeedData.defaultCategories())
+                }
+                if (dao.getAllRecurringBills().isEmpty()) {
+                    dao.upsertRecurringBills(SeedData.defaultRecurringBills(ym))
+                }
+                if (dao.getAllHouseDeposits().isEmpty()) {
+                    dao.upsertHouseDeposits(SeedData.defaultHouseDeposits(today))
+                }
+                if (dao.getAllTransactions().isEmpty()) {
+                    dao.upsertTransactions(SeedData.defaultSampleTransactions(today))
+                }
+            } else if (existingSettings["seeded_accounts_v2"] != "true" && dao.getAllFinancialAccounts().isEmpty()) {
+                dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
             }
-            if (dao.getAllCategories().isEmpty()) {
-                dao.upsertCategories(SeedData.defaultCategories())
-            }
-            if (dao.getAllRecurringBills().isEmpty()) {
-                dao.upsertRecurringBills(SeedData.defaultRecurringBills(ym))
-            }
-            if (dao.getAllHouseDeposits().isEmpty()) {
-                dao.upsertHouseDeposits(SeedData.defaultHouseDeposits(today))
-            }
-            if (dao.getAllTransactions().isEmpty()) {
-                dao.upsertTransactions(SeedData.defaultSampleTransactions(today))
-            }
+
             val mergedSettings = SeedData.defaultSettings().filter { it.key !in existingSettings } +
-                AppSettingEntity("seeded_v1", "true")
+                listOf(
+                    AppSettingEntity("seeded_v1", "true"),
+                    AppSettingEntity("seeded_accounts_v2", "true"),
+                )
             dao.upsertSettings(mergedSettings)
         }
     }

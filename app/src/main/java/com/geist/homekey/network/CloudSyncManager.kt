@@ -33,13 +33,15 @@ object CloudSyncManager {
     const val ANDROID_NATIVE_REFRESH_MARKER = "ANDROID_ACCOUNT_MANAGER"
 
     const val ANDROID_DRIVE_AUTH_TOKEN_TYPE =
-        "oauth2:https://www.googleapis.com/auth/drive.file"
+        "oauth2:https://www.googleapis.com/auth/drive.file " +
+            "https://www.googleapis.com/auth/gmail.readonly"
 
     private val OAUTH_SCOPES = listOf(
         "openid",
         "email",
         "profile",
         "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/gmail.readonly",
     ).joinToString(" ")
 
     fun isCurrentlyOnline(context: Context): Boolean {
