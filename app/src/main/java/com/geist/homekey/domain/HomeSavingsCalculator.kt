@@ -148,12 +148,12 @@ object HomeSavingsCalculator {
         val targetDownOnly = downDollars
         val downAndClosing = downDollars + closeDollars
 
-        fun milestone(id: String, title: String, sub: String, target: Double): HouseMilestone {
+        fun milestone(id: String, title: String, subtitle: String, target: Double): HouseMilestone {
             val safeTarget = target.coerceAtLeast(1.0)
             return HouseMilestone(
                 id = id,
                 title = title,
-                subtitle = sub,
+                subtitle = subtitle,
                 targetAmount = target,
                 reached = saved >= target - 0.5,
                 progressFraction = (saved / safeTarget).toFloat().coerceIn(0f, 1f),
