@@ -16,9 +16,11 @@ object VaultSerializer {
     private val localOnlySettingKeys = setOf(
         "persistedDriveUri",
         "customSyncBearerToken",
-        "simpleFinAccessUrl",
+        "plaidClientId",
+        "plaidSecret",
+        "plaidLinkedItemsJson",
+        "plaidPendingLinkToken",
         "tellerAccessToken",
-        "plaidSyncProxyUrl",
         "seeded_v1",
         "seeded_accounts_v2",
     )

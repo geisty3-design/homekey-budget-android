@@ -30,11 +30,13 @@ import com.geist.homekey.domain.SavingsTimelineProjection
 import com.geist.homekey.domain.WhereIStandAnalyzer
 import com.geist.homekey.domain.WhereIStandReport
 import com.geist.homekey.network.AppUpdater
-import com.geist.homekey.network.BankSyncBatchResult
 import com.geist.homekey.network.CloudSyncManager
 import com.geist.homekey.network.LiveBankConnectorClient
 import com.geist.homekey.network.LiveMortgageRateClient
 import com.geist.homekey.network.LiveMortgageRates
+import com.geist.homekey.network.PlaidLinkTokenSession
+import com.geist.homekey.network.PlaidLinkedItem
+import com.geist.homekey.network.PlaidSyncBatchResult
 import com.geist.homekey.network.ReleaseUpdateInfo
 import com.geist.homekey.network.VaultSerializer
 import com.geist.homekey.widget.HomeKeyWidgetProvider
@@ -87,6 +89,7 @@ data class CloudAndUpdateUiState(
     val isSyncing: Boolean = false,
     val isBankSyncing: Boolean = false,
     val statusBanner: String = "",
+    val activePlaidLinkSession: PlaidLinkTokenSession? = null,
     val liveRates: LiveMortgageRates? = null,
     val fetchingRates: Boolean = false,
     val updateChecking: Boolean = false,
@@ -295,9 +298,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     if (dao.getSettingValue("cachedLiveRateDate").isNullOrBlank()) {
                         fetchLiveMortgageRates(applyImmediately = false, silent = true)
                     }
-                    // Auto-refresh SimpleFIN bank accounts quietly on launch if linked
-                    val sfin = dao.getSettingValue("simpleFinAccessUrl").orEmpty()
-                    if (sfin.isNotBlank()) {
+                    // Auto-refresh Plaid linked banks quietly on launch when online
+                    val plaidItems = LiveBankConnectorClient.parseSavedPlaidItems(
+                        dao.getSettingValue("plaidLinkedItemsJson")
+                    )
+                    if (plaidItems.isNotEmpty()) {
                         refreshLinkedBankFeeds(silent = true)
                     }
                     // Auto-check GitHub Releases on launch like Geist Command Center & Sideline Family
@@ -428,137 +433,295 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // 1. Live Bank Connection: SimpleFIN Bridge (12,000+ US Banks)
-    fun connectSimpleFinToken(setupTokenOrAccessUrl: String) {
-        val cleaned = setupTokenOrAccessUrl.trim()
-        if (cleaned.isBlank()) return
-        setBankSyncing(true, "Linking your bank accounts via SimpleFIN Bridge...")
+    // 1. Official Plaid Bank Linking (In-App Plaid Link Modal, Chrome Hosted OAuth, & Sandbox Instant Demo)
+    fun launchInAppPlaidLink(environment: String, clientId: String, secret: String) {
+        val cleanEnv = environment.trim().ifBlank { "production" }
+        val cleanId = clientId.trim()
+        val cleanSec = secret.trim()
+        if (cleanId.isBlank() || cleanSec.isBlank()) {
+            postBanner("Enter your Plaid client_id and secret first.")
+            return
+        }
+        setBankSyncing(true, "Creating secure Plaid Link token...")
         viewModelScope.launch(Dispatchers.IO) {
-            // If user still has sample blueprint accounts, remove untouched sample accounts on first real bank link!
-            LiveBankConnectorClient.claimSimpleFinSetupToken(cleaned).fold(
-                onSuccess = { accessUrl ->
-                    dao.upsertSetting(AppSettingEntity("simpleFinAccessUrl", accessUrl))
-                    val existingByExt = dao.getAllFinancialAccounts()
-                        .filter { it.externalAccountId.isNotBlank() }
-                        .associateBy { it.externalAccountId }
-                    val existingSyncIds = dao.getAllExternalTransactionSyncIds().toSet()
-                    LiveBankConnectorClient.syncFromSimpleFin(
-                        accessUrl = accessUrl,
-                        existingAccountsByExtId = existingByExt,
-                        existingSyncIds = existingSyncIds,
-                    ).fold(
-                        onSuccess = { batch ->
-                            persistBankSyncBatch(batch, removeSampleAccountsIfFirstLink = existingByExt.isEmpty())
-                        },
-                        onFailure = { err ->
-                            setBankSyncing(false, "SimpleFIN sync failed: ${err.message}")
-                        }
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("plaidEnvironment", cleanEnv),
+                    AppSettingEntity("plaidClientId", cleanId),
+                    AppSettingEntity("plaidSecret", cleanSec),
+                )
+            )
+            LiveBankConnectorClient.createPlaidLinkToken(
+                clientId = cleanId,
+                secret = cleanSec,
+                environment = cleanEnv,
+            ).fold(
+                onSuccess = { session ->
+                    dao.upsertSetting(AppSettingEntity("plaidPendingLinkToken", session.linkToken))
+                    _session.value = _session.value.copy(
+                        cloud = _session.value.cloud.copy(
+                            isBankSyncing = false,
+                            activePlaidLinkSession = session,
+                            statusBanner = "",
+                        )
                     )
                 },
                 onFailure = { err ->
-                    setBankSyncing(false, "Could not claim SimpleFIN token: ${err.message}")
+                    setBankSyncing(false, "Plaid Link token error: ${err.message}")
                 }
             )
         }
     }
 
-    // 2. Live Bank Connection: Teller.io Direct Bank API
-    fun connectTellerAccessToken(accessToken: String) {
-        val cleaned = accessToken.trim()
-        if (cleaned.isBlank()) return
-        setBankSyncing(true, "Connecting to your bank via Teller API...")
+    fun dismissPlaidLinkModal(errorMessage: String? = null) {
+        _session.value = _session.value.copy(
+            cloud = _session.value.cloud.copy(
+                activePlaidLinkSession = null,
+                statusBanner = errorMessage?.takeIf { it.isNotBlank() }?.let { "Plaid Link: $it" }
+                    ?: _session.value.cloud.statusBanner,
+            )
+        )
+    }
+
+    fun completePlaidPublicTokenExchange(publicToken: String, institutionName: String) {
+        _session.value = _session.value.copy(
+            cloud = _session.value.cloud.copy(
+                activePlaidLinkSession = null,
+                isBankSyncing = true,
+                statusBanner = "Exchanging Plaid public token & syncing $institutionName...",
+            )
+        )
         viewModelScope.launch(Dispatchers.IO) {
-            dao.upsertSetting(AppSettingEntity("tellerAccessToken", cleaned))
-            val existingByExt = dao.getAllFinancialAccounts()
-                .filter { it.externalAccountId.isNotBlank() }
-                .associateBy { it.externalAccountId }
-            val existingSyncIds = dao.getAllExternalTransactionSyncIds().toSet()
-            LiveBankConnectorClient.syncFromTeller(
-                tellerAccessToken = cleaned,
-                existingAccountsByExtId = existingByExt,
-                existingSyncIds = existingSyncIds,
+            val env = dao.getSettingValue("plaidEnvironment")?.ifBlank { "production" } ?: "production"
+            val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+            val secret = dao.getSettingValue("plaidSecret").orEmpty()
+            dao.upsertSetting(AppSettingEntity("plaidPendingLinkToken", ""))
+
+            LiveBankConnectorClient.exchangePlaidPublicToken(
+                clientId = clientId,
+                secret = secret,
+                environment = env,
+                publicToken = publicToken,
+                institutionName = institutionName,
             ).fold(
-                onSuccess = { batch ->
-                    persistBankSyncBatch(batch, removeSampleAccountsIfFirstLink = existingByExt.isEmpty())
+                onSuccess = { newItem ->
+                    val existingItems = LiveBankConnectorClient.parseSavedPlaidItems(
+                        dao.getSettingValue("plaidLinkedItemsJson")
+                    )
+                    val isFirstRealBank = existingItems.isEmpty()
+                    val mergedItems = existingItems.filterNot {
+                        it.itemId == newItem.itemId || it.institutionName.equals(newItem.institutionName, ignoreCase = true)
+                    } + newItem
+                    dao.upsertSetting(
+                        AppSettingEntity("plaidLinkedItemsJson", LiveBankConnectorClient.serializePlaidItems(mergedItems))
+                    )
+
+                    syncSinglePlaidItemWithInitialRetry(
+                        clientId = clientId,
+                        secret = secret,
+                        item = newItem,
+                        removeSampleDataFirst = isFirstRealBank,
+                    )
                 },
                 onFailure = { err ->
-                    setBankSyncing(false, "Teller connection error: ${err.message}")
+                    setBankSyncing(false, "Plaid token exchange failed: ${err.message}")
                 }
             )
         }
+    }
+
+    fun connectPlaidSandboxDemoBank(clientId: String, secret: String) {
+        val cleanId = clientId.trim()
+        val cleanSec = secret.trim()
+        if (cleanId.isBlank() || cleanSec.isBlank()) return
+        setBankSyncing(true, "Creating Plaid Sandbox demo bank connection...")
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("plaidEnvironment", "sandbox"),
+                    AppSettingEntity("plaidClientId", cleanId),
+                    AppSettingEntity("plaidSecret", cleanSec),
+                )
+            )
+            LiveBankConnectorClient.createPlaidSandboxPublicToken(cleanId, cleanSec).fold(
+                onSuccess = { publicToken ->
+                    completePlaidPublicTokenExchange(publicToken, "First Platypus Bank (Plaid Sandbox)")
+                },
+                onFailure = { err ->
+                    setBankSyncing(false, "Plaid Sandbox error: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun tryClaimPendingChromePlaidSession(silent: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pendingLinkToken = dao.getSettingValue("plaidPendingLinkToken").orEmpty()
+            if (pendingLinkToken.isBlank()) return@launch
+            val env = dao.getSettingValue("plaidEnvironment")?.ifBlank { "production" } ?: "production"
+            val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+            val secret = dao.getSettingValue("plaidSecret").orEmpty()
+            if (clientId.isBlank() || secret.isBlank()) return@launch
+
+            if (!silent) setBankSyncing(true, "Checking Plaid session completed in Chrome...")
+            LiveBankConnectorClient.pollHostedLinkPublicTokens(clientId, secret, env, pendingLinkToken).fold(
+                onSuccess = { pairs ->
+                    if (pairs.isNotEmpty()) {
+                        dao.upsertSetting(AppSettingEntity("plaidPendingLinkToken", ""))
+                        val (pubToken, instName) = pairs.first()
+                        completePlaidPublicTokenExchange(pubToken, instName)
+                    } else if (!silent) {
+                        setBankSyncing(false, "No finished bank sign-in found yet — complete Plaid Link in Chrome first.")
+                    }
+                },
+                onFailure = { err ->
+                    if (!silent) setBankSyncing(false, "Plaid session check: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun unlinkPlaidInstitution(itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = LiveBankConnectorClient.parseSavedPlaidItems(dao.getSettingValue("plaidLinkedItemsJson"))
+            val removed = current.firstOrNull { it.itemId == itemId }
+            val remaining = current.filterNot { it.itemId == itemId }
+            dao.upsertSetting(
+                AppSettingEntity("plaidLinkedItemsJson", LiveBankConnectorClient.serializePlaidItems(remaining))
+            )
+            postBanner("Unlinked ${removed?.institutionName ?: "Plaid bank"} from future auto-syncs.")
+        }
+    }
+
+    private suspend fun syncSinglePlaidItemWithInitialRetry(
+        clientId: String,
+        secret: String,
+        item: PlaidLinkedItem,
+        removeSampleDataFirst: Boolean,
+    ) {
+        val existingByExt = dao.getAllFinancialAccounts()
+            .filter { it.externalAccountId.isNotBlank() }
+            .associateBy { it.externalAccountId }
+
+        var batchResult = LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt)
+        // Plaid prepares transactions asynchronously right after /item/public_token/exchange; retry once after 3.5s if initial array is empty
+        val firstBatch = batchResult.getOrNull()
+        if (firstBatch != null && firstBatch.upsertedTransactions.isEmpty()) {
+            delay(3_500L)
+            val updatedExtMap = firstBatch.accounts.associateBy { it.externalAccountId }
+            val secondTry = LiveBankConnectorClient.syncPlaidItem(clientId, secret, firstBatch.updatedItem, updatedExtMap)
+            if (secondTry.isSuccess) {
+                batchResult = secondTry
+            }
+        }
+
+        batchResult.fold(
+            onSuccess = { batch ->
+                persistPlaidSyncBatch(batch, removeSampleDataFirst = removeSampleDataFirst)
+            },
+            onFailure = { err ->
+                setBankSyncing(false, "Plaid sync error: ${err.message}")
+            }
+        )
+    }
+
+    private suspend fun persistPlaidSyncBatch(batch: PlaidSyncBatchResult, removeSampleDataFirst: Boolean) {
+        if (removeSampleDataFirst && batch.accounts.isNotEmpty()) {
+            dao.getAllFinancialAccounts().filter { it.id.endsWith("_sample") }
+                .forEach { dao.deleteFinancialAccount(it.id) }
+            setOf(
+                "tx_paycheck_1", "tx_rent_1", "tx_groc_1", "tx_dining_1",
+                "tx_sub_1", "tx_gas_1", "tx_util_1", "tx_paycheck_2", "tx_house_1"
+            ).forEach { dao.deleteTransaction(it) }
+        }
+
+        if (batch.accounts.isNotEmpty()) {
+            dao.upsertFinancialAccounts(batch.accounts)
+        }
+        if (batch.upsertedTransactions.isNotEmpty()) {
+            dao.upsertTransactions(batch.upsertedTransactions)
+            val latestMonth = batch.upsertedTransactions.maxOf { it.monthKey }
+            _session.value = _session.value.copy(selectedMonthKey = latestMonth)
+        }
+        for (removedSyncId in batch.removedExternalSyncIds) {
+            dao.deleteTransactionByExternalSyncId(removedSyncId)
+        }
+
+        // Persist updated cursor back into plaidLinkedItemsJson
+        val items = LiveBankConnectorClient.parseSavedPlaidItems(dao.getSettingValue("plaidLinkedItemsJson"))
+        val updatedItems = items.map { if (it.itemId == batch.updatedItem.itemId) batch.updatedItem else it }
+        dao.upsertSetting(
+            AppSettingEntity("plaidLinkedItemsJson", LiveBankConnectorClient.serializePlaidItems(updatedItems))
+        )
+
+        syncHouseGoalFromLinkedAccountsInternal()
+        markDirtyAndSync()
+        val txNote = if (batch.upsertedTransactions.isEmpty()) {
+            "Plaid is indexing 90-day history — tap 'Sync Plaid' in ~30 seconds if transactions are still loading."
+        } else {
+            "Synced ${batch.upsertedTransactions.size} transactions! Tap 'Auto-Build & Apply My Budget' below."
+        }
+        setBankSyncing(
+            false,
+            "Plaid (${batch.updatedItem.institutionName}): Linked ${batch.accounts.size} account(s). $txNote"
+        )
     }
 
     fun refreshLinkedBankFeeds(silent: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            val sfinUrl = dao.getSettingValue("simpleFinAccessUrl").orEmpty()
-            val tellerToken = dao.getSettingValue("tellerAccessToken").orEmpty()
-            if (sfinUrl.isBlank() && tellerToken.isBlank()) {
-                if (!silent) postBanner("Link SimpleFIN, Teller, or import a bank CSV/OFX statement first.")
+            val clientId = dao.getSettingValue("plaidClientId").orEmpty()
+            val secret = dao.getSettingValue("plaidSecret").orEmpty()
+            val savedItems = LiveBankConnectorClient.parseSavedPlaidItems(dao.getSettingValue("plaidLinkedItemsJson"))
+            if (savedItems.isEmpty() || clientId.isBlank() || secret.isBlank()) {
+                if (!silent) postBanner("Tap 'Link with Plaid' or 'Import CSV/OFX' to connect your accounts.")
                 return@launch
             }
-            if (!silent) setBankSyncing(true, "Refreshing live bank balances & 90-day transactions...")
+            if (!silent) setBankSyncing(true, "Syncing ${savedItems.size} Plaid bank connection(s)...")
 
-            val existingByExt = dao.getAllFinancialAccounts()
+            var existingByExt = dao.getAllFinancialAccounts()
                 .filter { it.externalAccountId.isNotBlank() }
                 .associateBy { it.externalAccountId }
-            val existingSyncIds = dao.getAllExternalTransactionSyncIds().toMutableSet()
+            val updatedItems = mutableListOf<PlaidLinkedItem>()
             var totalAccts = 0
-            var totalNewTxs = 0
+            var totalUpsertedTxs = 0
+            var lastError = ""
 
-            if (sfinUrl.isNotBlank()) {
-                LiveBankConnectorClient.syncFromSimpleFin(sfinUrl, existingByExt, existingSyncIds).onSuccess { batch ->
-                    dao.upsertFinancialAccounts(batch.accounts)
-                    if (batch.newTransactions.isNotEmpty()) dao.upsertTransactions(batch.newTransactions)
-                    existingSyncIds.addAll(batch.newTransactions.map { it.externalSyncId })
-                    totalAccts += batch.accounts.size
-                    totalNewTxs += batch.newTransactions.size
-                }
-            }
-            if (tellerToken.isNotBlank()) {
-                LiveBankConnectorClient.syncFromTeller(tellerToken, existingByExt, existingSyncIds).onSuccess { batch ->
-                    dao.upsertFinancialAccounts(batch.accounts)
-                    if (batch.newTransactions.isNotEmpty()) dao.upsertTransactions(batch.newTransactions)
-                    totalAccts += batch.accounts.size
-                    totalNewTxs += batch.newTransactions.size
-                }
+            for (item in savedItems) {
+                LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt).fold(
+                    onSuccess = { batch ->
+                        if (batch.accounts.isNotEmpty()) {
+                            dao.upsertFinancialAccounts(batch.accounts)
+                            existingByExt = existingByExt + batch.accounts.associateBy { it.externalAccountId }
+                        }
+                        if (batch.upsertedTransactions.isNotEmpty()) {
+                            dao.upsertTransactions(batch.upsertedTransactions)
+                        }
+                        for (remId in batch.removedExternalSyncIds) {
+                            dao.deleteTransactionByExternalSyncId(remId)
+                        }
+                        updatedItems.add(batch.updatedItem)
+                        totalAccts += batch.accounts.size
+                        totalUpsertedTxs += batch.upsertedTransactions.size
+                    },
+                    onFailure = { err ->
+                        updatedItems.add(item)
+                        lastError = err.message.orEmpty()
+                    }
+                )
             }
 
+            dao.upsertSetting(
+                AppSettingEntity("plaidLinkedItemsJson", LiveBankConnectorClient.serializePlaidItems(updatedItems))
+            )
             syncHouseGoalFromLinkedAccountsInternal()
             markDirtyAndSync()
             setBankSyncing(
                 false,
                 if (silent) _session.value.cloud.statusBanner
-                else "Synced $totalAccts linked account(s) & $totalNewTxs new transaction(s)!"
+                else if (lastError.isNotBlank() && totalAccts == 0) "Plaid sync error: $lastError"
+                else "Plaid synced $totalAccts account(s) & $totalUpsertedTxs new/updated transaction(s)!"
             )
         }
-    }
-
-    private suspend fun persistBankSyncBatch(batch: BankSyncBatchResult, removeSampleAccountsIfFirstLink: Boolean) {
-        if (removeSampleAccountsIfFirstLink && batch.accounts.isNotEmpty()) {
-            val existing = dao.getAllFinancialAccounts()
-            existing.filter { it.id.endsWith("_sample") }.forEach { dao.deleteFinancialAccount(it.id) }
-            // Also clear starter sample transactions so their auto-built budget reflects 100% real bank data!
-            val sampleTxIds = setOf(
-                "tx_paycheck_1", "tx_rent_1", "tx_groc_1", "tx_dining_1",
-                "tx_sub_1", "tx_gas_1", "tx_util_1", "tx_paycheck_2", "tx_house_1"
-            )
-            sampleTxIds.forEach { dao.deleteTransaction(it) }
-        }
-        if (batch.accounts.isNotEmpty()) {
-            dao.upsertFinancialAccounts(batch.accounts)
-        }
-        if (batch.newTransactions.isNotEmpty()) {
-            dao.upsertTransactions(batch.newTransactions)
-            // Switch active month to most recent imported transaction month
-            val latestMonth = batch.newTransactions.maxOf { it.monthKey }
-            _session.value = _session.value.copy(selectedMonthKey = latestMonth)
-        }
-        syncHouseGoalFromLinkedAccountsInternal()
-        markDirtyAndSync()
-        setBankSyncing(
-            false,
-            "${batch.providerName}: Linked ${batch.accounts.size} account(s) & imported ${batch.newTransactions.size} transactions! Tap 'Auto-Build My Budget' below."
-        )
     }
 
     // 3. Universal CSV / OFX / QFX Bank & Credit Card Statement Importer

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Link
@@ -45,6 +46,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,22 +67,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.geist.homekey.autopilot.PixelBankAlertListenerService
 import com.geist.homekey.data.FinancialAccountEntity
+import com.geist.homekey.network.LiveBankConnectorClient
+import com.geist.homekey.network.PlaidLinkedItem
 import com.geist.homekey.ui.AppTab
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.components.PlaidLinkWebViewDialog
 import com.geist.homekey.ui.theme.AmberWarn
 import com.geist.homekey.ui.theme.Brass400
 import com.geist.homekey.ui.theme.Brass500
 import com.geist.homekey.ui.theme.CoralWarn
-import com.geist.homekey.ui.theme.Emerald400
 import com.geist.homekey.ui.theme.Emerald500
 import com.geist.homekey.ui.theme.Emerald800
 import com.geist.homekey.ui.theme.Emerald950
@@ -96,7 +101,7 @@ fun StandingsAndAccountsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val report = state.whereIStand
 
-    var showLiveBankConnectDialog by remember { mutableStateOf(false) }
+    var showPlaidConnectDialog by remember { mutableStateOf(false) }
     var showImportStatementDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<FinancialAccountEntity?>(null) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
@@ -105,10 +110,17 @@ fun StandingsAndAccountsScreen(
         mutableStateOf(PixelBankAlertListenerService.isNotificationAccessGranted(context))
     }
 
+    val linkedPlaidItems = remember(state.settings["plaidLinkedItemsJson"]) {
+        LiveBankConnectorClient.parseSavedPlaidItems(state.settings["plaidLinkedItemsJson"])
+    }
+    val hasPendingChromePlaidSession = !state.settings["plaidPendingLinkToken"].isNullOrBlank()
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotifPermission = PixelBankAlertListenerService.isNotificationAccessGranted(context)
+                // If user completed an OAuth bank login via Plaid Hosted Link in Chrome, claim it automatically!
+                viewModel.tryClaimPendingChromePlaidSession(silent = true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -136,9 +148,6 @@ fun StandingsAndAccountsScreen(
             )
         }
     }
-
-    val hasLiveBankFeed = !state.settings["simpleFinAccessUrl"].isNullOrBlank() ||
-        !state.settings["tellerAccessToken"].isNullOrBlank()
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -181,7 +190,7 @@ fun StandingsAndAccountsScreen(
                                 fontWeight = FontWeight.ExtraBold,
                             )
                         }
-                        if (hasLiveBankFeed) {
+                        if (linkedPlaidItems.isNotEmpty()) {
                             Surface(
                                 color = Color.White.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(999.dp),
@@ -193,13 +202,13 @@ fun StandingsAndAccountsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Refresh,
-                                        contentDescription = "Sync Banks",
+                                        contentDescription = "Sync Plaid",
                                         tint = Color.White,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = if (state.cloudState.isBankSyncing) "Syncing..." else "Sync Banks",
+                                        text = if (state.cloudState.isBankSyncing) "Syncing..." else "Sync Plaid",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = Color.White,
                                     )
@@ -228,7 +237,6 @@ fun StandingsAndAccountsScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Net Worth 3-Column Strip
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
@@ -254,7 +262,7 @@ fun StandingsAndAccountsScreen(
             }
         }
 
-        // 2. Link & Pull Your Accounts Command Hub (All 4 Methods!)
+        // 2. Link & Pull Your Accounts Command Hub (Plaid + CSV/OFX + Pixel Wallet + Gmail!)
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -265,12 +273,16 @@ fun StandingsAndAccountsScreen(
                     modifier = Modifier.padding(18.dp),
                 ) {
                     Text(
-                        text = "Link & Pull Your Financial Accounts",
+                        text = "Link Your Accounts with Plaid",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Connect live US bank feeds, import CSV/OFX/QFX downloads from any bank app, or auto-capture Google Wallet & bank alerts right on your Pixel 10 Pro XL.",
+                        text = if (linkedPlaidItems.isNotEmpty()) {
+                            "Plaid active (${linkedPlaidItems.size} institution${if (linkedPlaidItems.size == 1) "" else "s"}: ${linkedPlaidItems.joinToString { it.institutionName }}). Balances & transactions sync via Plaid /transactions/sync."
+                        } else {
+                            "Connect your checking, HYSA, credit cards & loans securely via official Plaid Link, import CSV/OFX bank downloads, or auto-capture Google Wallet purchases on your Pixel 10 Pro XL."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -280,13 +292,16 @@ fun StandingsAndAccountsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Button(
-                            onClick = { showLiveBankConnectDialog = true },
+                            onClick = { showPlaidConnectDialog = true },
                             enabled = !state.cloudState.isBankSyncing,
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (hasLiveBankFeed) "Manage Live Bank" else "Connect Bank API")
+                            Text(
+                                text = if (linkedPlaidItems.isNotEmpty()) "Plaid (${linkedPlaidItems.size} Linked)" else "Link with Plaid",
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                         FilledTonalButton(
                             onClick = { showImportStatementDialog = true },
@@ -673,22 +688,55 @@ fun StandingsAndAccountsScreen(
         item { Spacer(Modifier.height(84.dp)) }
     }
 
-    if (showLiveBankConnectDialog) {
-        LiveBankConnectDialog(
+    // Official Plaid Configuration & Multi-Bank Management Dialog
+    if (showPlaidConnectDialog) {
+        PlaidConnectDialog(
             state = state,
-            onDismiss = { showLiveBankConnectDialog = false },
-            onOpenSimpleFinPortal = {
+            linkedItems = linkedPlaidItems,
+            hasPendingChromeSession = hasPendingChromePlaidSession,
+            onDismiss = { showPlaidConnectDialog = false },
+            onOpenPlaidDashboard = {
                 context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://beta-bridge.simplefin.org"))
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://dashboard.plaid.com/developers/keys"))
                 )
             },
-            onConnectSimpleFin = { token ->
-                viewModel.connectSimpleFinToken(token)
-                showLiveBankConnectDialog = false
+            onLaunchPlaidLink = { env, clientId, secret ->
+                showPlaidConnectDialog = false
+                viewModel.launchInAppPlaidLink(env, clientId, secret)
             },
-            onConnectTeller = { token ->
-                viewModel.connectTellerAccessToken(token)
-                showLiveBankConnectDialog = false
+            onQuickLinkSandboxDemo = { clientId, secret ->
+                showPlaidConnectDialog = false
+                viewModel.connectPlaidSandboxDemoBank(clientId, secret)
+            },
+            onSyncAllPlaid = {
+                showPlaidConnectDialog = false
+                viewModel.refreshLinkedBankFeeds(silent = false)
+            },
+            onClaimChromeSession = {
+                showPlaidConnectDialog = false
+                viewModel.tryClaimPendingChromePlaidSession(silent = false)
+            },
+            onUnlinkItem = { itemId ->
+                viewModel.unlinkPlaidInstitution(itemId)
+            },
+        )
+    }
+
+    // In-App Full-Screen Official Plaid Link WebView Modal
+    val activePlaidSession = state.cloudState.activePlaidLinkSession
+    if (activePlaidSession != null) {
+        PlaidLinkWebViewDialog(
+            linkToken = activePlaidSession.linkToken,
+            hostedLinkUrl = activePlaidSession.hostedLinkUrl,
+            onSuccess = { publicToken, institutionName ->
+                viewModel.completePlaidPublicTokenExchange(publicToken, institutionName)
+            },
+            onOpenHostedInChrome = { hostedUrl ->
+                viewModel.dismissPlaidLinkModal()
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hostedUrl)))
+            },
+            onExit = { errMessage ->
+                viewModel.dismissPlaidLinkModal(errMessage)
             },
         )
     }
@@ -780,87 +828,170 @@ private fun formatAccountTypeLabel(type: String): String = when (type) {
 }
 
 @Composable
-private fun LiveBankConnectDialog(
+private fun PlaidConnectDialog(
     state: HomeKeyUiState,
+    linkedItems: List<PlaidLinkedItem>,
+    hasPendingChromeSession: Boolean,
     onDismiss: () -> Unit,
-    onOpenSimpleFinPortal: () -> Unit,
-    onConnectSimpleFin: (String) -> Unit,
-    onConnectTeller: (String) -> Unit,
+    onOpenPlaidDashboard: () -> Unit,
+    onLaunchPlaidLink: (environment: String, clientId: String, secret: String) -> Unit,
+    onQuickLinkSandboxDemo: (clientId: String, secret: String) -> Unit,
+    onSyncAllPlaid: () -> Unit,
+    onClaimChromeSession: () -> Unit,
+    onUnlinkItem: (String) -> Unit,
 ) {
-    var provider by remember { mutableStateOf("SIMPLEFIN") }
-    var tokenInput by remember { mutableStateOf("") }
-    val hasExistingSfin = !state.settings["simpleFinAccessUrl"].isNullOrBlank()
+    var env by remember {
+        mutableStateOf(state.settings["plaidEnvironment"]?.takeIf { it.isNotBlank() } ?: "production")
+    }
+    var clientId by remember {
+        mutableStateOf(state.settings["plaidClientId"].orEmpty())
+    }
+    var secret by remember {
+        mutableStateOf(state.settings["plaidSecret"].orEmpty())
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect Live US Bank Feeds") },
+        title = { Text("Link Accounts with Plaid", fontWeight = FontWeight.ExtraBold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = provider == "SIMPLEFIN",
-                        onClick = { provider = "SIMPLEFIN" },
-                        label = { Text("SimpleFIN (12,000+ Banks)") },
-                    )
-                    FilterChip(
-                        selected = provider == "TELLER",
-                        onClick = { provider = "TELLER" },
-                        label = { Text("Teller API") },
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.height(420.dp),
+            ) {
+                item {
+                    Text(
+                        text = "Connect Chase, Bank of America, Capital One, Wells Fargo, Amex, Citi, Discover, Ally, SoFi & 12,000+ US institutions via official Plaid Link. Your Plaid keys & access tokens stay 100% local on your Pixel 10 Pro XL.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
-                if (provider == "SIMPLEFIN") {
-                    Text(
-                        text = if (hasExistingSfin) {
-                            "SimpleFIN Bridge is already connected! Paste a new Setup Token below only if you want to relink."
-                        } else {
-                            "1. Tap 'Open SimpleFIN Bridge' to sign in to Chase, BofA, Capital One, Wells Fargo, Amex, Citi, Ally, SoFi, etc.\n2. Copy your one-time Setup Token and paste it below — HomeKey pulls balances & 90 days of transactions directly onto your Pixel (no middleman server)."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FilledTonalButton(
-                        onClick = onOpenSimpleFinPortal,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("1. Open SimpleFIN Bridge in Browser")
+                if (linkedItems.isNotEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "Connected Plaid Banks (${linkedItems.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                linkedItems.forEach { item ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = "${item.institutionName} (${item.environment})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = { onUnlinkItem(item.itemId) },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = "Unlink",
+                                                tint = CoralWarn,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = onSyncAllPlaid,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Sync All Plaid Banks Now")
+                                }
+                            }
+                        }
                     }
+                }
+
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = env == "production",
+                            onClick = { env = "production" },
+                            label = { Text("Production (Real Banks)") },
+                        )
+                        FilterChip(
+                            selected = env == "sandbox",
+                            onClick = { env = "sandbox" },
+                            label = { Text("Sandbox (Test)") },
+                        )
+                    }
+                }
+
+                item {
+                    TextButton(onClick = onOpenPlaidDashboard) {
+                        Text("Open dashboard.plaid.com → Developers → Keys")
+                    }
+                }
+
+                item {
                     OutlinedTextField(
-                        value = tokenInput,
-                        onValueChange = { tokenInput = it },
-                        label = { Text("2. Paste SimpleFIN Setup Token") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text(
-                        text = "Paste a Teller.io Access Token (test_... or token_...) to sync checking, savings, and credit card balances & transactions directly from api.teller.io.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = tokenInput,
-                        onValueChange = { tokenInput = it },
-                        label = { Text("Teller Access Token") },
+                        value = clientId,
+                        onValueChange = { clientId = it },
+                        label = { Text("Plaid client_id") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = secret,
+                        onValueChange = { secret = it },
+                        label = { Text(if (env == "sandbox") "Plaid Sandbox Secret" else "Plaid Production Secret") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (env == "sandbox") {
+                    item {
+                        FilledTonalButton(
+                            onClick = { onQuickLinkSandboxDemo(clientId, secret) },
+                            enabled = clientId.isNotBlank() && secret.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("1-Tap Link Sandbox Demo Bank (First Platypus)")
+                        }
+                    }
+                }
+
+                if (hasPendingChromeSession) {
+                    item {
+                        OutlinedButton(
+                            onClick = onClaimChromeSession,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Finish Claiming Bank Linked in Chrome")
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    if (provider == "SIMPLEFIN") onConnectSimpleFin(tokenInput)
-                    else onConnectTeller(tokenInput)
-                },
-                enabled = tokenInput.isNotBlank(),
+                onClick = { onLaunchPlaidLink(env, clientId, secret) },
+                enabled = clientId.isNotBlank() && secret.isNotBlank(),
             ) {
-                Text("Link & Sync")
+                Text("Launch Plaid Link")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

@@ -88,6 +88,9 @@ interface HomeKeyDao {
     @Query("DELETE FROM budget_transactions WHERE id = :id")
     suspend fun deleteTransaction(id: String)
 
+    @Query("DELETE FROM budget_transactions WHERE externalSyncId = :externalSyncId")
+    suspend fun deleteTransactionByExternalSyncId(externalSyncId: String)
+
     @Query("DELETE FROM budget_transactions")
     suspend fun clearAllTransactions()
 

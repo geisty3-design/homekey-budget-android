@@ -1,6 +1,5 @@
 package com.geist.homekey.network
 
-import android.util.Base64
 import com.geist.homekey.data.BudgetTransactionEntity
 import com.geist.homekey.data.FinancialAccountEntity
 import com.geist.homekey.domain.TransactionClassifier
@@ -8,8 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
@@ -21,275 +20,391 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 
-data class BankSyncBatchResult(
-    val providerName: String,
+data class PlaidLinkedItem(
+    val itemId: String,
+    val accessToken: String,
+    val institutionName: String,
+    val environment: String, // production | sandbox
+    val syncCursor: String = "",
+)
+
+data class PlaidLinkTokenSession(
+    val linkToken: String,
+    val hostedLinkUrl: String,
+    val environment: String,
+)
+
+data class PlaidSyncBatchResult(
+    val updatedItem: PlaidLinkedItem,
     val accounts: List<FinancialAccountEntity>,
-    val newTransactions: List<BudgetTransactionEntity>,
-    val skippedDuplicates: Int,
+    val upsertedTransactions: List<BudgetTransactionEntity>,
+    val removedExternalSyncIds: List<String>,
 )
 
 object LiveBankConnectorClient {
 
     private val timeFmt = DateTimeFormatter.ofPattern("h:mm a")
 
-    /**
-     * 1. SimpleFIN Bridge (https://beta-bridge.simplefin.org)
-     * Connects 12,000+ US banks & credit cards directly to the phone with a 1-paste Base64 Setup Token.
-     * Step A: Exchange one-time Base64 Setup Token -> persistent HTTPS Access URL.
-     */
-    fun claimSimpleFinSetupToken(setupTokenOrAccessUrl: String): Result<String> = runCatching {
-        val trimmed = setupTokenOrAccessUrl.trim()
-        if (trimmed.startsWith("https://") && trimmed.contains("@")) {
-            // Already an exchanged SimpleFIN Access URL!
-            return@runCatching trimmed
-        }
-        val claimUrl = String(Base64.decode(trimmed, Base64.DEFAULT), Charsets.UTF_8).trim()
-        require(claimUrl.startsWith("https://")) {
-            "Invalid SimpleFIN Setup Token. Copy the full token from beta-bridge.simplefin.org."
-        }
-        val conn = (URL(claimUrl).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setFixedLengthStreamingMode(0)
-        }
-        try {
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.let { BufferedReader(InputStreamReader(it)).use { r -> r.readText() } }.orEmpty().trim()
-            if (code !in 200..299 || !body.startsWith("https://")) {
-                throw IllegalStateException("SimpleFIN token claim failed (HTTP $code). Setup tokens are single-use — generate a fresh token if already claimed.")
+    fun plaidBaseUrl(environment: String): String = when (environment.lowercase(Locale.US).trim()) {
+        "sandbox" -> "https://sandbox.plaid.com"
+        else -> "https://production.plaid.com"
+    }
+
+    fun parseSavedPlaidItems(rawJson: String?): List<PlaidLinkedItem> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            val list = mutableListOf<PlaidLinkedItem>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val token = o.optString("accessToken")
+                val itemId = o.optString("itemId")
+                if (token.isNotBlank() && itemId.isNotBlank()) {
+                    list.add(
+                        PlaidLinkedItem(
+                            itemId = itemId,
+                            accessToken = token,
+                            institutionName = o.optString("institutionName", "Plaid Bank"),
+                            environment = o.optString("environment", "production"),
+                            syncCursor = o.optString("syncCursor", ""),
+                        )
+                    )
+                }
             }
-            body
-        } finally {
-            conn.disconnect()
+            list
+        }.getOrDefault(emptyList())
+    }
+
+    fun serializePlaidItems(items: List<PlaidLinkedItem>): String {
+        val arr = JSONArray()
+        for (item in items) {
+            arr.put(
+                JSONObject()
+                    .put("itemId", item.itemId)
+                    .put("accessToken", item.accessToken)
+                    .put("institutionName", item.institutionName)
+                    .put("environment", item.environment)
+                    .put("syncCursor", item.syncCursor)
+            )
         }
+        return arr.toString()
     }
 
     /**
-     * Step B: Pull live accounts, balances, and last 90 days of transactions from SimpleFIN Access URL.
+     * Step 1: Create a Plaid Link Token (`POST /link/token/create`) for In-App Plaid Link WebView
+     * and Chrome Hosted Link OAuth fallback.
      */
-    fun syncFromSimpleFin(
-        accessUrl: String,
-        existingAccountsByExtId: Map<String, FinancialAccountEntity>,
-        existingSyncIds: Set<String>,
-        lookbackDays: Long = 90L,
-    ): Result<BankSyncBatchResult> = runCatching {
-        val uri = URI(accessUrl.trim())
-        val userInfo = uri.userInfo ?: throw IllegalArgumentException("SimpleFIN Access URL missing credentials.")
-        val baseClean = "${uri.scheme}://${uri.host}${if (uri.port > 0) ":${uri.port}" else ""}${uri.path}".trimEnd('/')
-        val startEpoch = Instant.now().minusSeconds(lookbackDays * 86_400L).epochSecond
-        val accountsEndpoint = "$baseClean/accounts?start-date=$startEpoch"
-        val basicAuth = "Basic " + Base64.encodeToString(userInfo.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    fun createPlaidLinkToken(
+        clientId: String,
+        secret: String,
+        environment: String,
+    ): Result<PlaidLinkTokenSession> = runCatching {
+        val cleanId = clientId.trim()
+        val cleanSecret = secret.trim()
+        require(cleanId.isNotBlank() && cleanSecret.isNotBlank()) {
+            "Enter your Plaid Client ID and Secret from dashboard.plaid.com/developers/keys."
+        }
+        val base = plaidBaseUrl(environment)
 
-        val body = httpGetWithAuth(accountsEndpoint, basicAuth)
-        val root = JSONObject(body)
-        val acctArr = root.optJSONArray("accounts") ?: JSONArray()
+        val payloadWithHosted = JSONObject()
+            .put("client_id", cleanId)
+            .put("secret", cleanSecret)
+            .put("client_name", "HomeKey Budget")
+            .put("user", JSONObject().put("client_user_id", "homekey-pixel-owner"))
+            .put("products", JSONArray().put("transactions"))
+            .put("country_codes", JSONArray().put("US"))
+            .put("language", "en")
+            .put("transactions", JSONObject().put("days_requested", 90))
+            .put("hosted_link", JSONObject())
 
-        val stamp = "SimpleFIN live · ${LocalTime.now().format(timeFmt)}"
-        val now = System.currentTimeMillis()
-        val zone = ZoneId.systemDefault()
-        val syncedAccounts = mutableListOf<FinancialAccountEntity>()
-        val newTxs = mutableListOf<BudgetTransactionEntity>()
-        val seenIds = existingSyncIds.toMutableSet()
-        var dupes = 0
-
-        for (i in 0 until acctArr.length()) {
-            val a = acctArr.optJSONObject(i) ?: continue
-            val extId = "sfin_${a.optString("id")}"
-            val orgObj = a.optJSONObject("org")
-            val orgName = orgObj?.optString("name")?.takeIf { it.isNotBlank() }
-                ?: orgObj?.optString("domain")?.takeIf { it.isNotBlank() }
-                ?: "Linked Bank"
-            val name = a.optString("name", "Account")
-            val rawBal = a.optString("balance", "0").toDoubleOrNull() ?: 0.0
-
-            val existing = existingAccountsByExtId[extId]
-            val inferredType = existing?.accountType ?: inferAccountType(name, rawBal)
-            val normalizedBal = if (inferredType == "CREDIT_CARD" || inferredType == "LOAN") abs(rawBal) else rawBal
-            val acctId = existing?.id ?: "acct_${UUID.randomUUID().toString().take(10)}"
-
-            val entity = FinancialAccountEntity(
-                id = acctId,
-                institutionName = orgName,
-                accountName = name,
-                maskLast4 = existing?.maskLast4 ?: name.filter { it.isDigit() }.takeLast(4),
-                accountType = inferredType,
-                currentBalance = normalizedBal,
-                creditLimitOrOriginalPrincipal = existing?.creditLimitOrOriginalPrincipal ?: 0.0,
-                aprPercent = existing?.aprPercent ?: if (inferredType == "HOUSE_HYSA") 4.35 else 0.0,
-                minimumMonthlyPayment = existing?.minimumMonthlyPayment ?: 0.0,
-                connectionSource = "SIMPLEFIN",
-                externalAccountId = extId,
-                includeInHouseFund = existing?.includeInHouseFund ?: (inferredType == "HOUSE_HYSA"),
-                lastSyncedLabel = stamp,
-                updatedAt = now,
-            )
-            syncedAccounts.add(entity)
-
-            val txs = a.optJSONArray("transactions") ?: JSONArray()
-            for (j in 0 until txs.length()) {
-                val t = txs.optJSONObject(j) ?: continue
-                if (t.optBoolean("pending", false)) continue
-                val txExt = t.optString("id")
-                val postedEpoch = t.optLong("posted", 0L)
-                val dateIso = if (postedEpoch > 0L) {
-                    Instant.ofEpochSecond(postedEpoch).atZone(zone).toLocalDate().toString()
-                } else {
-                    LocalDate.now().toString()
-                }
-                val signedAmt = t.optString("amount", "0").toDoubleOrNull() ?: continue
-                if (abs(signedAmt) < 0.005) continue
-                val rawDesc = t.optString("description").ifBlank { t.optString("payee", "Bank Transaction") }
-
-                val syncId = TransactionClassifier.buildDedupeSyncId(
-                    accountKey = extId,
-                    dateIso = dateIso,
-                    amountAbs = abs(signedAmt),
-                    rawTitle = rawDesc,
-                    explicitBankId = txExt,
-                )
-                if (!seenIds.add(syncId)) {
-                    dupes++
-                    continue
-                }
-
-                val classified = TransactionClassifier.classify(
-                    rawDescription = rawDesc,
-                    signedAmount = signedAmt,
-                    accountType = inferredType,
-                )
-                if (classified.type == "IGNORE_TRANSFER") continue
-
-                newTxs.add(
-                    BudgetTransactionEntity(
-                        id = "tx_${UUID.randomUUID()}",
-                        dateIso = dateIso,
-                        monthKey = dateIso.take(7),
-                        type = classified.type,
-                        categoryId = classified.categoryId,
-                        title = classified.cleanTitle,
-                        amount = abs(signedAmt),
-                        note = orgName,
-                        accountId = acctId,
-                        merchantRaw = rawDesc,
-                        sourceChannel = "SIMPLEFIN",
-                        externalSyncId = syncId,
-                        pendingCloudSync = true,
-                        updatedAt = now,
-                    )
-                )
-            }
+        // Some Plaid accounts don't have Hosted Link enabled on their profile; fallback cleanly to standard Link token!
+        val respStr = runCatching {
+            httpPostJson("$base/link/token/create", payloadWithHosted.toString())
+        }.getOrElse {
+            val standardPayload = JSONObject(payloadWithHosted.toString()).apply { remove("hosted_link") }
+            httpPostJson("$base/link/token/create", standardPayload.toString())
         }
 
-        BankSyncBatchResult(
-            providerName = "SimpleFIN Bridge",
-            accounts = syncedAccounts,
-            newTransactions = newTxs,
-            skippedDuplicates = dupes,
+        val resp = JSONObject(respStr)
+        val linkToken = resp.getString("link_token")
+        val hostedUrl = resp.optString("hosted_link_url", "")
+        PlaidLinkTokenSession(
+            linkToken = linkToken,
+            hostedLinkUrl = hostedUrl,
+            environment = environment.lowercase(Locale.US).trim(),
         )
     }
 
     /**
-     * 2. Teller.io Direct Bank API (https://api.teller.io/accounts)
+     * Optional Hosted Link completion check (`POST /link/token/get`) when user completes OAuth bank login in Chrome.
      */
-    fun syncFromTeller(
-        tellerAccessToken: String,
+    fun pollHostedLinkPublicTokens(
+        clientId: String,
+        secret: String,
+        environment: String,
+        linkToken: String,
+    ): Result<List<Pair<String, String>>> = runCatching {
+        val base = plaidBaseUrl(environment)
+        val req = JSONObject()
+            .put("client_id", clientId.trim())
+            .put("secret", secret.trim())
+            .put("link_token", linkToken.trim())
+        val resp = JSONObject(httpPostJson("$base/link/token/get", req.toString()))
+        val sessions = resp.optJSONArray("link_sessions") ?: JSONArray()
+        val pairs = mutableListOf<Pair<String, String>>()
+        for (i in 0 until sessions.length()) {
+            val sess = sessions.optJSONObject(i) ?: continue
+            val itemResults = sess.optJSONObject("results")?.optJSONArray("item_add_results") ?: continue
+            for (j in 0 until itemResults.length()) {
+                val r = itemResults.optJSONObject(j) ?: continue
+                val pubToken = r.optString("public_token")
+                val instName = r.optJSONObject("institution")?.optString("name").orEmpty().ifBlank { "Plaid Bank" }
+                if (pubToken.isNotBlank()) {
+                    pairs.add(pubToken to instName)
+                }
+            }
+        }
+        pairs
+    }
+
+    /**
+     * Sandbox 1-Tap Instant Demo Bank (`POST /sandbox/public_token/create` with First Platypus Bank `ins_109508`).
+     */
+    fun createPlaidSandboxPublicToken(
+        clientId: String,
+        secret: String,
+        institutionId: String = "ins_109508",
+    ): Result<String> = runCatching {
+        val cleanId = clientId.trim()
+        val cleanSecret = secret.trim()
+        require(cleanId.isNotBlank() && cleanSecret.isNotBlank()) {
+            "Enter your Plaid Client ID and Sandbox Secret first."
+        }
+        val req = JSONObject()
+            .put("client_id", cleanId)
+            .put("secret", cleanSecret)
+            .put("institution_id", institutionId)
+            .put("initial_products", JSONArray().put("transactions"))
+        val resp = JSONObject(httpPostJson("https://sandbox.plaid.com/sandbox/public_token/create", req.toString()))
+        resp.getString("public_token")
+    }
+
+    /**
+     * Step 2: Exchange short-lived `public_token` -> permanent Item `access_token` (`POST /item/public_token/exchange`).
+     */
+    fun exchangePlaidPublicToken(
+        clientId: String,
+        secret: String,
+        environment: String,
+        publicToken: String,
+        institutionName: String,
+    ): Result<PlaidLinkedItem> = runCatching {
+        val base = plaidBaseUrl(environment)
+        val req = JSONObject()
+            .put("client_id", clientId.trim())
+            .put("secret", secret.trim())
+            .put("public_token", publicToken.trim())
+        val resp = JSONObject(httpPostJson("$base/item/public_token/exchange", req.toString()))
+        PlaidLinkedItem(
+            itemId = resp.getString("item_id"),
+            accessToken = resp.getString("access_token"),
+            institutionName = institutionName.trim().ifBlank { "Plaid Linked Bank" },
+            environment = environment.lowercase(Locale.US).trim(),
+            syncCursor = "",
+        )
+    }
+
+    /**
+     * Step 3: Sync live account balances (`POST /accounts/get`) and incremental cursor transactions (`POST /transactions/sync`).
+     */
+    fun syncPlaidItem(
+        clientId: String,
+        secret: String,
+        item: PlaidLinkedItem,
         existingAccountsByExtId: Map<String, FinancialAccountEntity>,
-        existingSyncIds: Set<String>,
-    ): Result<BankSyncBatchResult> = runCatching {
-        val token = tellerAccessToken.trim()
-        require(token.isNotBlank()) { "Enter your Teller Access Token." }
-        val basicAuth = "Basic " + Base64.encodeToString("$token:".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+    ): Result<PlaidSyncBatchResult> = runCatching {
+        val base = plaidBaseUrl(item.environment)
+        val accountsReq = JSONObject()
+            .put("client_id", clientId.trim())
+            .put("secret", secret.trim())
+            .put("access_token", item.accessToken)
+        val accountsJson = JSONObject(httpPostJson("$base/accounts/get", accountsReq.toString()))
+        val stamp = "Plaid live · ${LocalTime.now().format(timeFmt)}"
+        val parsedAccounts = parsePlaidAccountsJson(
+            accountsRoot = accountsJson,
+            institutionName = item.institutionName,
+            existingAccountsByExtId = existingAccountsByExtId,
+            syncedLabel = stamp,
+        )
+        val accountMapByPlaidId = parsedAccounts.associateBy { it.externalAccountId.removePrefix("plaid_") }
 
-        val acctsArr = JSONArray(httpGetWithAuth("https://api.teller.io/accounts", basicAuth))
-        val stamp = "Teller live · ${LocalTime.now().format(timeFmt)}"
+        // Cursor-based /transactions/sync pagination loop
+        var cursor = item.syncCursor
+        var hasMore = true
+        var pages = 0
+        val upsertedTxs = mutableListOf<BudgetTransactionEntity>()
+        val removedSyncIds = mutableListOf<String>()
+
+        while (hasMore && pages < 20) {
+            pages++
+            val syncReq = JSONObject()
+                .put("client_id", clientId.trim())
+                .put("secret", secret.trim())
+                .put("access_token", item.accessToken)
+                .put("count", 250)
+            if (cursor.isNotBlank()) {
+                syncReq.put("cursor", cursor)
+            }
+            val syncRespStr = runCatching {
+                httpPostJson("$base/transactions/sync", syncReq.toString())
+            }.getOrElse { err ->
+                // Newly linked Plaid Items can return PRODUCT_NOT_READY for a few seconds while indexing history
+                if (err.message?.contains("PRODUCT_NOT_READY", ignoreCase = true) == true) {
+                    break
+                }
+                throw err
+            }
+            val syncJson = JSONObject(syncRespStr)
+            val pageParsed = parsePlaidTransactionsSyncPage(syncJson, accountMapByPlaidId, item.institutionName)
+            upsertedTxs.addAll(pageParsed.first)
+            removedSyncIds.addAll(pageParsed.second)
+
+            val nextCursor = syncJson.optString("next_cursor", "")
+            if (nextCursor.isNotBlank()) {
+                cursor = nextCursor
+            }
+            hasMore = syncJson.optBoolean("has_more", false) && nextCursor.isNotBlank()
+        }
+
+        PlaidSyncBatchResult(
+            updatedItem = item.copy(syncCursor = cursor),
+            accounts = parsedAccounts,
+            upsertedTransactions = upsertedTxs,
+            removedExternalSyncIds = removedSyncIds,
+        )
+    }
+
+    fun parsePlaidAccountsJson(
+        accountsRoot: JSONObject,
+        institutionName: String,
+        existingAccountsByExtId: Map<String, FinancialAccountEntity>,
+        syncedLabel: String = "Plaid live",
+    ): List<FinancialAccountEntity> {
+        val arr = accountsRoot.optJSONArray("accounts") ?: JSONArray()
         val now = System.currentTimeMillis()
-        val syncedAccounts = mutableListOf<FinancialAccountEntity>()
-        val newTxs = mutableListOf<BudgetTransactionEntity>()
-        val seenIds = existingSyncIds.toMutableSet()
-        var dupes = 0
+        val results = mutableListOf<FinancialAccountEntity>()
 
-        for (i in 0 until acctsArr.length()) {
-            val a = acctsArr.optJSONObject(i) ?: continue
-            val rawId = a.optString("id")
-            val extId = "teller_$rawId"
-            val instName = a.optJSONObject("institution")?.optString("name") ?: "Bank"
-            val name = a.optString("name", "Account")
-            val last4 = a.optString("last_four", "")
-            val typeStr = a.optString("type", "") // depository | credit
-            val subtypeStr = a.optString("subtype", "") // checking | savings | credit_card
+        for (i in 0 until arr.length()) {
+            val a = arr.optJSONObject(i) ?: continue
+            val plaidAccountId = a.optString("account_id")
+            if (plaidAccountId.isBlank()) continue
+            val extId = "plaid_$plaidAccountId"
+            val name = a.optString("name").ifBlank { a.optString("official_name", "Account") }
+            val mask = a.optString("mask", "")
+            val type = a.optString("type", "").lowercase(Locale.US) // depository | credit | loan | investment
+            val subtype = a.optString("subtype", "").lowercase(Locale.US) // checking | savings | hysa | credit card | auto | student
 
-            val balJson = runCatching {
-                JSONObject(httpGetWithAuth("https://api.teller.io/accounts/$rawId/balances", basicAuth))
-            }.getOrNull()
-            val ledgerBal = balJson?.optString("ledger")?.toDoubleOrNull()
-                ?: balJson?.optString("available")?.toDoubleOrNull()
-                ?: 0.0
+            val balObj = a.optJSONObject("balances")
+            val currentBal = if (balObj != null && !balObj.isNull("current")) {
+                balObj.optDouble("current", 0.0)
+            } else if (balObj != null && !balObj.isNull("available")) {
+                balObj.optDouble("available", 0.0)
+            } else 0.0
+            val limitVal = if (balObj != null && !balObj.isNull("limit")) {
+                balObj.optDouble("limit", 0.0)
+            } else 0.0
 
             val existing = existingAccountsByExtId[extId]
-            val acctType = existing?.accountType ?: when {
-                typeStr == "credit" || subtypeStr.contains("credit") -> "CREDIT_CARD"
-                subtypeStr.contains("savings") -> "EMERGENCY_SAVINGS"
-                else -> "CHECKING"
-            }
-            val acctId = existing?.id ?: "acct_${UUID.randomUUID().toString().take(10)}"
+            val mappedType = existing?.accountType ?: mapPlaidAccountType(name, type, subtype)
+            val id = existing?.id ?: "acct_${UUID.randomUUID().toString().take(10)}"
 
-            syncedAccounts.add(
+            results.add(
                 FinancialAccountEntity(
-                    id = acctId,
-                    institutionName = instName,
+                    id = id,
+                    institutionName = institutionName,
                     accountName = name,
-                    maskLast4 = last4,
-                    accountType = acctType,
-                    currentBalance = abs(ledgerBal),
-                    creditLimitOrOriginalPrincipal = existing?.creditLimitOrOriginalPrincipal ?: 0.0,
-                    aprPercent = existing?.aprPercent ?: 0.0,
+                    maskLast4 = mask.takeLast(4),
+                    accountType = mappedType,
+                    currentBalance = abs(currentBal),
+                    creditLimitOrOriginalPrincipal = if (limitVal > 0.0) limitVal else (existing?.creditLimitOrOriginalPrincipal ?: 0.0),
+                    aprPercent = existing?.aprPercent ?: if (mappedType == "HOUSE_HYSA") 4.35 else 0.0,
                     minimumMonthlyPayment = existing?.minimumMonthlyPayment ?: 0.0,
-                    connectionSource = "TELLER",
+                    connectionSource = "PLAID",
                     externalAccountId = extId,
-                    includeInHouseFund = existing?.includeInHouseFund ?: (acctType == "HOUSE_HYSA"),
-                    lastSyncedLabel = stamp,
+                    includeInHouseFund = existing?.includeInHouseFund ?: (mappedType == "HOUSE_HYSA"),
+                    lastSyncedLabel = syncedLabel,
                     updatedAt = now,
                 )
             )
+        }
+        return results
+    }
 
-            val txArr = runCatching {
-                JSONArray(httpGetWithAuth("https://api.teller.io/accounts/$rawId/transactions?count=250", basicAuth))
-            }.getOrDefault(JSONArray())
+    fun parsePlaidTransactionsSyncPage(
+        syncRoot: JSONObject,
+        accountMapByPlaidId: Map<String, FinancialAccountEntity>,
+        institutionName: String,
+    ): Pair<List<BudgetTransactionEntity>, List<String>> {
+        val now = System.currentTimeMillis()
+        val upserts = mutableListOf<BudgetTransactionEntity>()
+        val removedIds = mutableListOf<String>()
 
-            for (j in 0 until txArr.length()) {
-                val t = txArr.optJSONObject(j) ?: continue
-                if (t.optString("status") == "pending") continue
-                val txId = t.optString("id")
-                val dateIso = t.optString("date", LocalDate.now().toString())
-                val rawAmt = t.optString("amount", "0").toDoubleOrNull() ?: continue
-                // Teller depository: negative = outflow; Teller credit card: positive = purchase
-                val signedAmt = if (acctType == "CREDIT_CARD") -rawAmt else rawAmt
-                val desc = t.optString("description", "Transaction")
+        fun processTxArray(arr: JSONArray?) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val t = arr.optJSONObject(i) ?: continue
+                if (t.optBoolean("pending", false)) continue
+                val txId = t.optString("transaction_id")
+                if (txId.isBlank()) continue
+                val syncId = "plaid_tx_$txId"
 
-                val syncId = TransactionClassifier.buildDedupeSyncId(extId, dateIso, abs(signedAmt), desc, txId)
-                if (!seenIds.add(syncId)) {
-                    dupes++
-                    continue
+                val plaidAcctId = t.optString("account_id")
+                val linkedAccount = accountMapByPlaidId[plaidAcctId]
+                val acctType = linkedAccount?.accountType ?: "CHECKING"
+
+                val dateIso = t.optString("date").takeIf { it.length >= 10 } ?: LocalDate.now().toString()
+                // IMPORTANT PLAID SIGN CONVENTION:
+                // In Plaid Transactions API, positive amount (> 0) = money leaving account (EXPENSE),
+                // negative amount (< 0) = money entering account (INCOME / deposit / refund).
+                val plaidAmount = t.optDouble("amount", 0.0)
+                if (abs(plaidAmount) < 0.005) continue
+                val classifierSignedAmount = -plaidAmount
+
+                val merchantName = t.optString("merchant_name").takeIf { it.isNotBlank() && it != "null" }
+                    ?: t.optString("name", "Plaid Transaction")
+                val pfcPrimary = t.optJSONObject("personal_finance_category")?.optString("primary").orEmpty()
+
+                // Filter Plaid TRANSFER_IN / TRANSFER_OUT credit card bill payments so spending isn't double-counted
+                if (pfcPrimary == "TRANSFER_IN" || pfcPrimary == "TRANSFER_OUT") {
+                    val upperName = t.optString("name", "").uppercase(Locale.US)
+                    if (upperName.contains("CREDIT") || upperName.contains("CARD") || upperName.contains("PAYMENT") || upperName.contains("AUTOPAY")) {
+                        continue
+                    }
                 }
-                val classified = TransactionClassifier.classify(desc, signedAmt, acctType)
+
+                val classified = TransactionClassifier.classify(
+                    rawDescription = merchantName,
+                    signedAmount = classifierSignedAmount,
+                    accountType = acctType,
+                    bankProvidedCategory = mapPlaidPfcHint(pfcPrimary),
+                )
                 if (classified.type == "IGNORE_TRANSFER") continue
 
-                newTxs.add(
+                // Deterministic ID from Plaid transaction_id so `modified` events update cleanly in-place!
+                val deterministicRowId = "tx_plaid_${txId.take(28)}"
+                upserts.add(
                     BudgetTransactionEntity(
-                        id = "tx_${UUID.randomUUID()}",
+                        id = deterministicRowId,
                         dateIso = dateIso,
                         monthKey = dateIso.take(7),
                         type = classified.type,
                         categoryId = classified.categoryId,
                         title = classified.cleanTitle,
-                        amount = abs(signedAmt),
-                        note = instName,
-                        accountId = acctId,
-                        merchantRaw = desc,
-                        sourceChannel = "TELLER",
+                        amount = abs(plaidAmount),
+                        note = institutionName,
+                        accountId = linkedAccount?.id.orEmpty(),
+                        merchantRaw = t.optString("name", merchantName),
+                        sourceChannel = "PLAID",
                         externalSyncId = syncId,
                         pendingCloudSync = true,
                         updatedAt = now,
@@ -298,17 +413,47 @@ object LiveBankConnectorClient {
             }
         }
 
-        BankSyncBatchResult(
-            providerName = "Teller Bank API",
-            accounts = syncedAccounts,
-            newTransactions = newTxs,
-            skippedDuplicates = dupes,
-        )
+        processTxArray(syncRoot.optJSONArray("added"))
+        processTxArray(syncRoot.optJSONArray("modified"))
+
+        val removedArr = syncRoot.optJSONArray("removed")
+        if (removedArr != null) {
+            for (i in 0 until removedArr.length()) {
+                val r = removedArr.optJSONObject(i) ?: continue
+                val txId = r.optString("transaction_id")
+                if (txId.isNotBlank()) {
+                    removedIds.add("plaid_tx_$txId")
+                }
+            }
+        }
+
+        return upserts to removedIds
+    }
+
+    private fun mapPlaidAccountType(name: String, type: String, subtype: String): String {
+        val u = name.uppercase(Locale.US)
+        return when {
+            u.contains("HOUSE") || u.contains("HOME") || u.contains("DOWN PAYMENT") -> "HOUSE_HYSA"
+            type == "credit" || subtype.contains("credit") -> "CREDIT_CARD"
+            type == "loan" || subtype.contains("loan") || subtype.contains("auto") || subtype.contains("student") || subtype.contains("mortgage") -> "LOAN"
+            type == "investment" || subtype.contains("401k") || subtype.contains("ira") || subtype.contains("brokerage") -> "INVESTMENT"
+            subtype.contains("savings") || subtype.contains("hysa") || subtype.contains("money market") -> "EMERGENCY_SAVINGS"
+            else -> "CHECKING"
+        }
+    }
+
+    private fun mapPlaidPfcHint(pfcPrimary: String): String = when (pfcPrimary.uppercase(Locale.US)) {
+        "FOOD_AND_DRINK" -> "DINING"
+        "GENERAL_MERCHANDISE" -> "SHOPPING"
+        "RENT_AND_UTILITIES" -> "UTILITIES"
+        "TRANSPORTATION", "TRAVEL" -> "GAS AUTO TRAVEL"
+        "ENTERTAINMENT" -> "ENTERTAINMENT"
+        "LOAN_PAYMENTS" -> "LOAN"
+        else -> pfcPrimary
     }
 
     /**
-     * 3. Gmail Bank & Card Transaction Alert Scanner (uses Pixel Google Account OAuth gmail.readonly)
-     * Scans recent purchase & direct-deposit emails from major US banks when enabled.
+     * Gmail Bank & Card Transaction Alert Scanner (uses Pixel Google Account OAuth gmail.readonly)
      */
     fun scanGmailBankAlerts(
         googleAccessToken: String,
@@ -398,15 +543,34 @@ object LiveBankConnectorClient {
         found
     }
 
-    private fun inferAccountType(accountName: String, rawBalance: Double): String {
-        val u = accountName.uppercase(Locale.US)
-        return when {
-            u.contains("HOUSE") || u.contains("HOME") || u.contains("DOWN PAYMENT") -> "HOUSE_HYSA"
-            u.contains("CARD") || u.contains("VISA") || u.contains("MASTERCARD") || u.contains("AMEX") || u.contains("SAPPHIRE") || rawBalance < -5.0 -> "CREDIT_CARD"
-            u.contains("LOAN") || u.contains("AUTO") || u.contains("STUDENT") || u.contains("MORTGAGE") -> "LOAN"
-            u.contains("401K") || u.contains("IRA") || u.contains("BROKERAGE") || u.contains("INVEST") -> "INVESTMENT"
-            u.contains("SAVINGS") || u.contains("HYSA") || u.contains("RESERVE") -> "EMERGENCY_SAVINGS"
-            else -> "CHECKING"
+    private fun httpPostJson(urlStr: String, jsonBody: String): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Plaid-Version", "2020-09-14")
+            setRequestProperty("User-Agent", "HomeKeyBudget-Android/1.3")
+        }
+        try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(jsonBody) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
+            if (code !in 200..299) {
+                val plaidErr = runCatching {
+                    val obj = JSONObject(text)
+                    val errCode = obj.optString("error_code")
+                    val errMsg = obj.optString("error_message")
+                    if (errCode.isNotBlank()) "$errCode: $errMsg" else text.take(160)
+                }.getOrDefault(text.take(160))
+                throw IllegalStateException("Plaid API ($code) $plaidErr")
+            }
+            return text
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -417,14 +581,14 @@ object LiveBankConnectorClient {
             readTimeout = 12_000
             setRequestProperty("Authorization", authHeader)
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "HomeKeyBudget-Android/1.1")
+            setRequestProperty("User-Agent", "HomeKeyBudget-Android/1.3")
         }
         try {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
             if (code !in 200..299) {
-                throw IllegalStateException("Bank API HTTP $code: ${text.take(160)}")
+                throw IllegalStateException("API HTTP $code: ${text.take(160)}")
             }
             return text
         } finally {

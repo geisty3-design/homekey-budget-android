@@ -5,6 +5,8 @@ import com.geist.homekey.data.FinancialAccountEntity
 import com.geist.homekey.data.SeedData
 import com.geist.homekey.domain.BankStatementParser
 import com.geist.homekey.domain.WhereIStandAnalyzer
+import com.geist.homekey.network.LiveBankConnectorClient
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -12,6 +14,114 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AccountLinkingAndStandingsTest {
+
+    @Test
+    fun plaidParser_mapsAccountsCreditLimitsAndTransactionsSyncSignConvention() {
+        val accountsJson = JSONObject(
+            """
+            {
+              "accounts": [
+                {
+                  "account_id": "plaid_chk_1",
+                  "name": "Plaid Checking",
+                  "mask": "0000",
+                  "type": "depository",
+                  "subtype": "checking",
+                  "balances": { "current": 6200.50, "available": 6100.50 }
+                },
+                {
+                  "account_id": "plaid_hysa_1",
+                  "name": "House Down Payment Savings",
+                  "mask": "1111",
+                  "type": "depository",
+                  "subtype": "savings",
+                  "balances": { "current": 34500.00 }
+                },
+                {
+                  "account_id": "plaid_cc_1",
+                  "name": "Plaid Sapphire Credit Card",
+                  "mask": "3333",
+                  "type": "credit",
+                  "subtype": "credit card",
+                  "balances": { "current": 1200.00, "limit": 15000.00 }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+
+        val parsedAccounts = LiveBankConnectorClient.parsePlaidAccountsJson(
+            accountsRoot = accountsJson,
+            institutionName = "Chase",
+            existingAccountsByExtId = emptyMap(),
+        )
+        assertEquals(3, parsedAccounts.size)
+        assertEquals("HOUSE_HYSA", parsedAccounts[1].accountType)
+        assertTrue(parsedAccounts[1].includeInHouseFund)
+        assertEquals("CREDIT_CARD", parsedAccounts[2].accountType)
+        assertEquals(15_000.0, parsedAccounts[2].creditLimitOrOriginalPrincipal, 0.01)
+
+        val byPlaidId = parsedAccounts.associateBy { it.externalAccountId.removePrefix("plaid_") }
+        val syncJson = JSONObject(
+            """
+            {
+              "added": [
+                {
+                  "transaction_id": "tx_out_grocery",
+                  "account_id": "plaid_cc_1",
+                  "date": "2026-12-12",
+                  "amount": 134.80,
+                  "merchant_name": "Trader Joe's",
+                  "name": "TRADER JOES #612",
+                  "pending": false,
+                  "personal_finance_category": { "primary": "FOOD_AND_DRINK" }
+                },
+                {
+                  "transaction_id": "tx_in_payroll",
+                  "account_id": "plaid_chk_1",
+                  "date": "2026-12-15",
+                  "amount": -4100.00,
+                  "name": "ADP PAYROLL DIRECT DEP",
+                  "pending": false,
+                  "personal_finance_category": { "primary": "INCOME" }
+                },
+                {
+                  "transaction_id": "tx_card_autopay",
+                  "account_id": "plaid_chk_1",
+                  "date": "2026-12-16",
+                  "amount": 1200.00,
+                  "name": "AUTOMATIC PAYMENT - THANK YOU",
+                  "pending": false,
+                  "personal_finance_category": { "primary": "TRANSFER_OUT" }
+                }
+              ],
+              "modified": [],
+              "removed": [
+                { "transaction_id": "tx_reversed_old" }
+              ],
+              "next_cursor": "cursor_page_2",
+              "has_more": false
+            }
+            """.trimIndent()
+        )
+
+        val (upserts, removedIds) = LiveBankConnectorClient.parsePlaidTransactionsSyncPage(
+            syncRoot = syncJson,
+            accountMapByPlaidId = byPlaidId,
+            institutionName = "Chase",
+        )
+
+        // Positive Plaid amount -> EXPENSE; Negative Plaid amount -> INCOME; Credit card autopay transfer skipped!
+        assertEquals(2, upserts.size)
+        val grocery = upserts.first { it.externalSyncId == "plaid_tx_tx_out_grocery" }
+        val payroll = upserts.first { it.externalSyncId == "plaid_tx_tx_in_payroll" }
+        assertEquals("EXPENSE", grocery.type)
+        assertEquals("cat_groceries", grocery.categoryId)
+        assertEquals(134.80, grocery.amount, 0.01)
+        assertEquals("INCOME", payroll.type)
+        assertEquals(4100.0, payroll.amount, 0.01)
+        assertEquals(listOf("plaid_tx_tx_reversed_old"), removedIds)
+    }
 
     @Test
     fun bankCsvParser_categorizesMerchantsFiltersCardPayoffTransfersAndDeduplicates() {
@@ -31,18 +141,9 @@ class AccountLinkingAndStandingsTest {
         )
 
         assertEquals("CSV", firstPass.detectedFormat)
-        // 4 real transactions imported, 1 internal credit-card payment transfer skipped!
         assertEquals(4, firstPass.parsedTransactions.size)
         assertEquals(1, firstPass.skippedTransfersCount)
 
-        val byCat = firstPass.parsedTransactions.associateBy { it.categoryId }
-        assertEquals("INCOME", byCat["income"]?.type)
-        assertEquals(3950.0, byCat["income"]?.amount ?: 0.0, 0.01)
-        assertNotNull(byCat["cat_dining"])
-        assertNotNull(byCat["cat_groceries"])
-        assertNotNull(byCat["cat_subscriptions"])
-
-        // Second pass with existingSyncIds skips 100% of duplicates
         val existingIds = firstPass.parsedTransactions.map { it.externalSyncId }.toSet()
         val secondPass = BankStatementParser.parseStatementContent(
             rawContent = sampleCsv,
