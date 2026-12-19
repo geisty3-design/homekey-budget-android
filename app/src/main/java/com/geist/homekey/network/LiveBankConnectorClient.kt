@@ -255,9 +255,9 @@ object LiveBankConnectorClient {
             if (cursor.isNotBlank()) {
                 syncReq.put("cursor", cursor)
             }
-            val syncRespStr = runCatching {
+            val syncRespStr = try {
                 httpPostJson("$base/transactions/sync", syncReq.toString())
-            }.getOrElse { err ->
+            } catch (err: Exception) {
                 // Newly linked Plaid Items can return PRODUCT_NOT_READY for a few seconds while indexing history
                 if (err.message?.contains("PRODUCT_NOT_READY", ignoreCase = true) == true) {
                     break
