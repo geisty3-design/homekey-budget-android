@@ -242,6 +242,8 @@ object MoneyFormat {
         return fmt.format(amount)
     }
 
+    fun dollars(amount: Double): String = exactCents(amount)
+
     fun compact(amount: Double): String {
         val sign = if (amount < 0) "-" else ""
         val absVal = abs(amount)
