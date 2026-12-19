@@ -17,6 +17,7 @@ permissions:
 jobs:
   release-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,16 +42,46 @@ jobs:
             echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
           fi
 
-      - name: Run Unit Tests & Build Signed Release Pixel 10 Pro XL APK & AAB
+      - name: Run JUnit Financial Engine Unit Tests
+        run: |
+          set -o pipefail
+          mkdir -p ci_out
+          timeout 6m gradle testDebugUnitTest --console=plain --stacktrace 2>&1 | tee ci_out/unit_test.log || {
+            ERR=$(grep -E "e: |FAILURE:|Exception|Error|error:|FAILED" ci_out/unit_test.log | tail -n 18 | tr '\n' ' ')
+            echo "::error title=UnitTestFailure::$ERR"
+            exit 1
+          }
+
+      - name: Build Signed Release Pixel 10 Pro XL APK & Play Store AAB
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          set -o pipefail
           TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}"
-          gradle testDebugUnitTest assembleRelease bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --no-daemon
+          timeout 8m gradle assembleRelease bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --console=plain --stacktrace 2>&1 | tee ci_out/release_build.log || {
+            ERR=$(grep -E "e: |FAILURE:|Exception|Error|error:" ci_out/release_build.log | tail -n 18 | tr '\n' ' ')
+            echo "::error title=ReleaseBuildFailure::$ERR"
+            exit 1
+          }
+          cp app/build/outputs/apk/release/app-release.apk "ci_out/HomeKeyBudget-${TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "HomeKeyBudget-${TAG}.apk"
           cp app/build/outputs/apk/release/app-release.apk "HomeKeyBudget.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "ci_out/HomeKeyBudget-${TAG}.aab"
           cp app/build/outputs/bundle/release/app-release.aab "HomeKeyBudget-${TAG}.aab"
+
+      - name: Mirror Artifacts & Logs to release-artifacts Branch
+        if: always()
+        run: |
+          WORK_TMP=$(mktemp -d)
+          cp -r ci_out/* "$WORK_TMP/" 2>/dev/null || true
+          cd "$WORK_TMP"
+          git init -b release-artifacts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore: publish HomeKey Budget build artifacts and logs" || true
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" release-artifacts || true
 
       - name: Publish GitHub Release for Pixel 10 Pro XL & In-App Auto-Updater
         uses: softprops/action-gh-release@v2
