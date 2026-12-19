@@ -3,6 +3,7 @@ package com.geist.homekey.ui.screens
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,8 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Download
@@ -27,11 +31,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,20 +46,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.geist.homekey.BuildConfig
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.theme.Brass500
 import com.geist.homekey.ui.theme.CoralWarn
 import com.geist.homekey.ui.theme.Emerald500
+import com.geist.homekey.ui.theme.Emerald950
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CloudVaultSheet(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
+    onOpenOtaDialog: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -70,6 +78,10 @@ fun CloudVaultSheet(
     var customToken by remember {
         mutableStateOf(state.settings["customSyncBearerToken"].orEmpty())
     }
+
+    val pm = context.packageManager
+    val commandCenterIntent = remember { pm.getLaunchIntentForPackage("com.geist.commandcenter") }
+    val sidelineIntent = remember { pm.getLaunchIntentForPackage("com.sidelinefamily.football") }
 
     val linkDriveFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -104,7 +116,7 @@ fun CloudVaultSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
-                text = "Online & Offline Cloud Vault",
+                text = "Cloud Vault, Display & OTA Updates",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
             )
@@ -118,7 +130,98 @@ fun CloudVaultSheet(
                 color = if (state.isOnline) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 1. Recommended Zero-Setup Pixel Google Drive Live Sync
+            // 1. Geist Signature OTA Auto-Update Launcher Card (matches Geist Command Center)
+            val latest = state.cloudState.latestRelease
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = if (latest?.isNewer == true) Brass500.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenOtaDialog),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column {
+                            Text("OTA Auto-Update & Live Sync", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (latest?.isNewer == true) {
+                                    "Update ${latest.tagName} ready to install"
+                                } else {
+                                    "Installed v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (latest?.isNewer == true) Brass500 else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = if (latest?.isNewer == true) "Update" else "Check",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (latest?.isNewer == true) Emerald950 else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            // 2. Sibling Geist Pixel App Quick Switcher (when installed on Pixel 10 Pro XL)
+            if (commandCenterIntent != null || sidelineIntent != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Apps, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Geist Pixel App Suite", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (commandCenterIntent != null) {
+                                FilledTonalButton(
+                                    onClick = { context.startActivity(commandCenterIntent) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Command Center")
+                                }
+                            }
+                            if (sidelineIntent != null) {
+                                FilledTonalButton(
+                                    onClick = { context.startActivity(sidelineIntent) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Sideline Family")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Recommended Zero-Setup Pixel Google Drive Live Sync
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
@@ -178,7 +281,7 @@ fun CloudVaultSheet(
                 }
             }
 
-            // 2. Direct Google Account Drive API v3 & Custom Cloud Server
+            // 4. Direct Google Account Drive API v3 & Custom Cloud Server
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
@@ -213,7 +316,7 @@ fun CloudVaultSheet(
                             },
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Connect Drive API")
+                            Text("Connect Drive & Gmail")
                         }
                         OutlinedButton(
                             onClick = { viewModel.pullFromOAuthGoogleDrive() },
@@ -253,7 +356,7 @@ fun CloudVaultSheet(
                 }
             }
 
-            // 3. Spreadsheet CSV Export, Theme & Data Reset
+            // 5. Spreadsheet CSV Export, Theme & Data Reset
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth(),
@@ -319,59 +422,6 @@ fun CloudVaultSheet(
                         TextButton(onClick = { viewModel.reloadSampleBlueprint() }) {
                             Text("Load $425k Sample")
                         }
-                    }
-                }
-            }
-
-            // 4. In-App GitHub Release Auto-Updater
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            Text(
-                                text = "HomeKey Budget v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Pixel 10 Pro XL Native Build",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.checkForAppUpdate() },
-                            enabled = !state.cloudState.updateChecking,
-                        ) {
-                            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(if (state.cloudState.updateChecking) "Checking..." else "Check Update")
-                        }
-                    }
-
-                    val rel = state.cloudState.latestRelease
-                    if (rel != null && rel.isNewer && rel.apkDownloadUrl.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Button(
-                            onClick = { viewModel.downloadAndInstallUpdate(rel) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Download & Install ${rel.tagName}")
-                        }
-                    }
-                    state.cloudState.updateDownloadProgress?.let { pct ->
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { pct / 100f },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
                 }
             }

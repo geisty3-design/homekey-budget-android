@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,38 @@ abstract class HomeKeyDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: HomeKeyDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `financial_accounts` (
+                        `id` TEXT NOT NULL,
+                        `institutionName` TEXT NOT NULL,
+                        `accountName` TEXT NOT NULL,
+                        `maskLast4` TEXT NOT NULL,
+                        `accountType` TEXT NOT NULL,
+                        `currentBalance` REAL NOT NULL,
+                        `creditLimitOrOriginalPrincipal` REAL NOT NULL,
+                        `aprPercent` REAL NOT NULL,
+                        `minimumMonthlyPayment` REAL NOT NULL,
+                        `connectionSource` TEXT NOT NULL,
+                        `externalAccountId` TEXT NOT NULL,
+                        `includeInHouseFund` INTEGER NOT NULL,
+                        `lastSyncedLabel` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_financial_accounts_externalAccountId` ON `financial_accounts` (`externalAccountId`)")
+                db.execSQL("ALTER TABLE `budget_transactions` ADD COLUMN `accountId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `budget_transactions` ADD COLUMN `merchantRaw` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `budget_transactions` ADD COLUMN `sourceChannel` TEXT NOT NULL DEFAULT 'MANUAL'")
+                db.execSQL("ALTER TABLE `budget_transactions` ADD COLUMN `externalSyncId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_transactions_externalSyncId` ON `budget_transactions` (`externalSyncId`)")
+            }
+        }
+
         fun getInstance(context: Context): HomeKeyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -40,6 +74,7 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                     HomeKeyDatabase::class.java,
                     "homekey_budget_vault.db"
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

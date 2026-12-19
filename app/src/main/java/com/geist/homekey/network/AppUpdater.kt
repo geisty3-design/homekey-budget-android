@@ -25,10 +25,12 @@ data class ReleaseUpdateInfo(
 
 object AppUpdater {
 
+    const val DEFAULT_REPO = "geisty3-design/homekey-budget-android"
+
     fun checkLatestRelease(repoSlug: String, currentVersion: String): Result<ReleaseUpdateInfo> = runCatching {
         val cleanedRepo = repoSlug.trim().removePrefix("https://github.com/").trim('/')
         require(cleanedRepo.contains("/") && cleanedRepo.split("/").size == 2) {
-            "Repository must be in owner/repo format."
+            "Set your GitHub repo in 'owner/repo' format (e.g. $DEFAULT_REPO)."
         }
         val apiUrl = "https://api.github.com/repos/$cleanedRepo/releases/latest"
         val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
@@ -53,19 +55,28 @@ object AppUpdater {
         val json = JSONObject(body)
         val tagName = json.optString("tag_name", "v1.0.0")
         val remoteVer = tagName.removePrefix("v").removePrefix("V").trim()
-        val notes = json.optString("body", "").take(400)
+        val notes = json.optString("body", "").trim().take(480)
         val htmlUrl = json.optString("html_url", "https://github.com/$cleanedRepo/releases")
 
-        var apkUrl = ""
+        var preferredApkUrl = ""
+        var fallbackApkUrl = ""
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "")
-                if (name.endsWith(".apk", ignoreCase = true)) {
-                    apkUrl = asset.optString("browser_download_url", "")
-                    if (apkUrl.isNotBlank()) break
+                if (!name.endsWith(".apk", ignoreCase = true)) continue
+                val url = asset.optString("browser_download_url", "")
+                if (name.equals("HomeKeyBudget.apk", ignoreCase = true)) {
+                    preferredApkUrl = url
+                } else if (fallbackApkUrl.isBlank()) {
+                    fallbackApkUrl = url
                 }
+            }
+        }
+        val resolvedApkUrl = preferredApkUrl.ifBlank {
+            fallbackApkUrl.ifBlank {
+                "https://github.com/$cleanedRepo/releases/download/$tagName/HomeKeyBudget.apk"
             }
         }
 
@@ -73,7 +84,7 @@ object AppUpdater {
             tagName = tagName,
             versionClean = remoteVer,
             releaseNotes = notes,
-            apkDownloadUrl = apkUrl,
+            apkDownloadUrl = resolvedApkUrl,
             htmlUrl = htmlUrl,
             isNewer = isRemoteVersionNewer(remoteVer, currentVersion),
         )
@@ -135,14 +146,25 @@ object AppUpdater {
         }
     }
 
-    fun promptInstallApk(context: Context, apkFile: File) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+    fun canInstallPackagesDirectly(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+
+    /**
+     * Returns true if the system package installer launched immediately, or false if the user was sent to
+     * Android Settings -> "Install unknown apps" first (so the UI can offer a 1-tap Resume Install button).
+     */
+    fun promptInstallApk(context: Context, apkFile: File): Boolean {
+        if (!canInstallPackagesDirectly(context)) {
             val permIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(permIntent)
-            return
+            return false
         }
 
         val apkUri = FileProvider.getUriForFile(
@@ -156,5 +178,6 @@ object AppUpdater {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(installIntent)
+        return true
     }
 }

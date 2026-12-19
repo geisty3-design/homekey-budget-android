@@ -1,6 +1,8 @@
 package com.geist.homekey.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -25,24 +29,29 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,15 +59,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.geist.homekey.BuildConfig
+import com.geist.homekey.network.AppUpdater
 import com.geist.homekey.ui.components.OnlineSyncStatusPill
 import com.geist.homekey.ui.screens.BudgetScreen
 import com.geist.homekey.ui.screens.CloudVaultSheet
 import com.geist.homekey.ui.screens.HouseFundScreen
 import com.geist.homekey.ui.screens.MortgageScreen
 import com.geist.homekey.ui.screens.SimulatorScreen
+import com.geist.homekey.ui.screens.StandingsAndAccountsScreen
+import com.geist.homekey.ui.theme.Brass400
+import com.geist.homekey.ui.theme.Brass500
+import com.geist.homekey.ui.theme.Emerald700
+import com.geist.homekey.ui.theme.Emerald800
+import com.geist.homekey.ui.theme.Emerald950
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,8 +94,21 @@ fun HomeKeyApp(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     var showCloudVaultSheet by remember { mutableStateOf(false) }
+    var showOtaUpdateDialog by remember { mutableStateOf(false) }
     var activeQuickLogType by remember { mutableStateOf<String?>(null) }
+
+    // Silent background GitHub Releases OTA check on resume, matching Geist Command Center & Sideline Family
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkForAppUpdate(silent = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(state.quickLogRequestedType) {
         if (state.quickLogRequestedType != null) {
@@ -77,41 +117,141 @@ fun HomeKeyApp(
         }
     }
 
+    val latestRelease = state.cloudState.latestRelease
+    val updateAvailable = latestRelease?.isNewer == true
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-                title = {
-                    Column {
-                        Text(
-                            text = "HomeKey",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Text(
-                            text = "Pixel Budget & House Planner",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            Surface(
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.95f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        // Squircle Geist Brand Crest + Version Subtitle
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { viewModel.selectTab(AppTab.STANDINGS) },
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Emerald800, Emerald700)
+                                        )
+                                    ),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.HomeWork,
+                                    contentDescription = "HomeKey Budget",
+                                    tint = Brass400,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "HomeKey",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                Text(
+                                    text = "House Budget · v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OnlineSyncStatusPill(
+                                isOnline = state.isOnline,
+                                isSyncing = state.cloudState.isSyncing || state.cloudState.isBankSyncing,
+                                pendingOfflineCount = state.pendingOfflineSyncCount,
+                                onClick = { showCloudVaultSheet = true },
+                            )
+                            HeaderCircleAction(
+                                icon = Icons.Outlined.SystemUpdate,
+                                contentDescription = "OTA Auto-Update & Sync",
+                                highlightGold = updateAvailable,
+                                onClick = {
+                                    showOtaUpdateDialog = true
+                                    if (state.cloudState.latestRelease == null && !state.cloudState.updateChecking) {
+                                        viewModel.checkForAppUpdate(silent = false)
+                                    }
+                                },
+                            )
+                            HeaderCircleAction(
+                                icon = Icons.Outlined.Settings,
+                                contentDescription = "Cloud Vault & Settings",
+                                highlightGold = false,
+                                onClick = { showCloudVaultSheet = true },
+                            )
+                        }
                     }
-                },
-                actions = {
-                    OnlineSyncStatusPill(
-                        isOnline = state.isOnline,
-                        isSyncing = state.cloudState.isSyncing,
-                        pendingOfflineCount = state.pendingOfflineSyncCount,
-                        onClick = { showCloudVaultSheet = true },
-                    )
-                    IconButton(onClick = { showCloudVaultSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Cloud Sync & Settings",
-                        )
+
+                    // Floating Gold Capsule OTA Update Banner when GitHub Release is newer (Geist Signature UX)
+                    if (latestRelease != null && latestRelease.isNewer) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Brass500,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CircleShape)
+                                .clickable { showOtaUpdateDialog = true },
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = Emerald950,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                    Text(
+                                        text = "Update ${latestRelease.tagName} ready to install",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Emerald950,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Text(
+                                    text = "Install →",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Emerald950,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                        }
                     }
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -138,7 +278,7 @@ fun HomeKeyApp(
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.STANDINGS,
                     onClick = { viewModel.selectTab(AppTab.STANDINGS) },
-                    icon = { Icon(androidx.compose.material.icons.Icons.Outlined.Insights, contentDescription = "Standings") },
+                    icon = { Icon(Icons.Outlined.Insights, contentDescription = "Standings") },
                     label = { Text("Standings") },
                 )
                 NavigationBarItem(
@@ -150,7 +290,7 @@ fun HomeKeyApp(
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.BUDGET,
                     onClick = { viewModel.selectTab(AppTab.BUDGET) },
-                    icon = { Icon(androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
+                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
                     label = { Text("Budget") },
                 )
                 NavigationBarItem(
@@ -208,7 +348,7 @@ fun HomeKeyApp(
 
             Box(modifier = Modifier.fillMaxSize()) {
                 when (state.activeTab) {
-                    AppTab.STANDINGS -> com.geist.homekey.ui.screens.StandingsAndAccountsScreen(
+                    AppTab.STANDINGS -> StandingsAndAccountsScreen(
                         state = state,
                         viewModel = viewModel,
                     )
@@ -239,7 +379,19 @@ fun HomeKeyApp(
         CloudVaultSheet(
             state = state,
             viewModel = viewModel,
+            onOpenOtaDialog = {
+                showCloudVaultSheet = false
+                showOtaUpdateDialog = true
+            },
             onDismiss = { showCloudVaultSheet = false },
+        )
+    }
+
+    if (showOtaUpdateDialog) {
+        OtaAutoUpdateDialog(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showOtaUpdateDialog = false },
         )
     }
 
@@ -262,6 +414,204 @@ fun HomeKeyApp(
             },
         )
     }
+}
+
+@Composable
+private fun HeaderCircleAction(
+    icon: ImageVector,
+    contentDescription: String,
+    highlightGold: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (highlightGold) Brass500 else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (highlightGold) Emerald950 else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OtaAutoUpdateDialog(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var repoInput by remember(state.settings["githubRepoSlug"]) {
+        mutableStateOf(
+            state.settings["githubRepoSlug"]?.takeIf { it.isNotBlank() }
+                ?: AppUpdater.DEFAULT_REPO
+        )
+    }
+    val cloud = state.cloudState
+    val latest = cloud.latestRelease
+    val isDownloading = cloud.updateDownloadProgress != null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(30.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        title = {
+            Text(
+                text = "OTA Auto-Update & Sync",
+                fontWeight = FontWeight.ExtraBold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+
+                Text(
+                    text = "Checks GitHub Releases automatically on launch and installs signed Pixel updates in-place while preserving Room SQLite, linked banks & Google Drive sync.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                OutlinedTextField(
+                    value = repoInput,
+                    onValueChange = { repoInput = it },
+                    label = { Text("GitHub Repo (owner/repo)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (cloud.updateStatusMessage.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Text(
+                            text = cloud.updateStatusMessage,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+
+                if (latest != null && latest.isNewer && latest.releaseNotes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Text(
+                            text = "Release Notes (${latest.tagName}):\n${latest.releaseNotes}",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (cloud.updateDownloadProgress != null) {
+                    LinearProgressIndicator(
+                        progress = { cloud.updateDownloadProgress / 100f },
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp),
+                    )
+                    Text(
+                        text = "${cloud.updateDownloadProgress}% downloaded",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+
+                if (latest != null && latest.isNewer && latest.apkDownloadUrl.isNotBlank()) {
+                    Button(
+                        onClick = { viewModel.downloadAndInstallUpdate(latest) },
+                        enabled = !isDownloading,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Brass500,
+                            contentColor = Emerald950,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (isDownloading) "Downloading ${latest.tagName}..." else "⬇  Download & Install ${latest.tagName}",
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                } else if (cloud.pendingInstallApkPath.isNotBlank() && AppUpdater.canInstallPackagesDirectly(context)) {
+                    Button(
+                        onClick = { viewModel.resumePendingApkInstall() },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Brass500,
+                            contentColor = Emerald950,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Finish Installing Downloaded Update",
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        viewModel.refreshLinkedBankFeeds(silent = false)
+                        viewModel.fetchLiveMortgageRates(applyImmediately = true, silent = false)
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Refresh Live Bank Feeds & US Rates")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    viewModel.saveSetting("githubRepoSlug", repoInput.trim())
+                    viewModel.checkForAppUpdate(repoOverride = repoInput.trim(), silent = false)
+                },
+                enabled = !cloud.updateChecking && !isDownloading,
+                shape = CircleShape,
+            ) {
+                Text(if (cloud.updateChecking) "Checking..." else "Check Updates")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    viewModel.saveSetting("githubRepoSlug", repoInput.trim())
+                    onDismiss()
+                }
+            ) {
+                Text("Close")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -326,7 +676,6 @@ private fun QuickLogBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // Quick Dollar Tap Chips
             val quickChips = if (type == "EXPENSE") {
                 listOf(10, 25, 50, 100, 250)
             } else {

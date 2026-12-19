@@ -13,23 +13,42 @@ android {
         applicationId = "com.geist.homekey"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10101
-        versionName = "1.1.1"
+        versionCode = 10200
+        versionName = "1.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
-    val keystoreFile = if (keystorePath.isNotBlank()) file(keystorePath) else file("nonexistent.jks")
-    val keystorePass = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
-    val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS") ?: "homekey-key"
+    val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
+    val envKeystoreFile = if (envKeystorePath.isNotBlank()) file(envKeystorePath) else file("nonexistent.jks")
+    val bundledOtaKeystore = file("keystore/homekey-ota.jks")
+
+    val useEnvKeystore = envKeystoreFile.exists()
+    val activeKeystoreFile = when {
+        useEnvKeystore -> envKeystoreFile
+        bundledOtaKeystore.exists() -> bundledOtaKeystore
+        else -> null
+    }
+    val activeKeystorePass = if (useEnvKeystore) {
+        System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+    } else {
+        "homekeypixel"
+    }
+    val activeKeyAlias = if (useEnvKeystore) {
+        System.getenv("ANDROID_KEY_ALIAS") ?: "homekey-key"
+    } else {
+        "homekeyota"
+    }
 
     signingConfigs {
         create("release") {
-            if (keystoreFile.exists()) {
-                storeFile = keystoreFile
-                storePassword = keystorePass
-                keyAlias = keyAliasVal
-                keyPassword = keystorePass
+            if (activeKeystoreFile != null) {
+                storeFile = activeKeystoreFile
+                storePassword = activeKeystorePass
+                keyAlias = activeKeyAlias
+                keyPassword = activeKeystorePass
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
@@ -38,7 +57,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = if (keystoreFile.exists()) {
+            signingConfig = if (activeKeystoreFile != null) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

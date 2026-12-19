@@ -90,7 +90,9 @@ data class CloudAndUpdateUiState(
     val liveRates: LiveMortgageRates? = null,
     val fetchingRates: Boolean = false,
     val updateChecking: Boolean = false,
+    val updateStatusMessage: String = "",
     val updateDownloadProgress: Int? = null,
+    val pendingInstallApkPath: String = "",
     val latestRelease: ReleaseUpdateInfo? = null,
 )
 
@@ -298,6 +300,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     if (sfin.isNotBlank()) {
                         refreshLinkedBankFeeds(silent = true)
                     }
+                    // Auto-check GitHub Releases on launch like Geist Command Center & Sideline Family
+                    checkForAppUpdate(silent = true)
                 }
                 wasOnline = online
             }
@@ -1410,26 +1414,32 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun checkForAppUpdate() {
-        val repo = uiState.value.settings["githubRepoSlug"]
-            ?.takeIf { it.isNotBlank() }
-            ?: "geisty3-design/homekey-budget-android"
-        _session.value = _session.value.copy(
-            cloud = _session.value.cloud.copy(updateChecking = true)
-        )
+    fun checkForAppUpdate(repoOverride: String? = null, silent: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
+            val repo = repoOverride?.trim()?.takeIf { it.isNotBlank() }
+                ?: dao.getSettingValue("githubRepoSlug")?.takeIf { it.isNotBlank() }
+                ?: AppUpdater.DEFAULT_REPO
+            if (!silent) {
+                _session.value = _session.value.copy(
+                    cloud = _session.value.cloud.copy(
+                        updateChecking = true,
+                        updateStatusMessage = "Checking GitHub Releases for $repo...",
+                    )
+                )
+            }
             AppUpdater.checkLatestRelease(repo, BuildConfig.VERSION_NAME).fold(
                 onSuccess = { info ->
                     val msg = if (info.isNewer) {
-                        "New release ${info.tagName} is available to install!"
+                        "New release ${info.tagName} is ready to install!"
                     } else {
-                        "You're on the latest release (v${BuildConfig.VERSION_NAME})."
+                        "Up to date — installed v${BuildConfig.VERSION_NAME} matches latest release (${info.tagName})."
                     }
                     _session.value = _session.value.copy(
                         cloud = _session.value.cloud.copy(
                             updateChecking = false,
                             latestRelease = info,
-                            statusBanner = msg,
+                            updateStatusMessage = msg,
+                            statusBanner = if (!silent) msg else _session.value.cloud.statusBanner,
                         )
                     )
                 },
@@ -1437,7 +1447,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     _session.value = _session.value.copy(
                         cloud = _session.value.cloud.copy(
                             updateChecking = false,
-                            statusBanner = "Update check: ${err.message}",
+                            updateStatusMessage = "Update check: ${err.message}",
+                            statusBanner = if (!silent) "Update check: ${err.message}" else _session.value.cloud.statusBanner,
                         )
                     )
                 }
@@ -1448,7 +1459,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     fun downloadAndInstallUpdate(info: ReleaseUpdateInfo) {
         val appCtx = getApplication<Application>()
         _session.value = _session.value.copy(
-            cloud = _session.value.cloud.copy(updateDownloadProgress = 0)
+            cloud = _session.value.cloud.copy(
+                updateDownloadProgress = 1,
+                updateStatusMessage = "Downloading ${info.tagName} signed Pixel APK...",
+            )
         )
         viewModelScope.launch(Dispatchers.IO) {
             AppUpdater.downloadApkToCache(
@@ -1462,22 +1476,47 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 }
             ).fold(
                 onSuccess = { file: File ->
+                    val launchedDirectly = kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        AppUpdater.promptInstallApk(appCtx, file)
+                    }
                     _session.value = _session.value.copy(
                         cloud = _session.value.cloud.copy(
                             updateDownloadProgress = null,
-                            statusBanner = "Launching Pixel package installer for ${info.tagName}...",
+                            pendingInstallApkPath = if (launchedDirectly) "" else file.absolutePath,
+                            updateStatusMessage = if (launchedDirectly) {
+                                "Launching Pixel package installer for ${info.tagName}..."
+                            } else {
+                                "Enable 'Allow from this source' in Pixel Settings, then tap 'Finish Installing Downloaded Update' below."
+                            },
                         )
                     )
-                    AppUpdater.promptInstallApk(appCtx, file)
                 },
                 onFailure = { err ->
                     _session.value = _session.value.copy(
                         cloud = _session.value.cloud.copy(
                             updateDownloadProgress = null,
+                            updateStatusMessage = "Download failed: ${err.message}",
                             statusBanner = "Download failed: ${err.message}",
                         )
                     )
                 }
+            )
+        }
+    }
+
+    fun resumePendingApkInstall() {
+        val path = _session.value.cloud.pendingInstallApkPath
+        if (path.isBlank()) return
+        val file = File(path)
+        if (!file.isFile) return
+        val appCtx = getApplication<Application>()
+        val launched = AppUpdater.promptInstallApk(appCtx, file)
+        if (launched) {
+            _session.value = _session.value.copy(
+                cloud = _session.value.cloud.copy(
+                    pendingInstallApkPath = "",
+                    updateStatusMessage = "Launching Pixel package installer...",
+                )
             )
         }
     }
