@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_expense_short"
+        android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.geist.homekey"
+            android:targetClass="com.geist.homekey.MainActivity"
+            android:data="com.geist.homekey://quick/EXPENSE" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="quick_house_deposit"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_house_short"
+        android:shortcutLongLabel="@string/shortcut_house_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.geist.homekey"
+            android:targetClass="com.geist.homekey.MainActivity"
+            android:data="com.geist.homekey://quick/HOUSE_DEPOSIT" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_simulator"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_sim_short"
+        android:shortcutLongLabel="@string/shortcut_sim_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.geist.homekey"
+            android:targetClass="com.geist.homekey.MainActivity"
+            android:data="com.geist.homekey://tab/SIMULATOR" />
+    </shortcut>
+</shortcuts>

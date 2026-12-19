@@ -1,0 +1,254 @@
+package com.geist.homekey.ui.theme
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.abs
+
+// Architectural Emerald & Warm Brass Palette for Pixel 10 Pro XL Super Actua OLED
+val Emerald950 = Color(0xFF071913)
+val Emerald900 = Color(0xFF0D291F)
+val Emerald800 = Color(0xFF153D2E)
+val Emerald700 = Color(0xFF1E5641)
+val Emerald500 = Color(0xFF2E8564)
+val Emerald400 = Color(0xFF52B788)
+val Emerald100 = Color(0xFFD8F3E5)
+
+val Brass700 = Color(0xFF8C6214)
+val Brass600 = Color(0xFFB07D1E)
+val Brass500 = Color(0xFFD49B35)
+val Brass400 = Color(0xFFE9BC62)
+val Brass100 = Color(0xFFFDF2D8)
+
+val CoralWarn = Color(0xFFE05252)
+val AmberWarn = Color(0xFFE59A23)
+val TealAccent = Color(0xFF2EC4B6)
+
+// Light Surface Hierarchy
+private val AlabasterCanvas = Color(0xFFF4F7F5)
+private val CardWhite = Color(0xFFFFFFFF)
+private val ContainerSage = Color(0xFFEAF0EC)
+private val ContainerSageHigh = Color(0xFFDFE8E2)
+private val InkLight = Color(0xFF101C17)
+private val InkMutedLight = Color(0xFF495C54)
+private val OutlineLight = Color(0xFFC4D3CB)
+
+// True OLED Dark Surface Hierarchy for Pixel 10 Pro XL
+private val ObsidianCanvas = Color(0xFF090F0D)
+private val ObsidianCard = Color(0xFF111A17)
+private val ObsidianContainer = Color(0xFF16231F)
+private val ObsidianHigh = Color(0xFF1D2E29)
+private val ObsidianHighest = Color(0xFF253A33)
+private val InkDark = Color(0xFFECF4F0)
+private val InkMutedDark = Color(0xFF9BB2A8)
+private val OutlineDark = Color(0xFF2B4039)
+
+private val LightColors = lightColorScheme(
+    primary = Emerald800,
+    onPrimary = Color.White,
+    primaryContainer = Emerald100,
+    onPrimaryContainer = Emerald950,
+    secondary = Brass600,
+    onSecondary = Color.White,
+    secondaryContainer = Brass100,
+    onSecondaryContainer = Emerald950,
+    tertiary = Color(0xFF0F766E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF042F2E),
+    background = AlabasterCanvas,
+    onBackground = InkLight,
+    surface = AlabasterCanvas,
+    onSurface = InkLight,
+    surfaceVariant = ContainerSageHigh,
+    onSurfaceVariant = InkMutedLight,
+    surfaceContainerLowest = CardWhite,
+    surfaceContainerLow = CardWhite,
+    surfaceContainer = ContainerSage,
+    surfaceContainerHigh = ContainerSageHigh,
+    surfaceContainerHighest = Color(0xFFD5E1DA),
+    outline = OutlineLight,
+    outlineVariant = OutlineLight.copy(alpha = 0.55f),
+    error = Color(0xFFBA1A1A),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Brass400,
+    onPrimary = Emerald950,
+    primaryContainer = Emerald700,
+    onPrimaryContainer = Emerald100,
+    secondary = Emerald400,
+    onSecondary = Emerald950,
+    secondaryContainer = Color(0xFF1F362C),
+    onSecondaryContainer = Emerald100,
+    tertiary = Color(0xFF5EEAD4),
+    onTertiary = Color(0xFF053531),
+    tertiaryContainer = Color(0xFF114E48),
+    onTertiaryContainer = Color(0xFFCCFBF1),
+    background = ObsidianCanvas,
+    onBackground = InkDark,
+    surface = ObsidianCanvas,
+    onSurface = InkDark,
+    surfaceVariant = ObsidianHigh,
+    onSurfaceVariant = InkMutedDark,
+    surfaceContainerLowest = Color(0xFF060A09),
+    surfaceContainerLow = ObsidianCard,
+    surfaceContainer = ObsidianContainer,
+    surfaceContainerHigh = ObsidianHigh,
+    surfaceContainerHighest = ObsidianHighest,
+    outline = OutlineDark,
+    outlineVariant = OutlineDark.copy(alpha = 0.6f),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+)
+
+private val HomeKeyTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.3.sp,
+    ),
+)
+
+private val HomeKeyShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
+
+@Composable
+fun HomeKeyTheme(
+    themeMode: String = "system",
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val darkTheme = when (themeMode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
+
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = HomeKeyTypography,
+        shapes = HomeKeyShapes,
+        content = content,
+    )
+}
+
+object MoneyFormat {
+    fun wholeDollars(amount: Double): String {
+        val fmt = NumberFormat.getCurrencyInstance(Locale.US).apply {
+            maximumFractionDigits = 0
+            minimumFractionDigits = 0
+        }
+        return fmt.format(amount)
+    }
+
+    fun exactCents(amount: Double): String {
+        val fmt = NumberFormat.getCurrencyInstance(Locale.US).apply {
+            maximumFractionDigits = 2
+            minimumFractionDigits = 2
+        }
+        return fmt.format(amount)
+    }
+
+    fun compact(amount: Double): String {
+        val sign = if (amount < 0) "-" else ""
+        val absVal = abs(amount)
+        return when {
+            absVal >= 1_000_000.0 -> String.format(Locale.US, "%s$%.2fM", sign, absVal / 1_000_000.0)
+            absVal >= 1_000.0 -> String.format(Locale.US, "%s$%.1fk", sign, absVal / 1_000.0)
+            else -> wholeDollars(amount)
+        }
+    }
+}

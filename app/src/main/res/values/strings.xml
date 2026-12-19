@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HomeKey Budget</string>
+    <string name="widget_title">HomeKey House Fund</string>
+    <string name="widget_description">Track your Cash-to-Close house savings progress, projected keys date, and monthly safe-to-spend balance with 1-tap logging.</string>
+    <string name="shortcut_expense_short">Log Expense</string>
+    <string name="shortcut_expense_long">Quick Log Expense</string>
+    <string name="shortcut_house_short">Add House $</string>
+    <string name="shortcut_house_long">Deposit to House Fund</string>
+    <string name="shortcut_sim_short">Save Faster</string>
+    <string name="shortcut_sim_long">Open Cutback Simulator</string>
+</resources>
