@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Email
@@ -96,6 +97,7 @@ import java.util.Locale
 fun StandingsAndAccountsScreen(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
+    onOpenGoogleHub: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -334,13 +336,129 @@ fun StandingsAndAccountsScreen(
                             Text(if (hasNotifPermission) "Wallet Alerts ON" else "Enable Wallet Alerts")
                         }
                         OutlinedButton(
-                            onClick = { viewModel.scanGmailForBankTransactions() },
+                            onClick = {
+                                if (state.googleAccounts.isEmpty()) {
+                                    onOpenGoogleHub("accounts")
+                                } else {
+                                    viewModel.scanGmailForBankTransactions()
+                                }
+                            },
                             enabled = !state.cloudState.isBankSyncing,
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Scan Gmail Alerts")
+                            Text(if (state.googleAccounts.isEmpty()) "Link Gmail" else "Scan Gmail (${state.googleAccounts.size})")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b. Multi-Account Gmail & Two-Way Google Calendar Hub Card
+        item {
+            val gHub = state.googleHubState
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(18.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = Emerald500,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Gmail Accounts & Google Calendar",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (state.googleAccounts.isNotEmpty() || gHub.pixelCalendars.isNotEmpty()) {
+                            "Connected: ${state.googleAccounts.size} Gmail/Google account(s)" +
+                                (if (state.googleAccounts.isNotEmpty()) " (${state.googleAccounts.joinToString { it.email.substringBefore("@") }})" else "") +
+                                " · ${gHub.pixelCalendars.size} Google Calendar(s) · ${gHub.calendarEvents.size} upcoming events."
+                        } else {
+                            "Link multiple Gmail accounts (personal, bills, family/spouse) to auto-capture receipts & mortgage emails, and connect Google Calendar to see spend heads-ups & push bill/HYSA reminders."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    val nextNotableEvent = remember(gHub.calendarEvents) {
+                        gHub.calendarEvents.firstOrNull { it.budgetTag != "GENERAL" }
+                            ?: gHub.calendarEvents.firstOrNull()
+                    }
+                    if (nextNotableEvent != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenGoogleHub("calendar") },
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Next on Google Calendar · ${nextNotableEvent.dateIso} (${nextNotableEvent.timeLabel})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Emerald500,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = nextNotableEvent.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                if (nextNotableEvent.estimatedAmount != null) {
+                                    Text(
+                                        text = MoneyFormat.wholeDollars(nextNotableEvent.estimatedAmount),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Button(
+                            onClick = { onOpenGoogleHub("accounts") },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (state.googleAccounts.isEmpty()) "Link Gmail" else "Gmail (${state.googleAccounts.size})")
+                        }
+                        FilledTonalButton(
+                            onClick = { onOpenGoogleHub("calendar") },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Google Calendar")
                         }
                     }
                 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoGraph
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Insights
@@ -77,6 +78,7 @@ import com.geist.homekey.network.AppUpdater
 import com.geist.homekey.ui.components.OnlineSyncStatusPill
 import com.geist.homekey.ui.screens.BudgetScreen
 import com.geist.homekey.ui.screens.CloudVaultSheet
+import com.geist.homekey.ui.screens.GoogleHubSheet
 import com.geist.homekey.ui.screens.HouseFundScreen
 import com.geist.homekey.ui.screens.MortgageScreen
 import com.geist.homekey.ui.screens.SimulatorScreen
@@ -96,6 +98,7 @@ fun HomeKeyApp(
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var showCloudVaultSheet by remember { mutableStateOf(false) }
+    var googleHubSubTab by remember { mutableStateOf<String?>(null) }
     var showOtaUpdateDialog by remember { mutableStateOf(false) }
     var activeQuickLogType by remember { mutableStateOf<String?>(null) }
 
@@ -185,9 +188,15 @@ fun HomeKeyApp(
                         ) {
                             OnlineSyncStatusPill(
                                 isOnline = state.isOnline,
-                                isSyncing = state.cloudState.isSyncing || state.cloudState.isBankSyncing,
+                                isSyncing = state.cloudState.isSyncing || state.cloudState.isBankSyncing || state.googleHubState.isSyncing,
                                 pendingOfflineCount = state.pendingOfflineSyncCount,
                                 onClick = { showCloudVaultSheet = true },
+                            )
+                            HeaderCircleAction(
+                                icon = Icons.Outlined.CalendarMonth,
+                                contentDescription = "Gmail Accounts & Google Calendar",
+                                highlightGold = false,
+                                onClick = { googleHubSubTab = "accounts" },
                             )
                             HeaderCircleAction(
                                 icon = Icons.Outlined.SystemUpdate,
@@ -351,6 +360,7 @@ fun HomeKeyApp(
                     AppTab.STANDINGS -> StandingsAndAccountsScreen(
                         state = state,
                         viewModel = viewModel,
+                        onOpenGoogleHub = { tab -> googleHubSubTab = tab },
                     )
                     AppTab.HOME_FUND -> HouseFundScreen(
                         state = state,
@@ -375,6 +385,15 @@ fun HomeKeyApp(
         }
     }
 
+    if (googleHubSubTab != null) {
+        GoogleHubSheet(
+            state = state,
+            viewModel = viewModel,
+            initialSubTab = googleHubSubTab ?: "accounts",
+            onDismiss = { googleHubSubTab = null },
+        )
+    }
+
     if (showCloudVaultSheet) {
         CloudVaultSheet(
             state = state,
@@ -382,6 +401,10 @@ fun HomeKeyApp(
             onOpenOtaDialog = {
                 showCloudVaultSheet = false
                 showOtaUpdateDialog = true
+            },
+            onOpenGoogleHub = {
+                showCloudVaultSheet = false
+                googleHubSubTab = "accounts"
             },
             onDismiss = { showCloudVaultSheet = false },
         )

@@ -64,6 +64,7 @@ fun CloudVaultSheet(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
     onOpenOtaDialog: () -> Unit,
+    onOpenGoogleHub: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -324,6 +325,13 @@ fun CloudVaultSheet(
                         ) {
                             Text("Pull from Drive")
                         }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = onOpenGoogleHub,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Manage All Gmail Accounts & Google Calendar (${state.googleAccounts.size} linked)")
                     }
 
                     Spacer(Modifier.height(10.dp))

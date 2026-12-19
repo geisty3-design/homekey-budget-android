@@ -31,13 +31,18 @@ import com.geist.homekey.domain.WhereIStandAnalyzer
 import com.geist.homekey.domain.WhereIStandReport
 import com.geist.homekey.network.AppUpdater
 import com.geist.homekey.network.CloudSyncManager
+import com.geist.homekey.network.FinancialGmailItem
+import com.geist.homekey.network.GoogleWorkspaceBridge
+import com.geist.homekey.network.HomeKeyCalendarEvent
 import com.geist.homekey.network.LiveBankConnectorClient
 import com.geist.homekey.network.LiveMortgageRateClient
 import com.geist.homekey.network.LiveMortgageRates
+import com.geist.homekey.network.PixelCalendarInfo
 import com.geist.homekey.network.PlaidLinkTokenSession
 import com.geist.homekey.network.PlaidLinkedItem
 import com.geist.homekey.network.PlaidSyncBatchResult
 import com.geist.homekey.network.ReleaseUpdateInfo
+import com.geist.homekey.network.ScheduledCalendarPayload
 import com.geist.homekey.network.VaultSerializer
 import com.geist.homekey.widget.HomeKeyWidgetProvider
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +104,17 @@ data class CloudAndUpdateUiState(
     val latestRelease: ReleaseUpdateInfo? = null,
 )
 
+data class GoogleWorkspaceUiState(
+    val isSyncing: Boolean = false,
+    val statusMessage: String = "",
+    val hasCalendarReadPerm: Boolean = false,
+    val hasCalendarWritePerm: Boolean = false,
+    val deviceGoogleEmails: List<String> = emptyList(),
+    val pixelCalendars: List<PixelCalendarInfo> = emptyList(),
+    val calendarEvents: List<HomeKeyCalendarEvent> = emptyList(),
+    val gmailFeed: List<FinancialGmailItem> = emptyList(),
+)
+
 data class HomeKeyUiState(
     val activeTab: AppTab = AppTab.STANDINGS,
     val quickLogRequestedType: String? = null, // EXPENSE | INCOME | HOUSE_DEPOSIT
@@ -143,6 +159,7 @@ data class HomeKeyUiState(
     val mortgagePlayground: MortgagePlaygroundState = MortgagePlaygroundState(),
     val mortgageBreakdown: MortgageBreakdown = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.defaultHouseGoal()),
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
+    val googleHubState: GoogleWorkspaceUiState = GoogleWorkspaceUiState(),
 )
 
 private data class CoreDbSnapshot(
@@ -168,6 +185,7 @@ private data class LocalSessionState(
     val simulator: SimulatorControlsState = SimulatorControlsState(),
     val mortgagePlay: MortgagePlaygroundState = MortgagePlaygroundState(),
     val cloud: CloudAndUpdateUiState = CloudAndUpdateUiState(),
+    val googleHub: GoogleWorkspaceUiState = GoogleWorkspaceUiState(),
 )
 
 class HomeKeyViewModel(application: Application) : AndroidViewModel(application) {
@@ -277,6 +295,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             mortgagePlayground = session.mortgagePlay,
             mortgageBreakdown = mortgage,
             cloudState = session.cloud,
+            googleHubState = session.googleHub,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -287,6 +306,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     private fun MetaDbSnapshot.accountsOrEmpty() = googleAccounts
 
     init {
+        // Load offline Pixel Google Calendar immediately on launch
+        refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+
         viewModelScope.launch(Dispatchers.IO) {
             var wasOnline = false
             CloudSyncManager.observeOnlineStatus(getApplication()).collect { online ->
@@ -304,6 +326,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     )
                     if (plaidItems.isNotEmpty()) {
                         refreshLinkedBankFeeds(silent = true)
+                    }
+                    // Auto-refresh linked Gmail inboxes & Google Calendars when online
+                    if (dao.getAllGoogleAccounts().isNotEmpty()) {
+                        refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = true)
                     }
                     // Auto-check GitHub Releases on launch like Geist Command Center & Sideline Family
                     checkForAppUpdate(silent = true)
@@ -325,6 +351,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     fun handleDeepLink(uri: Uri?) {
         if (uri == null) return
         if (uri.scheme == "com.geist.homekey") {
+            if (uri.host == "oauth2redirect" || uri.path == "/oauth2redirect") {
+                handleOAuthCallback(uri)
+                return
+            }
             when (uri.host) {
                 "tab" -> {
                     val name = uri.lastPathSegment.orEmpty().uppercase()
@@ -337,7 +367,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                         requestQuickLog(type)
                     }
                 }
-                "oauth2redirect" -> handleOAuthCallback(uri)
             }
             return
         }
@@ -836,41 +865,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // 4. Scan Gmail Bank & Card Alerts via Connected Google Account
+    // 4. Scan Gmail Bank & Card Alerts Across ALL Connected Gmail Accounts
     fun scanGmailForBankTransactions() {
-        val appCtx = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) {
-            val accounts = dao.getAllGoogleAccounts()
-            if (accounts.isEmpty()) {
-                postBanner("Connect your Pixel Google Account in Cloud Sync (top-right) first to scan Gmail receipts.")
-                return@launch
-            }
-            setBankSyncing(true, "Scanning Gmail for recent bank & card purchase alerts...")
-            val clientId = dao.getSettingValue("googleOAuthClientId")
-            val fresh = CloudSyncManager.ensureFreshAccessToken(clientId, accounts.first(), appCtx)
-            if (fresh == null) {
-                setBankSyncing(false, "Google token expired — tap Cloud Sync to re-authorize.")
-                return@launch
-            }
-            dao.upsertGoogleAccount(fresh)
-            val existingIds = dao.getAllExternalTransactionSyncIds().toSet()
-            LiveBankConnectorClient.scanGmailBankAlerts(fresh.accessToken, existingIds).fold(
-                onSuccess = { found ->
-                    if (found.isNotEmpty()) {
-                        dao.upsertTransactions(found)
-                        markDirtyAndSync()
-                    }
-                    setBankSyncing(
-                        false,
-                        if (found.isNotEmpty()) "Captured ${found.size} new bank/card alerts from ${fresh.email}!"
-                        else "Gmail scan complete — no new unlogged bank alert emails found."
-                    )
-                },
-                onFailure = { err ->
-                    setBankSyncing(false, "Gmail scan note: ${err.message}")
-                }
-            )
-        }
+        refreshGoogleCalendarAndGmail(silent = false, includeRemoteApis = true)
     }
 
     // 5. One-Tap Auto-Build Baseline Budget From Linked Accounts & Real Spending
@@ -1364,10 +1361,14 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun authorizePixelGoogleAccount(activity: Activity, email: String) {
+    fun authorizePixelGoogleAccount(
+        activity: Activity,
+        email: String,
+        defaultRole: String = "Personal",
+    ) {
         val cleanEmail = email.trim()
         if (cleanEmail.isBlank()) return
-        setSyncing(true, "Authorizing $cleanEmail for Google Drive & Gmail receipt scan...")
+        setGoogleHubSyncing(true, "Authorizing $cleanEmail for Gmail, Google Calendar & Drive...")
         val account = Account(cleanEmail, "com.google")
         val am = AccountManager.get(activity)
         am.getAuthToken(
@@ -1377,6 +1378,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             activity,
             { future ->
                 viewModelScope.launch(Dispatchers.IO) {
+                    val existing = dao.getGoogleAccount(cleanEmail)
                     try {
                         val bundle = future.result
                         var token = bundle?.getString(AccountManager.KEY_AUTHTOKEN).orEmpty()
@@ -1395,23 +1397,42 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                                 dao.upsertGoogleAccount(
                                     GoogleSyncAccountEntity(
                                         email = cleanEmail,
-                                        displayName = cleanEmail.substringBefore("@"),
+                                        displayName = existing?.displayName?.ifBlank { cleanEmail.substringBefore("@") }
+                                            ?: cleanEmail.substringBefore("@"),
+                                        roleLabel = existing?.roleLabel ?: defaultRole,
+                                        authSource = "native",
                                         accessToken = token,
                                         refreshToken = CloudSyncManager.ANDROID_NATIVE_REFRESH_MARKER,
                                         tokenExpiresAt = System.currentTimeMillis() + (ttl ?: 3000L) * 1000L,
-                                        autoSyncEnabled = true,
+                                        syncGmail = existing?.syncGmail ?: true,
+                                        syncCalendar = existing?.syncCalendar ?: true,
+                                        autoSyncEnabled = existing?.autoSyncEnabled ?: true,
+                                        addedAt = existing?.addedAt ?: System.currentTimeMillis(),
                                     )
                                 )
-                                syncNowToAllConnectedClouds(manual = true)
+                                refreshGoogleCalendarAndGmail(silent = false, includeRemoteApis = true)
+                                syncNowToAllConnectedClouds(manual = false)
                                 return@launch
                             }
                         }
-                        val err = bundle?.getString(AccountManager.KEY_ERROR_MESSAGE) ?: "Use 'Link Drive File' for zero-config Pixel sync"
-                        setSyncing(false, "Google API response: $err")
+                        val err = bundle?.getString(AccountManager.KEY_ERROR_MESSAGE) ?: "Token unavailable"
+                        registerPixelCalendarOnlyAccountInternal(cleanEmail, defaultRole)
+                        refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+                        setGoogleHubSyncing(
+                            false,
+                            "Linked $cleanEmail for Pixel Calendar! (Gmail REST auth note: $err — or tap Browser OAuth)."
+                        )
                     } catch (_: OperationCanceledException) {
-                        setSyncing(false, "Google sign-in canceled.")
+                        registerPixelCalendarOnlyAccountInternal(cleanEmail, defaultRole)
+                        refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+                        setGoogleHubSyncing(false, "Linked $cleanEmail for local Pixel Google Calendar (OAuth prompt canceled).")
                     } catch (e: Exception) {
-                        setSyncing(false, "Google auth note: ${e.message}. Tip: 'Link Google Drive File' works with zero OAuth setup!")
+                        registerPixelCalendarOnlyAccountInternal(cleanEmail, defaultRole)
+                        refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+                        setGoogleHubSyncing(
+                            false,
+                            "Linked $cleanEmail for Pixel Google Calendar! For Gmail API: ${e.message ?: "use Browser OAuth"}."
+                        )
                     }
                 }
             },
@@ -1419,24 +1440,407 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    private suspend fun registerPixelCalendarOnlyAccountInternal(email: String, role: String = "Personal") {
+        val existing = dao.getGoogleAccount(email)
+        if (existing != null) return
+        dao.upsertGoogleAccount(
+            GoogleSyncAccountEntity(
+                email = email,
+                displayName = email.substringBefore("@"),
+                roleLabel = role,
+                authSource = "pixel_calendar",
+                accessToken = "",
+                refreshToken = "",
+                tokenExpiresAt = 0L,
+                syncGmail = false,
+                syncCalendar = true,
+                autoSyncEnabled = false,
+            )
+        )
+    }
+
+    fun startBrowserGoogleOAuth(context: android.content.Context, loginHintEmail: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val clientId = dao.getSettingValue("googleOAuthClientId")
+            val verifier = CloudSyncManager.generatePkceVerifier()
+            val challenge = CloudSyncManager.computePkceChallenge(verifier)
+            val stateNonce = UUID.randomUUID().toString().take(12)
+            pendingPkceVerifier = verifier
+            dao.upsertSetting(AppSettingEntity("oauthPkceVerifier", verifier))
+            val authUri = CloudSyncManager.buildOAuthUri(
+                clientId = clientId,
+                codeChallenge = challenge,
+                stateNonce = stateNonce,
+                loginHintEmail = loginHintEmail,
+            )
+            val intent = Intent(Intent.ACTION_VIEW, authUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
     private fun handleOAuthCallback(uri: Uri) {
         val code = uri.getQueryParameter("code").orEmpty()
-        if (code.isBlank() || pendingPkceVerifier.isBlank()) return
-        val verifier = pendingPkceVerifier
-        pendingPkceVerifier = ""
+        if (code.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
-            setSyncing(true, "Completing Google OAuth...")
+            val verifier = pendingPkceVerifier.ifBlank { dao.getSettingValue("oauthPkceVerifier").orEmpty() }
+            if (verifier.isBlank()) return@launch
+            pendingPkceVerifier = ""
+            dao.upsertSetting(AppSettingEntity("oauthPkceVerifier", ""))
+            setGoogleHubSyncing(true, "Completing Google Gmail & Calendar OAuth...")
             val clientId = dao.getSettingValue("googleOAuthClientId")
             CloudSyncManager.exchangeAuthCode(clientId, code, verifier).fold(
                 onSuccess = { acct ->
-                    dao.upsertGoogleAccount(acct)
-                    syncNowToAllConnectedClouds(manual = true)
+                    val existing = dao.getGoogleAccount(acct.email)
+                    val merged = acct.copy(
+                        roleLabel = existing?.roleLabel ?: acct.roleLabel,
+                        refreshToken = acct.refreshToken.ifBlank { existing?.refreshToken.orEmpty() },
+                    )
+                    dao.upsertGoogleAccount(merged)
+                    refreshGoogleCalendarAndGmail(silent = false, includeRemoteApis = true)
+                    syncNowToAllConnectedClouds(manual = false)
                 },
                 onFailure = { err ->
-                    setSyncing(false, "OAuth failed: ${err.message}")
+                    setGoogleHubSyncing(false, "Google OAuth failed: ${err.message}")
                 }
             )
         }
+    }
+
+    fun toggleGoogleAccountService(email: String, service: String, enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = dao.getGoogleAccount(email) ?: return@launch
+            val updated = when (service) {
+                "gmail" -> existing.copy(syncGmail = enabled)
+                "calendar" -> existing.copy(syncCalendar = enabled)
+                "drive" -> existing.copy(autoSyncEnabled = enabled)
+                else -> existing
+            }
+            dao.upsertGoogleAccount(updated)
+            refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = true)
+        }
+    }
+
+    fun cycleGoogleAccountRole(email: String) {
+        val roles = listOf("Personal", "Bills", "Family", "Work")
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = dao.getGoogleAccount(email) ?: return@launch
+            val idx = roles.indexOfFirst { it.equals(existing.roleLabel, ignoreCase = true) }
+            val nextRole = roles[(idx + 1).coerceAtLeast(0) % roles.size]
+            dao.upsertGoogleAccount(existing.copy(roleLabel = nextRole))
+        }
+    }
+
+    fun removeGoogleAccount(email: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteGoogleAccount(email)
+            refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = true)
+            postBanner("Unlinked $email.")
+        }
+    }
+
+    fun refreshGoogleCalendarAndGmail(
+        silent: Boolean = false,
+        includeRemoteApis: Boolean = true,
+    ) {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val hasReadCal = GoogleWorkspaceBridge.hasCalendarReadPermission(appCtx)
+            val hasWriteCal = GoogleWorkspaceBridge.hasCalendarWritePermission(appCtx)
+            val deviceEmails = GoogleWorkspaceBridge.discoverSignedInDeviceGoogleEmails(appCtx)
+
+            if (!silent) {
+                setGoogleHubSyncing(true, "Syncing linked Gmail accounts & Google Calendars...")
+            }
+
+            val allAccounts = dao.getAllGoogleAccounts()
+            val enabledCalEmails = allAccounts.filter { it.syncCalendar }.map { it.email }.toSet()
+
+            // 1. Read local Pixel Google Calendars via CalendarContract (works offline & online!)
+            val pixelCalendars = GoogleWorkspaceBridge.readPixelGoogleCalendars(
+                context = appCtx,
+                enabledAccountEmails = enabledCalEmails,
+            )
+            val mergedEvents = mutableListOf<HomeKeyCalendarEvent>()
+            mergedEvents.addAll(
+                GoogleWorkspaceBridge.readUpcomingPixelEvents(
+                    context = appCtx,
+                    enabledAccountEmails = enabledCalEmails,
+                )
+            )
+
+            // 2. Scan ALL linked Gmail accounts & OAuth Google Calendars when online
+            val mergedGmail = mutableListOf<FinancialGmailItem>()
+            var newlyImportedTxs = 0
+            var gmailAccountsScanned = 0
+            var lastApiNote = ""
+
+            if (includeRemoteApis && CloudSyncManager.isCurrentlyOnline(appCtx)) {
+                val clientId = dao.getSettingValue("googleOAuthClientId")
+                val existingSyncIds = dao.getAllExternalTransactionSyncIds().toMutableSet()
+
+                for (acc in allAccounts) {
+                    if (acc.accessToken.isBlank()) continue
+                    val fresh = CloudSyncManager.ensureFreshAccessToken(clientId, acc, appCtx)
+                    if (fresh == null) {
+                        lastApiNote = "Tap Re-Auth on ${acc.email} to refresh Gmail access."
+                        continue
+                    }
+                    if (fresh.accessToken != acc.accessToken) {
+                        dao.upsertGoogleAccount(fresh)
+                    }
+
+                    if (fresh.syncCalendar) {
+                        mergedEvents.addAll(
+                            GoogleWorkspaceBridge.fetchOAuthCalendarEvents(
+                                account = fresh,
+                                accessToken = fresh.accessToken,
+                            )
+                        )
+                    }
+
+                    if (fresh.syncGmail) {
+                        GoogleWorkspaceBridge.scanFinancialGmailForAccount(
+                            accountEmail = fresh.email,
+                            accessToken = fresh.accessToken,
+                            existingSyncIds = existingSyncIds,
+                        ).fold(
+                            onSuccess = { scanRes ->
+                                gmailAccountsScanned++
+                                mergedGmail.addAll(scanRes.inboxItems)
+                                if (scanRes.autoTransactions.isNotEmpty()) {
+                                    dao.upsertTransactions(scanRes.autoTransactions)
+                                    for (t in scanRes.autoTransactions) {
+                                        existingSyncIds.add(t.externalSyncId)
+                                    }
+                                    newlyImportedTxs += scanRes.autoTransactions.size
+                                }
+                            },
+                            onFailure = { err ->
+                                lastApiNote = "${fresh.email}: ${err.message?.take(70)}"
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (newlyImportedTxs > 0) {
+                markDirtyAndSync()
+            }
+
+            val dedupedEvents = mergedEvents
+                .sortedBy { it.startMillis }
+                .distinctBy { "${it.title.lowercase().trim()}|${it.dateIso}|${it.timeLabel}" }
+
+            val sortedGmail = mergedGmail
+                .sortedByDescending { it.dateIso }
+                .distinctBy { it.id }
+
+            val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
+            val summaryMsg = when {
+                !hasReadCal && allAccounts.isEmpty() ->
+                    "Link your Gmail accounts & grant Calendar permission to unify bills, receipts & house dates."
+                newlyImportedTxs > 0 ->
+                    "Auto-captured $newlyImportedTxs bank/paycheck alert(s) across $gmailAccountsScanned Gmail inbox(es) + ${dedupedEvents.size} Calendar events ($stamp)!"
+                lastApiNote.isNotBlank() && gmailAccountsScanned == 0 && dedupedEvents.isEmpty() ->
+                    lastApiNote
+                else ->
+                    "Synced ${dedupedEvents.size} Calendar event(s) (${pixelCalendars.size} calendars) & ${sortedGmail.size} financial Gmail thread(s) across ${allAccounts.size} linked account(s) at $stamp."
+            }
+
+            _session.value = _session.value.copy(
+                googleHub = GoogleWorkspaceUiState(
+                    isSyncing = false,
+                    statusMessage = if (silent && _session.value.googleHub.statusMessage.isNotBlank()) {
+                        _session.value.googleHub.statusMessage
+                    } else summaryMsg,
+                    hasCalendarReadPerm = hasReadCal,
+                    hasCalendarWritePerm = hasWriteCal,
+                    deviceGoogleEmails = deviceEmails,
+                    pixelCalendars = pixelCalendars,
+                    calendarEvents = dedupedEvents,
+                    gmailFeed = sortedGmail,
+                ),
+                cloud = if (!silent) {
+                    _session.value.cloud.copy(isBankSyncing = false, statusBanner = summaryMsg)
+                } else _session.value.cloud,
+            )
+        }
+    }
+
+    fun pushBudgetAndMilestonesToGoogleCalendar(targetCalendarIdOverride: Long? = null) {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val stateSnap = uiState.value
+            val payloads = GoogleWorkspaceBridge.buildBudgetScheduleCalendarPayloads(
+                goal = stateSnap.houseGoal,
+                cashToClose = stateSnap.cashToClose,
+                timeline = stateSnap.baselineTimeline,
+                recurringBills = stateSnap.recurringBills,
+            )
+            if (payloads.isEmpty()) {
+                setGoogleHubSyncing(false, "Add a recurring bill or monthly house contribution first to push reminders.")
+                return@launch
+            }
+
+            setGoogleHubSyncing(true, "Pushing ${payloads.size} bill, HYSA transfer & house milestone events to Google Calendar...")
+
+            // Prefer direct Pixel CalendarContract write when WRITE_CALENDAR is granted
+            if (GoogleWorkspaceBridge.hasCalendarWritePermission(appCtx)) {
+                val writable = GoogleWorkspaceBridge.readPixelGoogleCalendars(appCtx).filter { it.canWrite }
+                val savedPrefId = dao.getSettingValue("preferredGoogleCalendarId")?.toLongOrNull()
+                val chosenCal = writable.firstOrNull { it.id == targetCalendarIdOverride }
+                    ?: writable.firstOrNull { it.id == savedPrefId }
+                    ?: writable.firstOrNull { it.isPrimary }
+                    ?: writable.firstOrNull()
+
+                if (chosenCal != null) {
+                    dao.upsertSetting(AppSettingEntity("preferredGoogleCalendarId", chosenCal.id.toString()))
+                    var written = 0
+                    for (p in payloads) {
+                        if (GoogleWorkspaceBridge.upsertEventInPixelCalendar(appCtx, chosenCal.id, p).isSuccess) {
+                            written++
+                        }
+                    }
+                    refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+                    val msg = "Synced $written budget, bill & house milestone reminders to ${chosenCal.displayName} (${chosenCal.accountEmail})!"
+                    setGoogleHubSyncing(false, msg)
+                    postBanner(msg)
+                    return@launch
+                }
+            }
+
+            // Fallback: push via Google Calendar REST API v3 on the primary OAuth-linked Google account
+            val accounts = dao.getAllGoogleAccounts().filter { it.syncCalendar && it.accessToken.isNotBlank() }
+            val clientId = dao.getSettingValue("googleOAuthClientId")
+            val primaryAcc = accounts.firstOrNull()?.let { CloudSyncManager.ensureFreshAccessToken(clientId, it, appCtx) }
+            if (primaryAcc != null) {
+                var pushed = 0
+                for (p in payloads) {
+                    if (GoogleWorkspaceBridge.pushEventViaGoogleCalendarRest(primaryAcc.accessToken, p).isSuccess) {
+                        pushed++
+                    }
+                }
+                refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = true)
+                val msg = "Pushed $pushed budget & house milestone events to ${primaryAcc.email} Google Calendar!"
+                setGoogleHubSyncing(false, msg)
+                postBanner(msg)
+                return@launch
+            }
+
+            setGoogleHubSyncing(false, "Grant Calendar permission (or link a Google Account) first to push budget reminders.")
+        }
+    }
+
+    fun addCustomEventToGoogleCalendar(
+        title: String,
+        description: String,
+        dateIso: String,
+        startTime24: String = "10:00",
+        targetCalendarIdOverride: Long? = null,
+    ) {
+        if (title.isBlank()) return
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val payload = ScheduledCalendarPayload(
+                syncKey = "custom_${UUID.randomUUID().toString().take(10)}",
+                title = title.trim(),
+                description = description.trim().ifBlank { "Created from HomeKey Budget" },
+                dateIso = dateIso,
+                startTime24 = startTime24,
+                endTime24 = runCatching {
+                    LocalTime.parse(startTime24).plusMinutes(45).toString()
+                }.getOrDefault("10:45"),
+                reminderMinutesBefore = 30,
+            )
+
+            if (GoogleWorkspaceBridge.hasCalendarWritePermission(appCtx)) {
+                val writable = GoogleWorkspaceBridge.readPixelGoogleCalendars(appCtx).filter { it.canWrite }
+                val savedPrefId = dao.getSettingValue("preferredGoogleCalendarId")?.toLongOrNull()
+                val chosenCal = writable.firstOrNull { it.id == targetCalendarIdOverride }
+                    ?: writable.firstOrNull { it.id == savedPrefId }
+                    ?: writable.firstOrNull { it.isPrimary }
+                    ?: writable.firstOrNull()
+                if (chosenCal != null) {
+                    GoogleWorkspaceBridge.upsertEventInPixelCalendar(appCtx, chosenCal.id, payload).fold(
+                        onSuccess = {
+                            refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+                            val msg = "Added '${payload.title}' to ${chosenCal.displayName}!"
+                            setGoogleHubSyncing(false, msg)
+                            postBanner(msg)
+                        },
+                        onFailure = {
+                            GoogleWorkspaceBridge.openPreFilledCalendarInsertIntent(
+                                appCtx, payload.title, payload.description, payload.dateIso, payload.startTime24
+                            )
+                        }
+                    )
+                    return@launch
+                }
+            }
+
+            // Fallback: open native Pixel Google Calendar app pre-filled!
+            GoogleWorkspaceBridge.openPreFilledCalendarInsertIntent(
+                appCtx, payload.title, payload.description, payload.dateIso, payload.startTime24
+            )
+        }
+    }
+
+    fun logGmailItemToBudget(item: FinancialGmailItem, saveAsRecurringBill: Boolean = false) {
+        val amount = item.detectedAmount ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val classified = com.geist.homekey.domain.TransactionClassifier.classify(
+                rawDescription = "${item.subject} ${item.from}",
+                signedAmount = if (item.categoryType == "INCOME") amount else -amount,
+                accountType = "CHECKING",
+            )
+            if (saveAsRecurringBill) {
+                val dueDay = runCatching { LocalDate.parse(item.dateIso).dayOfMonth }.getOrDefault(15)
+                dao.upsertRecurringBill(
+                    RecurringBillEntity(
+                        id = "bill_gm_${UUID.randomUUID().toString().take(8)}",
+                        title = item.from.ifBlank { classified.cleanTitle }.take(36),
+                        categoryId = classified.categoryId.ifBlank { "cat_utilities" },
+                        amount = amount,
+                        dueDayOfMonth = dueDay,
+                        autoPay = true,
+                    )
+                )
+                markDirtyAndSync()
+                val msg = "Saved ${item.from.ifBlank { item.subject }} (${com.geist.homekey.ui.theme.MoneyFormat.dollars(amount)}/mo) to Recurring Bills!"
+                setGoogleHubSyncing(false, msg)
+                postBanner(msg)
+            } else {
+                val txType = if (item.categoryType == "INCOME") "INCOME" else "EXPENSE"
+                dao.upsertTransaction(
+                    BudgetTransactionEntity(
+                        id = "tx_gm_manual_${UUID.randomUUID().toString().take(8)}",
+                        dateIso = item.dateIso,
+                        monthKey = item.dateIso.take(7),
+                        type = txType,
+                        categoryId = if (txType == "INCOME") "income" else classified.categoryId,
+                        title = classified.cleanTitle.ifBlank { item.from }.take(42),
+                        amount = amount,
+                        note = "Logged from Gmail (${item.accountEmail})",
+                        merchantRaw = item.subject.take(80),
+                        sourceChannel = "GMAIL_RECEIPT",
+                        externalSyncId = item.id,
+                    )
+                )
+                markDirtyAndSync()
+                val msg = "Logged ${com.geist.homekey.ui.theme.MoneyFormat.dollars(amount)} from ${item.accountEmail} to Budget!"
+                setGoogleHubSyncing(false, msg)
+                postBanner(msg)
+            }
+        }
+    }
+
+    private fun setGoogleHubSyncing(syncing: Boolean, message: String) {
+        _session.value = _session.value.copy(
+            googleHub = _session.value.googleHub.copy(
+                isSyncing = syncing,
+                statusMessage = message,
+            )
+        )
     }
 
     fun pullFromOAuthGoogleDrive() {

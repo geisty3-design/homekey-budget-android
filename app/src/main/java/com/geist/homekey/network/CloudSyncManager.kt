@@ -33,13 +33,17 @@ object CloudSyncManager {
     const val ANDROID_NATIVE_REFRESH_MARKER = "ANDROID_ACCOUNT_MANAGER"
 
     const val ANDROID_DRIVE_AUTH_TOKEN_TYPE =
-        "oauth2:https://www.googleapis.com/auth/drive.file " +
+        "oauth2:https://www.googleapis.com/auth/calendar.readonly " +
+            "https://www.googleapis.com/auth/calendar.events " +
+            "https://www.googleapis.com/auth/drive.file " +
             "https://www.googleapis.com/auth/gmail.readonly"
 
     private val OAUTH_SCOPES = listOf(
         "openid",
         "email",
         "profile",
+        "https://www.googleapis.com/auth/calendar.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/drive.file",
         "https://www.googleapis.com/auth/gmail.readonly",
     ).joinToString(" ")
@@ -227,9 +231,13 @@ object CloudSyncManager {
         GoogleSyncAccountEntity(
             email = email,
             displayName = name,
+            roleLabel = "Personal",
+            authSource = "oauth",
             accessToken = accessToken,
             refreshToken = refreshToken,
             tokenExpiresAt = System.currentTimeMillis() + expiresIn * 1000L,
+            syncGmail = true,
+            syncCalendar = true,
             autoSyncEnabled = true,
         )
     }

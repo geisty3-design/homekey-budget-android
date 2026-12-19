@@ -116,9 +116,13 @@ data class HouseDepositEntity(
 data class GoogleSyncAccountEntity(
     @PrimaryKey val email: String,
     val displayName: String,
+    val roleLabel: String = "Personal", // Personal | Family | Bills | Work
+    val authSource: String = "native",  // native | oauth | pixel_calendar
     val accessToken: String,
     val refreshToken: String,
     val tokenExpiresAt: Long,
+    val syncGmail: Boolean = true,
+    val syncCalendar: Boolean = true,
     val autoSyncEnabled: Boolean = true,
     val addedAt: Long = System.currentTimeMillis(),
 )

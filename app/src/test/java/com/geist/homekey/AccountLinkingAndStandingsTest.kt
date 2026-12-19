@@ -260,4 +260,82 @@ class AccountLinkingAndStandingsTest {
         assertTrue(report.autoBudgetPlan.recommendedMonthlyHouseSavings >= 1_000.0)
         assertEquals(32_000.0, report.autoBudgetPlan.syncedHouseFundBalance ?: 0.0, 0.01)
     }
+
+    @Test
+    fun googleWorkspaceBridge_classifiesGmailAndCalendarAndBuildsSchedulePayloads() {
+        val (houseTag, houseAmt) = com.geist.homekey.network.GoogleWorkspaceBridge.classifyCalendarEventForBudget(
+            title = "Open House Tour & Lender Pre-Approval",
+            description = "Target price $425,000",
+        )
+        assertEquals("HOUSE", houseTag)
+        assertEquals(425_000.0, houseAmt ?: 0.0, 0.01)
+
+        val (spendTag, spendAmt) = com.geist.homekey.network.GoogleWorkspaceBridge.classifyCalendarEventForBudget(
+            title = "Anniversary Dinner Reservation ($180)",
+            description = "",
+        )
+        assertEquals("SPEND_HEADS_UP", spendTag)
+        assertEquals(180.0, spendAmt ?: 0.0, 0.01)
+
+        val (gmailCat, gmailAmt) = com.geist.homekey.network.GoogleWorkspaceBridge.classifyFinancialGmailThread(
+            subject = "Your PECO Electric statement is ready - Payment Due $142.65",
+            from = "PECO Billing",
+            snippet = "AutoPay scheduled for Dec 24 for $142.65",
+        )
+        assertEquals("BILL_DUE", gmailCat)
+        assertEquals(142.65, gmailAmt ?: 0.0, 0.01)
+
+        val calApiJson = JSONObject(
+            """
+            {
+              "items": [
+                {
+                  "id": "ev_1",
+                  "status": "confirmed",
+                  "summary": "💳 Bill Due: Rent ($1,950)",
+                  "description": "Monthly rent\n[HOMEKEY_ID:bill_rent_2026-12]",
+                  "start": { "date": "2026-12-28" },
+                  "end": { "date": "2026-12-29" }
+                },
+                {
+                  "id": "ev_cancelled",
+                  "status": "cancelled",
+                  "summary": "Old Event",
+                  "start": { "date": "2026-12-28" }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+        val parsedEvents = com.geist.homekey.network.GoogleWorkspaceBridge.parseGoogleCalendarApiEventsJson(
+            eventsJson = calApiJson,
+            accountEmail = "geisty3@gmail.com",
+            calendarName = "Primary",
+        )
+        assertEquals(1, parsedEvents.size)
+        assertEquals("BILL", parsedEvents[0].budgetTag)
+        assertEquals("bill_rent_2026-12", parsedEvents[0].homeKeySyncKey)
+        assertEquals(1950.0, parsedEvents[0].estimatedAmount ?: 0.0, 0.01)
+
+        val goal = SeedData.defaultHouseGoal()
+        val cash = com.geist.homekey.domain.HomeSavingsCalculator.computeCashToClose(goal)
+        val timeline = com.geist.homekey.domain.HomeSavingsCalculator.projectSavingsTimeline(
+            currentSaved = goal.currentSavedAmount,
+            totalTarget = cash.totalCashNeeded,
+            monthlyContribution = goal.plannedMonthlyContribution,
+            annualApyPercent = goal.hysaApyPercent,
+            targetBuyDateIso = goal.targetBuyDateIso,
+        )
+        val bills = SeedData.defaultRecurringBills("2026-12")
+        val payloads = com.geist.homekey.network.GoogleWorkspaceBridge.buildBudgetScheduleCalendarPayloads(
+            goal = goal,
+            cashToClose = cash,
+            timeline = timeline,
+            recurringBills = bills,
+            today = java.time.LocalDate.of(2026, 12, 19),
+        )
+        assertTrue(payloads.any { it.syncKey.startsWith("bill_") })
+        assertTrue(payloads.any { it.syncKey.startsWith("house_sweep_") })
+        assertTrue(payloads.any { it.syncKey == "house_keys_projected_target" })
+    }
 }
