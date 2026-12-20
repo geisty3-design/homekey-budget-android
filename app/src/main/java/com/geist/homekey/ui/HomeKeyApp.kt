@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -191,6 +193,15 @@ fun HomeKeyApp(
                                 isSyncing = state.cloudState.isSyncing || state.cloudState.isBankSyncing || state.googleHubState.isSyncing,
                                 pendingOfflineCount = state.pendingOfflineSyncCount,
                                 onClick = { showCloudVaultSheet = true },
+                            )
+                            val privacyBlurOn = state.settings["privacyBlurEnabled"] == "true"
+                            HeaderCircleAction(
+                                icon = if (privacyBlurOn) androidx.compose.material.icons.Icons.Outlined.VisibilityOff else androidx.compose.material.icons.Icons.Outlined.Visibility,
+                                contentDescription = if (privacyBlurOn) "Show Balances" else "Privacy Blur Mode",
+                                highlightGold = privacyBlurOn,
+                                onClick = {
+                                    viewModel.saveSetting("privacyBlurEnabled", (!privacyBlurOn).toString())
+                                },
                             )
                             HeaderCircleAction(
                                 icon = Icons.Outlined.CalendarMonth,

@@ -265,6 +265,16 @@ fun StandingsAndAccountsScreen(
             )
         }
 
+        // 1c. 1-Tap Offline PDF Lender & Realtor Readiness Packet
+        item {
+            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+            com.geist.homekey.ui.components.LenderPacketExportCard(
+                state = state,
+                privacyBlur = privacyBlur,
+                onResultMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
+            )
+        }
+
         // 2. Link & Pull Your Accounts Command Hub (Plaid + CSV/OFX + Pixel Wallet + Gmail!)
         item {
             Card(

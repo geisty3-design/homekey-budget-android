@@ -431,6 +431,16 @@ fun MortgageScreen(
             )
         }
 
+        // 7. PA Closing Cost, 1% Transfer Tax & 2-1 Buydown / Seller-Assist Simulator
+        item {
+            com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
+        }
+
+        // 8. Loan-Estimate / Lender Quote Side-by-Side Fee Checker
+        item {
+            com.geist.homekey.ui.components.LoanEstimateComparatorCard(state = state)
+        }
+
         item { Spacer(Modifier.height(84.dp)) }
     }
 

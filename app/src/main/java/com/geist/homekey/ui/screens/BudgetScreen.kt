@@ -275,6 +275,41 @@ fun BudgetScreen(
             }
         }
 
+        // 2a. Diamond Safe-to-Move Payday Transfer Planner
+        item {
+            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+            com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard(
+                state = state,
+                privacyBlur = privacyBlur,
+                onLogHouseTransfer = { amt -> viewModel.sweepBudgetSurplusToHouseFund(amt) },
+            )
+        }
+
+        // 2a2. Auto-Detect Recurring Bills from Real Diamond Plaid History
+        item {
+            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+            val detected = remember(state.monthTransactions, state.recurringBills) {
+                com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
+                    transactions = state.monthTransactions,
+                    existingBills = state.recurringBills,
+                )
+            }
+            com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
+                candidates = detected,
+                privacyBlur = privacyBlur,
+                onTrackCandidate = { cand ->
+                    viewModel.saveRecurringBill(
+                        existingId = null,
+                        title = cand.displayTitle,
+                        categoryId = cand.categoryId,
+                        amount = cand.averageAmount,
+                        dueDayOfMonth = cand.estimatedDueDay,
+                        autoPay = true,
+                    )
+                },
+            )
+        }
+
         // 2b. YNAB-Style Diamond Paycheck Splitter & Unspent Envelope Sweep
         item {
             com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard(
@@ -287,6 +322,14 @@ fun BudgetScreen(
         item {
             com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
                 state = state,
+            )
+        }
+
+        // 2d. Custom Merchant Cleanup & Auto-Category Rules
+        item {
+            com.geist.homekey.ui.components.MerchantRulesCard(
+                state = state,
+                viewModel = viewModel,
             )
         }
 

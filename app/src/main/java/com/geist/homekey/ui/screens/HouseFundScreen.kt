@@ -118,6 +118,13 @@ fun HouseFundScreen(
 
         if (homeSection == "shortlist") {
             item {
+                val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+                com.geist.homekey.ui.components.SideBySidePropertyComparisonCard(
+                    state = state,
+                    privacyBlur = privacyBlur,
+                )
+            }
+            item {
                 com.geist.homekey.ui.components.ZillowRedfinShortlistSection(
                     state = state,
                     viewModel = viewModel,
