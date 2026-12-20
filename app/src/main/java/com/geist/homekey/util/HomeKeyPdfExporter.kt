@@ -118,7 +118,7 @@ object HomeKeyPdfExporter {
             "Diamond House Vault Cash (Seasoned)" to maskMoney(state.cashToClose.currentSaved),
             "Remaining Cash-to-Close Gap" to maskMoney(state.cashToClose.remainingNeeded),
             "Front-End / Back-End DTI" to "${String.format(Locale.US, "%.1f%%", state.mortgageBreakdown.frontEndDtiPercent)} / ${String.format(Locale.US, "%.1f%%", state.mortgageBreakdown.backEndDtiPercent)}",
-            "Underwriting Checklist Completed" to "${state.ficoReport.completedChecklistCount} / ${state.ficoReport.checklist.size} items",
+            "Underwriting Checklist Completed" to "${state.ficoAndUnderwriting.completedChecklistCount} / ${state.ficoAndUnderwriting.checklist.size} items",
         )
         rows.forEach { (k, v) ->
             text.color = muted
