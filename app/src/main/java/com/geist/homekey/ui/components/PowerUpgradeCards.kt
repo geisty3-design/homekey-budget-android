@@ -1,0 +1,1187 @@
+package com.geist.homekey.ui.components
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.geist.homekey.data.SavedPropertyEntity
+import com.geist.homekey.domain.PropertyAffordabilityEvaluation
+import com.geist.homekey.ui.HomeKeyUiState
+import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.theme.AmberWarn
+import com.geist.homekey.ui.theme.Brass400
+import com.geist.homekey.ui.theme.Brass500
+import com.geist.homekey.ui.theme.CoralWarn
+import com.geist.homekey.ui.theme.Emerald500
+import com.geist.homekey.ui.theme.Emerald950
+import com.geist.homekey.ui.theme.MoneyFormat
+import java.time.LocalDate
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// ============================================================================
+// 0. DIAMOND-ONLY MONEY GUARDRAIL SHIELD CARD (Standings Screen)
+// ============================================================================
+
+@Composable
+fun DiamondGuardrailShieldCard(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val scope = state.diamondScope
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (scope.diamondOnlyMode) {
+                Emerald500.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = Emerald500,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = if (scope.diamondOnlyMode) {
+                                "💎 Diamond-Only Money Guardrail ON"
+                            } else {
+                                "Diamond-Only Guardrail Paused"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            text = "${scope.eligibleAccounts.size} Diamond account(s) counted · ${scope.excludedAccounts.size} excluded",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Switch(
+                    checked = scope.diamondOnlyMode,
+                    onCheckedChange = { viewModel.toggleDiamondOnlyMode(it) },
+                )
+            }
+
+            Text(
+                text = if (scope.diamondOnlyMode) {
+                    "HomeKey strictly ignores any cash, income, savings, or alert that is NOT in your enabled Diamond account(s). Toggle individual Diamond sub-accounts on/off below."
+                } else {
+                    "All enabled accounts are currently counted. Turn ON to strictly exclude non-Diamond money."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (scope.excludedNonDiamondCashTotal > 0.0) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Shielded: ${MoneyFormat.wholeDollars(scope.excludedNonDiamondCashTotal)} in excluded/non-Diamond cash is NOT counted in your budget or house fund.",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 1. ZILLOW / REDFIN SHARE-SHEET PROPERTY SHORTLIST & A+..F GRADER (Home Tab)
+// ============================================================================
+
+@Composable
+fun ZillowRedfinShortlistSection(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val context = LocalContext.current
+    var editingProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+
+    // Automatically open pre-filled Save Property dialog when user shares from Zillow / Redfin!
+    LaunchedEffect(state.sharedListingDraft) {
+        if (state.sharedListingDraft != null) {
+            editingProperty = null
+            showAddDialog = true
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = Emerald500)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Zillow / Redfin House Shortlist",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Button(onClick = {
+                        editingProperty = null
+                        showAddDialog = true
+                    }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add Home")
+                    }
+                }
+                Text(
+                    text = "Tip: In Zillow, Redfin, or Realtor.com on your Pixel 10 Pro XL, tap Share → HomeKey Budget! Every home is graded A+ to F strictly against your Diamond Vault cash (${MoneyFormat.wholeDollars(state.houseGoal.currentSavedAmount)}) and DTI.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (state.evaluatedProperties.isEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "No homes shortlisted yet — share a listing from Zillow/Redfin or tap '+ Add Home' above.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else {
+            state.evaluatedProperties.forEach { eval ->
+                EvaluatedPropertyCard(
+                    eval = eval,
+                    onEdit = {
+                        editingProperty = eval.property
+                        showAddDialog = true
+                    },
+                    onDelete = { viewModel.deleteSavedProperty(eval.property.id) },
+                    onSetPrimaryGoal = { viewModel.promotePropertyToPrimaryGoal(eval.property) },
+                    onOpenListing = {
+                        if (eval.property.listingUrl.startsWith("http")) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(eval.property.listingUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    },
+                    onBookOpenHouseCalendar = {
+                        val date = eval.property.openHouseDateIso.ifBlank {
+                            LocalDate.now().plusDays(5).toString()
+                        }
+                        viewModel.addCustomEventToGoogleCalendar(
+                            title = "🏡 Open House: ${eval.property.address} (${MoneyFormat.wholeDollars(eval.property.askingPrice)})",
+                            description = "HomeKey Grade ${eval.letterGrade} · PITI ${MoneyFormat.wholeDollars(eval.monthlyPitiPlusHoaAndPmi)}/mo · Cash-to-Close ${MoneyFormat.wholeDollars(eval.cashToCloseNeeded)}",
+                            dateIso = date,
+                            startTime24 = "13:00",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        SavePropertyListingDialog(
+            existing = editingProperty,
+            sharedDraft = state.sharedListingDraft,
+            onDismiss = {
+                showAddDialog = false
+                editingProperty = null
+                viewModel.clearSharedListingDraft()
+            },
+            onSave = { id, addr, url, price, tax, hoa, beds, baths, sqft, pros, cons, tourDate ->
+                viewModel.savePropertyToShortlist(
+                    existingId = id,
+                    address = addr,
+                    listingUrl = url,
+                    askingPrice = price,
+                    annualPropertyTax = tax,
+                    monthlyHoa = hoa,
+                    bedrooms = beds,
+                    bathrooms = baths,
+                    sqft = sqft,
+                    prosNote = pros,
+                    consNote = cons,
+                    openHouseDateIso = tourDate,
+                )
+                showAddDialog = false
+                editingProperty = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EvaluatedPropertyCard(
+    eval: PropertyAffordabilityEvaluation,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onSetPrimaryGoal: () -> Unit,
+    onOpenListing: () -> Unit,
+    onBookOpenHouseCalendar: () -> Unit,
+) {
+    val gradeColor = when (eval.letterGrade) {
+        "A+", "A" -> Emerald500
+        "B" -> Color(0xFF2E7D32)
+        "C" -> AmberWarn
+        else -> CoralWarn
+    }
+    val prop = eval.property
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Surface(
+                    color = gradeColor,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        text = eval.letterGrade,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = prop.address,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${MoneyFormat.wholeDollars(prop.askingPrice)} · ${prop.bedrooms} bd · ${prop.bathrooms} ba · ${prop.sqft} sqft",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Edit", modifier = Modifier.size(17.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = CoralWarn, modifier = Modifier.size(17.dp))
+                }
+            }
+
+            Text(
+                text = eval.verdictHeadline,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = gradeColor,
+            )
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    PropertyMetricLine("Cash-to-Close Needed", MoneyFormat.wholeDollars(eval.cashToCloseNeeded))
+                    PropertyMetricLine(
+                        "Diamond Cash Gap",
+                        if (eval.diamondCashGap <= 0.5) "$0 — Ready Now!"
+                        else "${MoneyFormat.wholeDollars(eval.diamondCashGap)} (${eval.projectedReadyDateLabel})"
+                    )
+                    PropertyMetricLine(
+                        "Est. PITI + HOA + PMI",
+                        "${MoneyFormat.wholeDollars(eval.monthlyPitiPlusHoaAndPmi)}/mo (${String.format(Locale.US, "%.1f%%", eval.backEndDtiPercent)} DTI)"
+                    )
+                    PropertyMetricLine(
+                        "True Cost (+1% Maint.)",
+                        "${MoneyFormat.wholeDollars(eval.trueMonthlyHomeownerCost)}/mo (" +
+                            (if (eval.deltaVsCurrentRent >= 0) "+${MoneyFormat.wholeDollars(eval.deltaVsCurrentRent)}"
+                            else "-${MoneyFormat.wholeDollars(abs(eval.deltaVsCurrentRent))}") + " vs. rent)"
+                    )
+                }
+            }
+
+            if (prop.prosNote.isNotBlank() || prop.consNote.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (prop.prosNote.isNotBlank()) {
+                        Text("✓ Pros: ${prop.prosNote}", style = MaterialTheme.typography.bodySmall, color = Emerald500)
+                    }
+                    if (prop.consNote.isNotBlank()) {
+                        Text("⚠ Watch-outs: ${prop.consNote}", style = MaterialTheme.typography.bodySmall, color = AmberWarn)
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilledTonalButton(onClick = onSetPrimaryGoal) {
+                    Text("Set as Primary Goal")
+                }
+                OutlinedButton(onClick = onBookOpenHouseCalendar) {
+                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Tour → Calendar")
+                }
+                if (prop.listingUrl.startsWith("http")) {
+                    TextButton(onClick = onOpenListing) {
+                        Icon(Icons.Outlined.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Listing")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PropertyMetricLine(label: String, value: String) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SavePropertyListingDialog(
+    existing: SavedPropertyEntity?,
+    sharedDraft: com.geist.homekey.domain.ParsedSharedListingDraft?,
+    onDismiss: () -> Unit,
+    onSave: (String?, String, String, Double, Double, Double, Int, Double, Int, String, String, String) -> Unit,
+) {
+    var address by remember { mutableStateOf(existing?.address ?: sharedDraft?.address ?: "") }
+    var url by remember { mutableStateOf(existing?.listingUrl ?: sharedDraft?.listingUrl ?: "") }
+    var price by remember {
+        mutableStateOf(
+            existing?.askingPrice?.roundToInt()?.toString()
+                ?: sharedDraft?.askingPrice?.roundToInt()?.toString()
+                ?: "415000"
+        )
+    }
+    var tax by remember { mutableStateOf(existing?.annualPropertyTax?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "5800") }
+    var hoa by remember { mutableStateOf(existing?.monthlyHoa?.roundToInt()?.toString() ?: "0") }
+    var beds by remember { mutableStateOf((existing?.bedrooms ?: sharedDraft?.bedrooms ?: 4).toString()) }
+    var baths by remember { mutableStateOf((existing?.bathrooms ?: sharedDraft?.bathrooms ?: 2.5).toString()) }
+    var sqft by remember { mutableStateOf((existing?.sqft ?: sharedDraft?.sqft ?: 2100).toString()) }
+    var pros by remember { mutableStateOf(existing?.prosNote.orEmpty()) }
+    var cons by remember { mutableStateOf(existing?.consNote.orEmpty()) }
+    var tourDate by remember {
+        mutableStateOf(existing?.openHouseDateIso?.ifBlank { LocalDate.now().plusDays(6).toString() }
+            ?: LocalDate.now().plusDays(6).toString())
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = when {
+                    sharedDraft != null -> "Save Shared Zillow / Redfin Listing"
+                    existing != null -> "Edit Shortlisted Home"
+                    else -> "Add Home to Shortlist"
+                },
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .height(380.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("Street Address & Town") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = price,
+                        onValueChange = { price = it },
+                        label = { Text("Asking Price ($)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = tax,
+                        onValueChange = { tax = it },
+                        label = { Text("Annual Tax ($)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = hoa,
+                        onValueChange = { hoa = it },
+                        label = { Text("HOA ($/mo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = sqft,
+                        onValueChange = { sqft = it },
+                        label = { Text("Sq Ft") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = beds,
+                        onValueChange = { beds = it },
+                        label = { Text("Beds") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = baths,
+                        onValueChange = { baths = it },
+                        label = { Text("Baths") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = tourDate,
+                    onValueChange = { tourDate = it },
+                    label = { Text("Open House / Tour Date (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = pros,
+                    onValueChange = { pros = it },
+                    label = { Text("Open House Pros (Yard, Roof, Kitchen...)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = cons,
+                    onValueChange = { cons = it },
+                    label = { Text("Watch-outs / Repair Notes") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Zillow / Redfin URL (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        existing?.id,
+                        address,
+                        url,
+                        price.toDoubleOrNull() ?: 0.0,
+                        tax.toDoubleOrNull() ?: 0.0,
+                        hoa.toDoubleOrNull() ?: 0.0,
+                        beds.toIntOrNull() ?: 3,
+                        baths.toDoubleOrNull() ?: 2.0,
+                        sqft.toIntOrNull() ?: 1900,
+                        pros,
+                        cons,
+                        tourDate,
+                    )
+                },
+                enabled = address.isNotBlank() && (price.toDoubleOrNull() ?: 0.0) > 0.0,
+            ) {
+                Text("Grade & Save Home")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+// ============================================================================
+// 2 & 3. YNAB PAYCHECK SPLITTER, MONTH-END SWEEP & ROCKET VISUAL BILL CALENDAR
+// ============================================================================
+
+@Composable
+fun PaycheckSplitterAndRolloverSweepCard(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val plan = state.paycheckSplitPlan
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Savings, contentDescription = null, tint = Emerald500)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "Diamond Paycheck Splitter & Unspent Sweep",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${plan.paycheckSourceLabel} · ${MoneyFormat.wholeDollars(plan.referencePaycheckAmount)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                SplitPill("Bills & Needs", MoneyFormat.wholeDollars(plan.billsAndNeedsAllocation), MaterialTheme.colorScheme.primary)
+                SplitPill("Safe-to-Spend", MoneyFormat.wholeDollars(plan.discretionaryWantsAllocation), Brass500)
+                SplitPill("House Sweep", MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation), Emerald500)
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Button(
+                    onClick = {
+                        viewModel.sweepAmountToDiamondHouseFund(
+                            amount = plan.diamondHouseSweepAllocation,
+                            title = "Paycheck House Allocation Sweep",
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald500, contentColor = Color.White),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Sweep ${MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation)} Paycheck Share")
+                }
+            }
+
+            if (plan.unspentMonthDiscretionarySweepable >= 20.0) {
+                HorizontalDivider()
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Unspent Envelope Cash Ready: ${MoneyFormat.wholeDollars(plan.unspentMonthDiscretionarySweepable)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = plan.unspentCategoryBreakdown.take(3).joinToString(" · ") {
+                                "${it.first}: ${MoneyFormat.wholeDollars(it.second)}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            viewModel.sweepAmountToDiamondHouseFund(
+                                amount = plan.unspentMonthDiscretionarySweepable,
+                                title = "Unspent Envelope Rollover Sweep",
+                            )
+                        }
+                    ) {
+                        Text("Roll to House")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitPill(label: String, value: String, accent: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = accent)
+    }
+}
+
+@Composable
+fun VisualBillCalendarAndPriceHikeCard(
+    state: HomeKeyUiState,
+) {
+    val report = state.billCalendarReport
+    var expandedGrid by remember { mutableStateOf(true) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Visual Bill & Payday Calendar",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Next 14d bills: ${MoneyFormat.wholeDollars(report.billsDueNext14Days)} · Diamond Checking cushion: ${MoneyFormat.wholeDollars(report.checkingCushionAfterUpcomingBills)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (report.checkingCushionAfterUpcomingBills >= 0) Emerald500 else CoralWarn,
+                        )
+                    }
+                }
+                TextButton(onClick = { expandedGrid = !expandedGrid }) {
+                    Text(if (expandedGrid) "Hide" else "Show")
+                }
+            }
+
+            if (expandedGrid) {
+                // S M T W T F S header
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
+                        Text(
+                            text = d,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                val totalSlots = report.firstDayOfWeekOffset + report.daysInMonth
+                val rows = (totalSlots + 6) / 7
+                for (r in 0 until rows) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        for (c in 0 until 7) {
+                            val slot = r * 7 + c
+                            val dayNum = slot - report.firstDayOfWeekOffset + 1
+                            val cell = if (dayNum in 1..report.daysInMonth) report.dayCells[dayNum - 1] else null
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        when {
+                                            cell == null -> Color.Transparent
+                                            cell.billsTotal > 0.0 -> CoralWarn.copy(alpha = 0.16f)
+                                            cell.hasPayday -> Emerald500.copy(alpha = 0.20f)
+                                            cell.hasHouseSweep -> Brass400.copy(alpha = 0.24f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainer
+                                        }
+                                    ),
+                            ) {
+                                if (cell != null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = cell.dayOfMonth.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (cell.billsTotal > 0 || cell.hasPayday) FontWeight.ExtraBold else FontWeight.Normal,
+                                        )
+                                        if (cell.billsTotal > 0.0) {
+                                            Text(
+                                                text = "$${cell.billsTotal.roundToInt()}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = CoralWarn,
+                                            )
+                                        } else if (cell.hasPayday) {
+                                            Text("PAY", style = MaterialTheme.typography.labelSmall, color = Emerald500)
+                                        } else if (cell.hasHouseSweep) {
+                                            Text("HYSA", style = MaterialTheme.typography.labelSmall, color = Emerald950)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (report.priceHikeAlerts.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = "Silent Price-Hike Alerts (${report.priceHikeAlerts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = AmberWarn,
+                )
+                report.priceHikeAlerts.forEach { hike ->
+                    Surface(
+                        color = AmberWarn.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${hike.merchantTitle} crept up +${MoneyFormat.dollars(hike.monthlyIncrease)}/mo",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Was ${MoneyFormat.dollars(hike.previousAvgAmount)} → Now ${MoneyFormat.dollars(hike.latestAmount)} (+${MoneyFormat.wholeDollars(hike.annualExtraCost)}/yr)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (hike.daysShavedIfTrimmed > 0) {
+                                Text(
+                                    text = "-${hike.daysShavedIfTrimmed}d to Keys",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Emerald500,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 4. FICO MORTGAGE-TIER OPTIMIZER & LENDER UNDERWRITING CHECKLIST (Mortgage)
+// ============================================================================
+
+@Composable
+fun FicoTierOptimizerAndUnderwritingCard(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val report = state.ficoAndUnderwriting
+    var sliderFico by remember(report.currentFicoScore) {
+        mutableStateOf(report.currentFicoScore.toFloat())
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.TrendingUp, contentDescription = null, tint = Emerald500)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "FICO Mortgage-Tier Optimizer",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Current FICO: ${sliderFico.roundToInt()} · Diamond Card Util: ${String.format(Locale.US, "%.1f%%", report.currentUtilizationPercent)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Slider(
+                value = sliderFico,
+                onValueChange = { sliderFico = it },
+                onValueChangeFinished = { viewModel.updateFicoScore(sliderFico.roundToInt()) },
+                valueRange = 640f..820f,
+            )
+
+            Surface(
+                color = Emerald500.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = report.targetCardActionNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(10.dp),
+                )
+            }
+
+            report.tierRows.take(5).forEach { row ->
+                Surface(
+                    color = if (row.isCurrentTier) Brass500.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Column {
+                            Text(
+                                text = "${row.tierLabel} (${String.format(Locale.US, "%.2f%%", row.estimatedAprPercent)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (row.isCurrentTier) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "${MoneyFormat.wholeDollars(row.monthlyPiti)}/mo PITI",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = when {
+                                row.isCurrentTier -> "Your Tier"
+                                row.monthlySavingsVsCurrent > 1.0 ->
+                                    "Save ${MoneyFormat.wholeDollars(row.monthlySavingsVsCurrent)}/mo (${MoneyFormat.compact(row.lifetimeInterestSavingsVsCurrent)} life)"
+                                row.monthlySavingsVsCurrent < -1.0 ->
+                                    "+${MoneyFormat.wholeDollars(abs(row.monthlySavingsVsCurrent))}/mo"
+                                else -> "—"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (row.monthlySavingsVsCurrent > 1.0) Emerald500 else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Verified, contentDescription = null, tint = Emerald500, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Lender Underwriting Readiness (${report.completedChecklistCount}/${report.checklist.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            report.checklist.forEach { item ->
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { viewModel.toggleUnderwritingChecklistItem(item.key) }
+                        .padding(vertical = 4.dp),
+                ) {
+                    Icon(
+                        imageVector = if (item.checked) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (item.checked) Emerald500 else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = item.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================================
+// 5. "NEVER HOUSE-POOR" POST-CLOSING STRESS TEST & CO-BUYER MODE (Mortgage)
+// ============================================================================
+
+@Composable
+fun NeverHousePoorStressTestAndCoBuyerCard(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val stress = state.postClosingStressTest
+    var showCoBuyerDialog by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(18.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = if (stress.isHousePoorRisk) Icons.Outlined.Warning else Icons.Outlined.Shield,
+                        contentDescription = null,
+                        tint = if (stress.isHousePoorRisk) CoralWarn else Emerald500,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "\"Never House-Poor\" Stress Test",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                OutlinedButton(onClick = { showCoBuyerDialog = true }) {
+                    Text(if (stress.coBuyerEnabled) "Co-Buyer ON" else "+ Co-Buyer")
+                }
+            }
+
+            Text(
+                text = stress.stressVerdictLabel,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (stress.isHousePoorRisk) CoralWarn else Emerald500,
+            )
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    PropertyMetricLine("PITI + HOA + PMI", "${MoneyFormat.wholeDollars(stress.monthlyPitiHoaPmi)}/mo")
+                    PropertyMetricLine("1% Home Maintenance Reserve", "+${MoneyFormat.wholeDollars(stress.monthlyOnePercentMaintenanceReserve)}/mo")
+                    PropertyMetricLine("Est. House Utility Jump", "+${MoneyFormat.wholeDollars(stress.estimatedUtilityIncreaseVsRent)}/mo")
+                    HorizontalDivider()
+                    PropertyMetricLine("True All-In Monthly Housing", "${MoneyFormat.wholeDollars(stress.allInMonthlyHousingCost)}/mo")
+                    PropertyMetricLine(
+                        "Normal Month Cash Left (After Needs)",
+                        "${MoneyFormat.wholeDollars(stress.normalMonthSurplusAfterHousingAndNeeds)}/mo"
+                    )
+                    PropertyMetricLine(
+                        "Tough Month (-20% Income Dip)",
+                        "${MoneyFormat.wholeDollars(stress.toughMonthMinus20PctIncomeSurplus)}/mo"
+                    )
+                    PropertyMetricLine(
+                        "Post-Closing Diamond Safety Buffer",
+                        "${MoneyFormat.wholeDollars(stress.postClosingDiamondReserveCash)} (${String.format(Locale.US, "%.1f", stress.postClosingEmergencyMonthsCovered)} mo)"
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCoBuyerDialog) {
+        var enabled by remember { mutableStateOf(stress.coBuyerEnabled) }
+        var netStr by remember { mutableStateOf((state.settings["coBuyerMonthlyNetIncome"] ?: "0")) }
+        var debtStr by remember { mutableStateOf((state.settings["coBuyerMonthlyDebts"] ?: "0")) }
+        var contribStr by remember { mutableStateOf((state.settings["coBuyerMonthlyHouseContribution"] ?: "0")) }
+
+        AlertDialog(
+            onDismissRequest = { showCoBuyerDialog = false },
+            title = { Text("Joint Diamond Co-Buyer Mode", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Keep OFF to model strictly on your solo Diamond income. Turn ON only if modeling a partner's joint Diamond contribution.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Enable Co-Buyer Share", fontWeight = FontWeight.SemiBold)
+                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
+                    OutlinedTextField(
+                        value = netStr,
+                        onValueChange = { netStr = it },
+                        label = { Text("Co-Buyer Net Take-Home ($/mo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = debtStr,
+                        onValueChange = { debtStr = it },
+                        label = { Text("Co-Buyer Monthly Debts ($/mo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = contribStr,
+                        onValueChange = { contribStr = it },
+                        label = { Text("Co-Buyer Monthly House Savings ($/mo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.updateCoBuyerConfig(
+                        enabled = enabled,
+                        monthlyNetIncome = netStr.toDoubleOrNull() ?: 0.0,
+                        monthlyDebts = debtStr.toDoubleOrNull() ?: 0.0,
+                        monthlyHouseContribution = contribStr.toDoubleOrNull() ?: 0.0,
+                    )
+                    showCoBuyerDialog = false
+                }) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCoBuyerDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}

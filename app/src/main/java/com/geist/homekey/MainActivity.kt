@@ -23,12 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        vm.handleDeepLink(intent?.data)
-        if (intent?.data?.scheme == "com.geist.homekey" ||
-            intent?.data?.scheme?.startsWith("com.googleusercontent.apps.") == true
-        ) {
-            intent?.data = null
-        }
+        consumeIncomingIntent(intent)
 
         setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
@@ -66,12 +61,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        vm.handleDeepLink(intent.data)
-        if (intent.data?.scheme == "com.geist.homekey" ||
-            intent.data?.scheme?.startsWith("com.googleusercontent.apps.") == true
-        ) {
-            intent.data = null
-        }
+        consumeIncomingIntent(intent)
         setIntent(intent)
+    }
+
+    private fun consumeIncomingIntent(incoming: Intent?) {
+        if (incoming == null) return
+        if (incoming.action == Intent.ACTION_SEND && incoming.type?.startsWith("text/") == true) {
+            val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                vm.handleSharedListingText(sharedText)
+                incoming.removeExtra(Intent.EXTRA_TEXT)
+                incoming.action = Intent.ACTION_MAIN
+            }
+            return
+        }
+        vm.handleDeepLink(incoming.data)
+        if (incoming.data?.scheme == "com.geist.homekey" ||
+            incoming.data?.scheme?.startsWith("com.googleusercontent.apps.") == true
+        ) {
+            incoming.data = null
+        }
     }
 }

@@ -264,6 +264,14 @@ fun StandingsAndAccountsScreen(
             }
         }
 
+        // 1b. Strict Diamond-Only Money Guardrail Shield Card
+        item {
+            com.geist.homekey.ui.components.DiamondGuardrailShieldCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 2. Link & Pull Your Accounts Command Hub (Plaid + CSV/OFX + Pixel Wallet + Gmail!)
         item {
             Card(
@@ -575,82 +583,130 @@ fun StandingsAndAccountsScreen(
         }
 
         items(state.financialAccounts, key = { it.id }) { acct ->
+            val diamondOnly = state.diamondScope.diamondOnlyMode
+            val isCountedInVault = com.geist.homekey.domain.HomeBuyerPowerTools.isAccountEligibleForMoney(acct, diamondOnly)
             val isDebt = acct.accountType == "CREDIT_CARD" || acct.accountType == "LOAN"
-            val isHouseVault = acct.accountType == "HOUSE_HYSA" || acct.includeInHouseFund
+            val isHouseVault = isCountedInVault && (acct.accountType == "HOUSE_HYSA" || acct.includeInHouseFund)
             val badgeColor = when {
+                !isCountedInVault -> MaterialTheme.colorScheme.outline
                 isHouseVault -> Emerald500
                 isDebt -> CoralWarn
                 else -> MaterialTheme.colorScheme.primary
             }
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isCountedInVault) {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { editingAccount = acct },
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(badgeColor.copy(alpha = 0.14f)),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Icon(
-                                imageVector = when {
-                                    isHouseVault -> Icons.Outlined.Savings
-                                    isDebt -> Icons.Outlined.CreditCard
-                                    else -> Icons.Outlined.AccountBalance
-                                },
-                                contentDescription = null,
-                                tint = badgeColor,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(badgeColor.copy(alpha = 0.14f)),
+                            ) {
+                                Icon(
+                                    imageVector = when {
+                                        isHouseVault -> Icons.Outlined.Savings
+                                        isDebt -> Icons.Outlined.CreditCard
+                                        else -> Icons.Outlined.AccountBalance
+                                    },
+                                    contentDescription = null,
+                                    tint = badgeColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = buildString {
+                                        append(acct.institutionName)
+                                        append(" · ")
+                                        append(acct.accountName)
+                                        if (acct.maskLast4.isNotBlank()) append(" ••${acct.maskLast4}")
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(formatAccountTypeLabel(acct.accountType))
+                                        if (acct.aprPercent > 0.0) {
+                                            append(if (isDebt) " · ${acct.aprPercent}% APR" else " · ${acct.aprPercent}% APY")
+                                        }
+                                        append(" · ${acct.lastSyncedLabel}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = buildString {
-                                    append(acct.institutionName)
-                                    append(" · ")
-                                    append(acct.accountName)
-                                    if (acct.maskLast4.isNotBlank()) append(" ••${acct.maskLast4}")
+
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = (if (isDebt) "-" else "") + MoneyFormat.wholeDollars(acct.currentBalance),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (!isCountedInVault) MaterialTheme.colorScheme.outline
+                            else if (isDebt) CoralWarn
+                            else if (isHouseVault) Emerald500
+                            else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = when {
+                                isCountedInVault -> "💎 Counted in Diamond Budget & Vault"
+                                diamondOnly && !acct.isDiamondAccount() -> "🚫 Excluded (Non-Diamond Account)"
+                                else -> "🚫 Sub-Account Excluded from Money Totals"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isCountedInVault) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!diamondOnly || acct.isDiamondAccount()) {
+                            FilterChip(
+                                selected = acct.includeInBudgetAndCash,
+                                onClick = {
+                                    viewModel.toggleAccountIncludeInBudget(acct.id, !acct.includeInBudgetAndCash)
                                 },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(formatAccountTypeLabel(acct.accountType))
-                                    if (acct.aprPercent > 0.0) {
-                                        append(if (isDebt) " · ${acct.aprPercent}% APR" else " · ${acct.aprPercent}% APY")
-                                    }
-                                    append(" · ${acct.lastSyncedLabel}")
+                                label = {
+                                    Text(
+                                        text = if (acct.includeInBudgetAndCash) "Included ✓" else "Include",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
                                 },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = (if (isDebt) "-" else "") + MoneyFormat.wholeDollars(acct.currentBalance),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isDebt) CoralWarn else if (isHouseVault) Emerald500 else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
                 }
             }
         }

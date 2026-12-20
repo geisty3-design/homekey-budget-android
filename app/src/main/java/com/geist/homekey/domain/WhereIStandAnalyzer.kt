@@ -84,16 +84,30 @@ object WhereIStandAnalyzer {
         categories: List<BudgetCategoryEntity>,
         allTransactions: List<BudgetTransactionEntity>,
         existingBills: List<RecurringBillEntity>,
+        diamondOnlyMode: Boolean = true,
     ): WhereIStandReport {
-        val checking = accounts.filter { it.accountType == "CHECKING" }.sumOf { it.currentBalance }
-        val houseAccts = accounts.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
+        val eligibleAccounts = accounts.filter {
+            HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnlyMode)
+        }
+        val eligibleTransactions = HomeBuyerPowerTools.filterEligibleTransactions(
+            transactions = allTransactions,
+            allAccounts = accounts,
+            diamondOnlyMode = diamondOnlyMode,
+        )
+
+        val checking = eligibleAccounts.filter { it.accountType == "CHECKING" }.sumOf { it.currentBalance }
+        val houseAccts = eligibleAccounts.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
         val houseCashFromAccounts = houseAccts.sumOf { it.currentBalance }
-        val effectiveHouseCash = if (houseAccts.isNotEmpty()) houseCashFromAccounts else goal.currentSavedAmount
-        val emergency = accounts.filter { it.accountType == "EMERGENCY_SAVINGS" && !it.includeInHouseFund }.sumOf { it.currentBalance }
-        val investments = accounts.filter { it.accountType == "INVESTMENT" }.sumOf { it.currentBalance }
+        val effectiveHouseCash = when {
+            houseAccts.isNotEmpty() -> houseCashFromAccounts
+            accounts.isNotEmpty() -> 0.0 // Strict: if accounts exist but none are eligible Diamond house accounts, count $0!
+            else -> goal.currentSavedAmount
+        }
+        val emergency = eligibleAccounts.filter { it.accountType == "EMERGENCY_SAVINGS" && !it.includeInHouseFund }.sumOf { it.currentBalance }
+        val investments = eligibleAccounts.filter { it.accountType == "INVESTMENT" }.sumOf { it.currentBalance }
         val liquidCash = checking + effectiveHouseCash + emergency
 
-        val creditCards = accounts.filter { it.accountType == "CREDIT_CARD" }
+        val creditCards = eligibleAccounts.filter { it.accountType == "CREDIT_CARD" }
         val cardDebt = creditCards.sumOf { it.currentBalance.coerceAtLeast(0.0) }
         val totalCardLimit = creditCards.sumOf { it.creditLimitOrOriginalPrincipal.coerceAtLeast(0.0) }
         val cardUtilization = if (totalCardLimit > 0.0) (cardDebt / totalCardLimit) * 100.0 else 0.0
@@ -101,25 +115,25 @@ object WhereIStandAnalyzer {
             .filter { it.aprPercent >= 12.0 && it.currentBalance > 0.0 }
             .sumOf { it.currentBalance * (it.aprPercent / 100.0) / 12.0 }
 
-        val loans = accounts.filter { it.accountType == "LOAN" }
+        val loans = eligibleAccounts.filter { it.accountType == "LOAN" }
         val loanDebt = loans.sumOf { it.currentBalance.coerceAtLeast(0.0) }
         val totalDebt = cardDebt + loanDebt
         val netWorth = liquidCash + investments - totalDebt
 
         val linkedDebtMinimums = (creditCards + loans).sumOf { it.minimumMonthlyPayment.coerceAtLeast(0.0) }
 
-        // Analyze transactions across distinct YYYY-MM months
-        val distinctMonths = allTransactions.map { it.monthKey }.filter { it.length == 7 }.distinct()
+        // Analyze transactions across distinct YYYY-MM months (strictly eligible Diamond transactions!)
+        val distinctMonths = eligibleTransactions.map { it.monthKey }.filter { it.length == 7 }.distinct()
         val monthsCount = distinctMonths.size.coerceAtLeast(1)
 
-        val totalLoggedIncome = allTransactions.filter { it.type == "INCOME" }.sumOf { it.amount }
+        val totalLoggedIncome = eligibleTransactions.filter { it.type == "INCOME" }.sumOf { it.amount }
         val avgIncome = if (totalLoggedIncome > 0.0) {
             totalLoggedIncome / monthsCount
         } else {
             goal.monthlyNetTakeHome
         }
 
-        val expenseTxs = allTransactions.filter { it.type == "EXPENSE" }
+        val expenseTxs = eligibleTransactions.filter { it.type == "EXPENSE" }
         val avgSpending = expenseTxs.sumOf { it.amount } / monthsCount
 
         val catMap = categories.associateBy { it.id }

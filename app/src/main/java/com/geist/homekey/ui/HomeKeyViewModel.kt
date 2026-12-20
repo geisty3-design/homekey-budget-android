@@ -19,13 +19,22 @@ import com.geist.homekey.data.HomeKeyDatabase
 import com.geist.homekey.data.HouseDepositEntity
 import com.geist.homekey.data.HouseGoalEntity
 import com.geist.homekey.data.RecurringBillEntity
+import com.geist.homekey.data.SavedPropertyEntity
 import com.geist.homekey.data.SeedData
 import com.geist.homekey.domain.BankStatementParser
+import com.geist.homekey.domain.BillCalendarAndPriceHikeReport
 import com.geist.homekey.domain.CashToCloseBreakdown
 import com.geist.homekey.domain.CutbackSimulationResult
+import com.geist.homekey.domain.DiamondVaultScopeSummary
+import com.geist.homekey.domain.FicoAndUnderwritingReport
+import com.geist.homekey.domain.HomeBuyerPowerTools
 import com.geist.homekey.domain.HomeSavingsCalculator
 import com.geist.homekey.domain.MonthlyBudgetSummary
 import com.geist.homekey.domain.MortgageBreakdown
+import com.geist.homekey.domain.ParsedSharedListingDraft
+import com.geist.homekey.domain.PaycheckSplitAndRolloverPlan
+import com.geist.homekey.domain.PostClosingStressTestReport
+import com.geist.homekey.domain.PropertyAffordabilityEvaluation
 import com.geist.homekey.domain.SavingsTimelineProjection
 import com.geist.homekey.domain.WhereIStandAnalyzer
 import com.geist.homekey.domain.WhereIStandReport
@@ -123,6 +132,7 @@ data class HomeKeyUiState(
     val pendingOfflineSyncCount: Int = 0,
     val houseGoal: HouseGoalEntity = SeedData.defaultHouseGoal(),
     val financialAccounts: List<FinancialAccountEntity> = emptyList(),
+    val savedProperties: List<SavedPropertyEntity> = emptyList(),
     val categories: List<BudgetCategoryEntity> = emptyList(),
     val monthTransactions: List<BudgetTransactionEntity> = emptyList(),
     val allTransactionsCount: Int = 0,
@@ -130,6 +140,39 @@ data class HomeKeyUiState(
     val houseDeposits: List<HouseDepositEntity> = emptyList(),
     val googleAccounts: List<GoogleSyncAccountEntity> = emptyList(),
     val settings: Map<String, String> = emptyMap(),
+    val diamondScope: DiamondVaultScopeSummary = HomeBuyerPowerTools.evaluateDiamondScope(emptyList(), true),
+    val evaluatedProperties: List<PropertyAffordabilityEvaluation> = emptyList(),
+    val sharedListingDraft: ParsedSharedListingDraft? = null,
+    val billCalendarReport: BillCalendarAndPriceHikeReport = HomeBuyerPowerTools.buildBillCalendarAndPriceHikes(
+        selectedMonthKey = YearMonth.now().toString(),
+        recurringBills = emptyList(),
+        eligibleTransactions = emptyList(),
+        diamondCheckingBalance = 0.0,
+        plannedMonthlyHouseContribution = 1_450.0,
+        remainingCashToCloseGap = 85_375.0,
+    ),
+    val paycheckSplitPlan: PaycheckSplitAndRolloverPlan = HomeBuyerPowerTools.computePaycheckSplitAndRollover(
+        goal = SeedData.defaultHouseGoal(),
+        categories = emptyList(),
+        monthTransactions = emptyList(),
+    ),
+    val ficoAndUnderwriting: FicoAndUnderwritingReport = HomeBuyerPowerTools.computeFicoAndUnderwritingReport(
+        currentFicoScore = 725,
+        goal = SeedData.defaultHouseGoal(),
+        eligibleAccounts = emptyList(),
+        checkedKeysCsv = "",
+    ),
+    val postClosingStressTest: PostClosingStressTestReport = HomeBuyerPowerTools.computePostClosingStressTest(
+        goal = SeedData.defaultHouseGoal(),
+        mortgageBreakdown = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.defaultHouseGoal()),
+        cashToClose = HomeSavingsCalculator.computeCashToClose(SeedData.defaultHouseGoal()),
+        eligibleDiamondAccounts = emptyList(),
+        categories = emptyList(),
+        coBuyerEnabled = false,
+        coBuyerMonthlyNetIncome = 0.0,
+        coBuyerMonthlyDebts = 0.0,
+        coBuyerMonthlyHouseContribution = 0.0,
+    ),
     val whereIStand: WhereIStandReport = WhereIStandAnalyzer.analyze(
         goal = SeedData.defaultHouseGoal(),
         accounts = emptyList(),
@@ -182,6 +225,7 @@ private data class LocalSessionState(
     val activeTab: AppTab = AppTab.STANDINGS,
     val quickLogRequestedType: String? = null,
     val selectedMonthKey: String = YearMonth.now().toString(),
+    val sharedListingDraft: ParsedSharedListingDraft? = null,
     val simulator: SimulatorControlsState = SimulatorControlsState(),
     val mortgagePlay: MortgagePlaygroundState = MortgagePlaygroundState(),
     val cloud: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -230,45 +274,126 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<HomeKeyUiState> = combine(
         coreDbFlow,
         metaDbFlow,
+        dao.observeSavedProperties(),
         _session,
-    ) { core, meta, session ->
-        val monthTxs = core.allTransactions.filter { it.monthKey == session.selectedMonthKey }
+    ) { core, meta, savedProps, session ->
+        val diamondOnlyMode = meta.settings["diamondOnlyMode"] != "false"
+        val diamondScope = HomeBuyerPowerTools.evaluateDiamondScope(
+            allAccounts = meta.financialAccounts,
+            diamondOnlyMode = diamondOnlyMode,
+        )
+        val eligibleTxs = HomeBuyerPowerTools.filterEligibleTransactions(
+            transactions = core.allTransactions,
+            allAccounts = meta.financialAccounts,
+            diamondOnlyMode = diamondOnlyMode,
+        )
+        val monthTxs = eligibleTxs.filter { it.monthKey == session.selectedMonthKey }
+
+        val hasEligibleHouseAcct = diamondScope.eligibleAccounts.any {
+            it.accountType == "HOUSE_HYSA" || it.includeInHouseFund
+        }
+        val effectiveHouseSaved = when {
+            hasEligibleHouseAcct -> diamondScope.eligibleDiamondHouseCash
+            meta.financialAccounts.isNotEmpty() -> 0.0
+            else -> core.goal.currentSavedAmount
+        }
+
+        val coBuyerEnabled = meta.settings["coBuyerEnabled"] == "true"
+        val coBuyerNet = meta.settings["coBuyerMonthlyNetIncome"]?.toDoubleOrNull() ?: 0.0
+        val coBuyerDebts = meta.settings["coBuyerMonthlyDebts"]?.toDoubleOrNull() ?: 0.0
+        val coBuyerContrib = meta.settings["coBuyerMonthlyHouseContribution"]?.toDoubleOrNull() ?: 0.0
+
+        val effectiveGoal = core.goal.copy(
+            currentSavedAmount = effectiveHouseSaved,
+            monthlyNetTakeHome = core.goal.monthlyNetTakeHome + (if (coBuyerEnabled) coBuyerNet else 0.0),
+            grossAnnualIncome = core.goal.grossAnnualIncome + (if (coBuyerEnabled) coBuyerNet * 12.0 * 1.28 else 0.0),
+            existingMonthlyDebts = core.goal.existingMonthlyDebts + (if (coBuyerEnabled) coBuyerDebts else 0.0),
+            plannedMonthlyContribution = core.goal.plannedMonthlyContribution + (if (coBuyerEnabled) coBuyerContrib else 0.0),
+        )
+
         val standings = WhereIStandAnalyzer.analyze(
-            goal = core.goal,
+            goal = effectiveGoal,
             accounts = meta.financialAccounts,
             categories = core.categories,
             allTransactions = core.allTransactions,
             existingBills = core.bills,
+            diamondOnlyMode = diamondOnlyMode,
         )
-        val cash = HomeSavingsCalculator.computeCashToClose(core.goal)
+        val cash = HomeSavingsCalculator.computeCashToClose(effectiveGoal)
         val timeline = HomeSavingsCalculator.projectSavingsTimeline(
-            currentSaved = core.goal.currentSavedAmount,
+            currentSaved = effectiveGoal.currentSavedAmount,
             totalTarget = cash.totalCashNeeded,
-            monthlyContribution = core.goal.plannedMonthlyContribution,
-            annualApyPercent = core.goal.hysaApyPercent,
-            targetBuyDateIso = core.goal.targetBuyDateIso,
+            monthlyContribution = effectiveGoal.plannedMonthlyContribution,
+            annualApyPercent = effectiveGoal.hysaApyPercent,
+            targetBuyDateIso = effectiveGoal.targetBuyDateIso,
         )
         val budgetSummary = HomeSavingsCalculator.computeMonthlyBudgetSummary(
             monthKey = session.selectedMonthKey,
-            goal = core.goal,
+            goal = effectiveGoal,
             categories = core.categories,
             monthTransactions = monthTxs,
         )
         val simResult = HomeSavingsCalculator.simulateCutbacks(
-            goal = core.goal,
+            goal = effectiveGoal,
             categories = core.categories,
             cutbackPercentByCategoryId = session.simulator.cutbackPercents,
             extraMonthlyIncome = session.simulator.extraMonthlyIncome,
             oneTimeWindfall = session.simulator.oneTimeWindfall,
         )
         val mortgage = HomeSavingsCalculator.computeMortgageAndAffordability(
-            goal = core.goal,
+            goal = effectiveGoal,
             overrideHomePrice = session.mortgagePlay.overrideHomePrice,
             overrideDownPercent = session.mortgagePlay.overrideDownPercent,
             overrideInterestRate = session.mortgagePlay.overrideInterestRate,
             overrideTermYears = session.mortgagePlay.overrideTermYears,
             overrideHoaMonthly = session.mortgagePlay.overrideHoaMonthly,
         )
+
+        val evaluatedProps = HomeBuyerPowerTools.evaluateSavedProperties(
+            properties = savedProps,
+            goal = effectiveGoal,
+            diamondHouseCash = effectiveGoal.currentSavedAmount,
+            effectiveGrossMonthlyIncome = effectiveGoal.grossAnnualIncome / 12.0,
+            effectiveMonthlyDebts = effectiveGoal.existingMonthlyDebts,
+            effectiveMonthlyHouseSavings = effectiveGoal.plannedMonthlyContribution,
+        )
+
+        val diamondCheckingCash = diamondScope.eligibleAccounts
+            .filter { it.accountType == "CHECKING" }
+            .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+        val billCalReport = HomeBuyerPowerTools.buildBillCalendarAndPriceHikes(
+            selectedMonthKey = session.selectedMonthKey,
+            recurringBills = core.bills,
+            eligibleTransactions = eligibleTxs,
+            diamondCheckingBalance = diamondCheckingCash,
+            plannedMonthlyHouseContribution = effectiveGoal.plannedMonthlyContribution,
+            remainingCashToCloseGap = cash.remainingGap,
+        )
+        val paycheckPlan = HomeBuyerPowerTools.computePaycheckSplitAndRollover(
+            goal = effectiveGoal,
+            categories = core.categories,
+            monthTransactions = monthTxs,
+        )
+        val ficoScore = meta.settings["currentFicoScore"]?.toIntOrNull() ?: 725
+        val checkedCsv = meta.settings["underwritingCheckedKeys"].orEmpty()
+        val ficoReport = HomeBuyerPowerTools.computeFicoAndUnderwritingReport(
+            currentFicoScore = ficoScore,
+            goal = effectiveGoal,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            checkedKeysCsv = checkedCsv,
+        )
+        val stressReport = HomeBuyerPowerTools.computePostClosingStressTest(
+            goal = core.goal.copy(currentSavedAmount = effectiveHouseSaved),
+            mortgageBreakdown = mortgage,
+            cashToClose = cash,
+            eligibleDiamondAccounts = diamondScope.eligibleAccounts,
+            categories = core.categories,
+            coBuyerEnabled = coBuyerEnabled,
+            coBuyerMonthlyNetIncome = coBuyerNet,
+            coBuyerMonthlyDebts = coBuyerDebts,
+            coBuyerMonthlyHouseContribution = coBuyerContrib,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -277,15 +402,23 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             selectedMonthKey = session.selectedMonthKey,
             isOnline = meta.isOnline,
             pendingOfflineSyncCount = maxOf(meta.pendingSyncCount, dirtyEdits),
-            houseGoal = core.goal,
+            houseGoal = effectiveGoal,
             financialAccounts = meta.financialAccounts,
+            savedProperties = savedProps,
             categories = core.categories,
             monthTransactions = monthTxs,
-            allTransactionsCount = core.allTransactions.size,
+            allTransactionsCount = eligibleTxs.size,
             recurringBills = core.bills,
             houseDeposits = core.deposits,
             googleAccounts = meta.accountsOrEmpty(),
             settings = meta.settings,
+            diamondScope = diamondScope,
+            evaluatedProperties = evaluatedProps,
+            sharedListingDraft = session.sharedListingDraft,
+            billCalendarReport = billCalReport,
+            paycheckSplitPlan = paycheckPlan,
+            ficoAndUnderwriting = ficoReport,
+            postClosingStressTest = stressReport,
             whereIStand = standings,
             cashToClose = cash,
             baselineTimeline = timeline,
@@ -394,18 +527,27 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         aprPercent: Double,
         minimumMonthlyPayment: Double,
         includeInHouseFund: Boolean,
+        includeInBudgetOverride: Boolean? = null,
     ) {
         if (accountName.isBlank()) return
         viewModelScope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val id = existingId ?: "acct_${UUID.randomUUID().toString().take(10)}"
             val existing = dao.getAllFinancialAccounts().firstOrNull { it.id == id }
+            val cleanInst = institutionName.trim().ifBlank { "Diamond Credit Union" }
+            val cleanName = accountName.trim()
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val isDiamond = cleanInst.contains("diamond", ignoreCase = true) ||
+                cleanName.contains("diamond", ignoreCase = true)
+            val resolvedIncludeInBudget = includeInBudgetOverride
+                ?: existing?.includeInBudgetAndCash
+                ?: (if (diamondOnly) isDiamond else true)
             val stamp = LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a"))
             dao.upsertFinancialAccount(
                 FinancialAccountEntity(
                     id = id,
-                    institutionName = institutionName.trim().ifBlank { "Bank" },
-                    accountName = accountName.trim(),
+                    institutionName = cleanInst,
+                    accountName = cleanName,
                     maskLast4 = maskLast4.trim().takeLast(4),
                     accountType = accountType,
                     currentBalance = currentBalance.coerceAtLeast(0.0),
@@ -414,8 +556,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     minimumMonthlyPayment = minimumMonthlyPayment.coerceAtLeast(0.0),
                     connectionSource = existing?.connectionSource ?: "MANUAL",
                     externalAccountId = existing?.externalAccountId.orEmpty(),
-                    includeInHouseFund = includeInHouseFund || accountType == "HOUSE_HYSA",
-                    lastSyncedLabel = "Updated at $stamp",
+                    includeInHouseFund = resolvedIncludeInBudget && (includeInHouseFund || accountType == "HOUSE_HYSA"),
+                    includeInBudgetAndCash = resolvedIncludeInBudget,
+                    lastSyncedLabel = if (!resolvedIncludeInBudget) "Excluded from Diamond Vault" else "Updated at $stamp",
                     updatedAt = now,
                 )
             )
@@ -433,7 +576,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun syncHouseGoalFromLinkedAccountsInternal() {
-        val accounts = dao.getAllFinancialAccounts()
+        val allAccounts = dao.getAllFinancialAccounts()
+        val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+        val accounts = allAccounts.filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) }
         val houseAccts = accounts.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
         val debtAccts = accounts.filter { it.accountType == "CREDIT_CARD" || it.accountType == "LOAN" }
         val totalDebtMinimums = debtAccts.sumOf { it.minimumMonthlyPayment.coerceAtLeast(0.0) }
@@ -651,17 +796,18 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         item: PlaidLinkedItem,
         removeSampleDataFirst: Boolean,
     ) {
+        val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
         val existingByExt = dao.getAllFinancialAccounts()
             .filter { it.externalAccountId.isNotBlank() }
             .associateBy { it.externalAccountId }
 
-        var batchResult = LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt)
+        var batchResult = LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt, diamondOnly)
         // Plaid prepares transactions asynchronously right after /item/public_token/exchange; retry once after 3.5s if initial array is empty
         val firstBatch = batchResult.getOrNull()
         if (firstBatch != null && firstBatch.upsertedTransactions.isEmpty()) {
             delay(3_500L)
             val updatedExtMap = firstBatch.accounts.associateBy { it.externalAccountId }
-            val secondTry = LiveBankConnectorClient.syncPlaidItem(clientId, secret, firstBatch.updatedItem, updatedExtMap)
+            val secondTry = LiveBankConnectorClient.syncPlaidItem(clientId, secret, firstBatch.updatedItem, updatedExtMap, diamondOnly)
             if (secondTry.isSuccess) {
                 batchResult = secondTry
             }
@@ -732,6 +878,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             }
             if (!silent) setBankSyncing(true, "Syncing ${savedItems.size} Plaid bank connection(s)...")
 
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
             var existingByExt = dao.getAllFinancialAccounts()
                 .filter { it.externalAccountId.isNotBlank() }
                 .associateBy { it.externalAccountId }
@@ -741,7 +888,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             var lastError = ""
 
             for (item in savedItems) {
-                LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt).fold(
+                LiveBankConnectorClient.syncPlaidItem(clientId, secret, item, existingByExt, diamondOnly).fold(
                     onSuccess = { batch ->
                         if (batch.accounts.isNotEmpty()) {
                             dao.upsertFinancialAccounts(batch.accounts)
@@ -827,16 +974,23 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                         updatedAt = System.currentTimeMillis(),
                     )
                 } else {
+                    val cleanInst = newInstitutionName.trim().ifBlank { "Diamond Credit Union" }
+                    val cleanName = newAccountName.trim().ifBlank { "Statement Account" }
+                    val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+                    val isDiamond = cleanInst.contains("diamond", ignoreCase = true) ||
+                        cleanName.contains("diamond", ignoreCase = true)
+                    val countInBudget = if (diamondOnly) isDiamond else true
                     FinancialAccountEntity(
                         id = resolvedAcctId,
-                        institutionName = newInstitutionName.trim().ifBlank { "Bank" },
-                        accountName = newAccountName.trim().ifBlank { "Statement Account" },
+                        institutionName = cleanInst,
+                        accountName = cleanName,
                         maskLast4 = parsed.detectedAccountMask,
                         accountType = resolvedAcctType,
                         currentBalance = parsed.detectedLedgerBalance ?: 0.0,
-                        includeInHouseFund = resolvedAcctType == "HOUSE_HYSA",
+                        includeInHouseFund = countInBudget && resolvedAcctType == "HOUSE_HYSA",
+                        includeInBudgetAndCash = countInBudget,
                         connectionSource = "CSV_OFX",
-                        lastSyncedLabel = "Imported ${parsed.detectedFormat} · $stamp",
+                        lastSyncedLabel = if (!countInBudget) "Excluded (Non-Diamond)" else "Imported ${parsed.detectedFormat} · $stamp",
                     )
                 }
                 dao.upsertFinancialAccount(acctToSave)
@@ -1599,10 +1753,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     }
 
                     if (fresh.syncGmail) {
+                        val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+                        val diamondMasks = dao.getAllFinancialAccounts()
+                            .filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) && it.maskLast4.length >= 3 }
+                            .map { it.maskLast4 }
+                            .toSet()
                         GoogleWorkspaceBridge.scanFinancialGmailForAccount(
                             accountEmail = fresh.email,
                             accessToken = fresh.accessToken,
                             existingSyncIds = existingSyncIds,
+                            diamondOnlyMode = diamondOnly,
+                            diamondAccountMasks = diamondMasks,
                         ).fold(
                             onSuccess = { scanRes ->
                                 gmailAccountsScanned++
@@ -2110,6 +2271,225 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     updateStatusMessage = "Launching Pixel package installer...",
                 )
             )
+        }
+    }
+
+    // ========================================================================
+    // v1.5.0 POWER TOOLS: DIAMOND GUARDRAIL, ZILLOW SHORTLIST, SWEEPS & FICO
+    // ========================================================================
+
+    fun toggleDiamondOnlyMode(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("diamondOnlyMode", enabled.toString()))
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner(
+                if (enabled) "💎 Diamond-Only Money Guardrail ON — excluding all non-Diamond accounts & alerts."
+                else "Diamond-Only Guardrail OFF — counting all enabled accounts."
+            )
+        }
+    }
+
+    fun toggleAccountIncludeInBudget(accountId: String, include: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = dao.getAllFinancialAccounts().firstOrNull { it.id == accountId } ?: return@launch
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            if (include && diamondOnly && !existing.isDiamondAccount()) {
+                postBanner("${existing.institutionName} is non-Diamond — kept excluded while Diamond-Only Guardrail is ON.")
+                return@launch
+            }
+            val updated = existing.copy(
+                includeInBudgetAndCash = include,
+                includeInHouseFund = if (!include) false else existing.includeInHouseFund,
+                lastSyncedLabel = if (include) "Counted in Diamond Vault" else "Sub-account excluded",
+                updatedAt = System.currentTimeMillis(),
+            )
+            dao.upsertFinancialAccount(updated)
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner(
+                if (include) "Included ${existing.accountName} in your Diamond Vault."
+                else "Excluded ${existing.accountName} from cash, income & house savings."
+            )
+        }
+    }
+
+    fun handleSharedListingText(sharedText: String?) {
+        if (sharedText.isNullOrBlank()) return
+        val draft = HomeBuyerPowerTools.parseSharedListingText(sharedText)
+        _session.value = _session.value.copy(
+            activeTab = AppTab.HOME_FUND,
+            sharedListingDraft = draft,
+        )
+    }
+
+    fun clearSharedListingDraft() {
+        _session.value = _session.value.copy(sharedListingDraft = null)
+    }
+
+    fun savePropertyToShortlist(
+        existingId: String?,
+        address: String,
+        listingUrl: String,
+        askingPrice: Double,
+        annualPropertyTax: Double,
+        monthlyHoa: Double,
+        bedrooms: Int,
+        bathrooms: Double,
+        sqft: Int,
+        prosNote: String,
+        consNote: String,
+        openHouseDateIso: String,
+    ) {
+        if (address.isBlank() || askingPrice <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val id = existingId ?: "prop_${UUID.randomUUID().toString().take(10)}"
+            dao.upsertSavedProperty(
+                SavedPropertyEntity(
+                    id = id,
+                    address = address.trim(),
+                    listingUrl = listingUrl.trim(),
+                    askingPrice = askingPrice,
+                    annualPropertyTax = annualPropertyTax.coerceAtLeast(0.0),
+                    monthlyHoa = monthlyHoa.coerceAtLeast(0.0),
+                    bedrooms = bedrooms.coerceIn(1, 12),
+                    bathrooms = bathrooms.coerceIn(1.0, 10.0),
+                    sqft = sqft.coerceAtLeast(200),
+                    prosNote = prosNote.trim(),
+                    consNote = consNote.trim(),
+                    openHouseDateIso = openHouseDateIso.trim(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            _session.value = _session.value.copy(sharedListingDraft = null)
+            markDirtyAndSync()
+            postBanner("Saved '${address.trim()}' to your House Shortlist & graded against your Diamond Vault!")
+        }
+    }
+
+    fun deleteSavedProperty(propertyId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteSavedProperty(propertyId)
+            markDirtyAndSync()
+        }
+    }
+
+    fun promotePropertyToPrimaryGoal(property: SavedPropertyEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+            val derivedTaxPct = if (property.annualPropertyTax > 0.0 && property.askingPrice > 0.0) {
+                (property.annualPropertyTax / property.askingPrice) * 100.0
+            } else {
+                goal.propertyTaxRatePercent
+            }
+            dao.upsertHouseGoal(
+                goal.copy(
+                    goalName = property.address.take(42),
+                    targetHomePrice = property.askingPrice,
+                    propertyTaxRatePercent = derivedTaxPct,
+                    hoaMonthly = property.monthlyHoa,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Set '${property.address}' (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(property.askingPrice)}) as your Primary House Goal!")
+        }
+    }
+
+    fun sweepAmountToDiamondHouseFund(amount: Double, title: String) {
+        val cleanAmt = amount.coerceAtLeast(0.0)
+        if (cleanAmt < 1.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val todayIso = LocalDate.now().toString()
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val eligibleAccounts = dao.getAllFinancialAccounts()
+                .filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) }
+            val diamondHouseAcct = eligibleAccounts.firstOrNull {
+                it.accountType == "HOUSE_HYSA" || it.includeInHouseFund
+            }
+
+            if (diamondHouseAcct != null) {
+                dao.upsertFinancialAccount(
+                    diamondHouseAcct.copy(
+                        currentBalance = diamondHouseAcct.currentBalance + cleanAmt,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            } else if (dao.getAllFinancialAccounts().isEmpty()) {
+                val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+                dao.upsertHouseGoal(
+                    goal.copy(
+                        currentSavedAmount = goal.currentSavedAmount + cleanAmt,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+
+            dao.upsertHouseDeposit(
+                HouseDepositEntity(
+                    id = "dep_${UUID.randomUUID().toString().take(10)}",
+                    dateIso = todayIso,
+                    sourceType = "BUDGET_SWEEP",
+                    title = title,
+                    amount = cleanAmt,
+                    note = "Swept from Diamond budget cash",
+                )
+            )
+            dao.upsertTransaction(
+                BudgetTransactionEntity(
+                    id = "tx_sweep_${UUID.randomUUID().toString().take(10)}",
+                    dateIso = todayIso,
+                    monthKey = todayIso.take(7),
+                    type = "HOUSE_DEPOSIT",
+                    categoryId = "house_fund",
+                    title = title,
+                    amount = cleanAmt,
+                    note = "Diamond House Fund Sweep",
+                    accountId = diamondHouseAcct?.id.orEmpty(),
+                )
+            )
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner("Swept ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(cleanAmt)} into your Diamond House Fund!")
+        }
+    }
+
+    fun updateFicoScore(newScore: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("currentFicoScore", newScore.coerceIn(580, 850).toString()))
+        }
+    }
+
+    fun toggleUnderwritingChecklistItem(key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("underwritingCheckedKeys")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (key in current) current.remove(key) else current.add(key)
+            dao.upsertSetting(AppSettingEntity("underwritingCheckedKeys", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateCoBuyerConfig(
+        enabled: Boolean,
+        monthlyNetIncome: Double,
+        monthlyDebts: Double,
+        monthlyHouseContribution: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("coBuyerEnabled", enabled.toString()),
+                    AppSettingEntity("coBuyerMonthlyNetIncome", monthlyNetIncome.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("coBuyerMonthlyDebts", monthlyDebts.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("coBuyerMonthlyHouseContribution", monthlyHouseContribution.coerceAtLeast(0.0).toString()),
+                )
+            )
+            markDirtyAndSync()
         }
     }
 

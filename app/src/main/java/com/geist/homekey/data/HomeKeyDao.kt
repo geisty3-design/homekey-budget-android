@@ -148,6 +148,25 @@ interface HomeKeyDao {
     @Query("DELETE FROM google_sync_accounts WHERE email = :email")
     suspend fun deleteGoogleAccount(email: String)
 
+    // Saved Homes Shortlist (Zillow / Redfin / Open House Grader)
+    @Query("SELECT * FROM saved_properties ORDER BY askingPrice ASC, updatedAt DESC")
+    fun observeSavedProperties(): Flow<List<SavedPropertyEntity>>
+
+    @Query("SELECT * FROM saved_properties ORDER BY askingPrice ASC, updatedAt DESC")
+    suspend fun getAllSavedProperties(): List<SavedPropertyEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavedProperty(property: SavedPropertyEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSavedProperties(properties: List<SavedPropertyEntity>)
+
+    @Query("DELETE FROM saved_properties WHERE id = :id")
+    suspend fun deleteSavedProperty(id: String)
+
+    @Query("DELETE FROM saved_properties")
+    suspend fun clearAllSavedProperties()
+
     // App Settings
     @Query("SELECT * FROM app_settings")
     fun observeSettings(): Flow<List<AppSettingEntity>>

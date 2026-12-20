@@ -44,10 +44,32 @@ data class FinancialAccountEntity(
     val creditLimitOrOriginalPrincipal: Double = 0.0,
     val aprPercent: Double = 0.0,
     val minimumMonthlyPayment: Double = 0.0,
-    val connectionSource: String = "MANUAL", // SIMPLEFIN | TELLER | CSV_OFX | PIXEL_ALERTS | GMAIL_ALERTS | MANUAL
+    val connectionSource: String = "MANUAL", // PLAID | CSV_OFX | PIXEL_ALERTS | GMAIL_ALERTS | MANUAL
     val externalAccountId: String = "",
     val includeInHouseFund: Boolean = false,
+    val includeInBudgetAndCash: Boolean = true,
     val lastSyncedLabel: String = "Manual entry",
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    fun isDiamondAccount(): Boolean =
+        institutionName.contains("diamond", ignoreCase = true) ||
+            accountName.contains("diamond", ignoreCase = true)
+}
+
+@Entity(tableName = "saved_properties")
+data class SavedPropertyEntity(
+    @PrimaryKey val id: String,
+    val address: String,
+    val listingUrl: String = "",
+    val askingPrice: Double,
+    val annualPropertyTax: Double = 0.0, // 0 = use goal propertyTaxRatePercent
+    val monthlyHoa: Double = 0.0,
+    val bedrooms: Int = 3,
+    val bathrooms: Double = 2.0,
+    val sqft: Int = 1_950,
+    val prosNote: String = "",
+    val consNote: String = "",
+    val openHouseDateIso: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -82,7 +104,7 @@ data class BudgetTransactionEntity(
     val note: String = "",
     val accountId: String = "",
     val merchantRaw: String = "",
-    val sourceChannel: String = "MANUAL", // MANUAL | SIMPLEFIN | TELLER | CSV_OFX | PIXEL_NOTIFICATION | GMAIL_RECEIPT
+    val sourceChannel: String = "MANUAL", // MANUAL | PLAID | CSV_OFX | PIXEL_NOTIFICATION | GMAIL_RECEIPT
     val externalSyncId: String = "",
     val isRecurringGenerated: Boolean = false,
     val pendingCloudSync: Boolean = true,

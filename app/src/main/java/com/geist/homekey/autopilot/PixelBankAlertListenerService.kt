@@ -40,6 +40,16 @@ class PixelBankAlertListenerService : NotificationListenerService() {
             runCatching {
                 val dao = HomeKeyDatabase.getInstance(applicationContext).dao()
                 if (dao.getSettingValue("pixelBankAlertCaptureEnabled") == "false") return@launch
+                val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+                if (diamondOnly) {
+                    val diamondAccounts = dao.getAllFinancialAccounts()
+                        .filter { it.includeInBudgetAndCash && it.isDiamondAccount() }
+                    val diamondMasks = diamondAccounts.mapNotNull { it.maskLast4.takeIf { m -> m.length >= 3 } }
+                    val combinedLower = "$pkg $title $text".lowercase(Locale.US)
+                    val matchesDiamond = combinedLower.contains("diamond") ||
+                        diamondMasks.any { mask -> combinedLower.contains(mask.lowercase(Locale.US)) }
+                    if (!matchesDiamond) return@launch
+                }
                 val existingIds = dao.getAllExternalTransactionSyncIds().toSet()
                 if (parsed.externalSyncId in existingIds) return@launch
 
@@ -57,6 +67,8 @@ class PixelBankAlertListenerService : NotificationListenerService() {
         private val supportedBankPackages = setOf(
             "com.google.android.apps.walletnfcrel", // Google Wallet on Pixel 10 Pro XL
             "com.google.android.apps.nbu.paisa.user", // Google Pay
+            "org.diamondcu.mobile",
+            "com.diamondcu.mobile",
             "com.chase.sig.android",
             "com.konylabs.capitalone",
             "com.infonow.bofa",
@@ -90,7 +102,7 @@ class PixelBankAlertListenerService : NotificationListenerService() {
         fun isSupportedFinancialPackage(pkg: String): Boolean {
             if (pkg in supportedBankPackages) return true
             val lower = pkg.lowercase(Locale.US)
-            return lower.contains("bank") || lower.contains("creditunion") || lower.contains("fcu")
+            return lower.contains("diamond") || lower.contains("bank") || lower.contains("creditunion") || lower.contains("fcu")
         }
 
         fun parseNotificationPayload(

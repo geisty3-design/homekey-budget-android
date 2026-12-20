@@ -17,6 +17,7 @@ import java.time.YearMonth
     entities = [
         HouseGoalEntity::class,
         FinancialAccountEntity::class,
+        SavedPropertyEntity::class,
         BudgetCategoryEntity::class,
         BudgetTransactionEntity::class,
         RecurringBillEntity::class,
@@ -24,7 +25,7 @@ import java.time.YearMonth
         GoogleSyncAccountEntity::class,
         AppSettingEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class HomeKeyDatabase : RoomDatabase() {
@@ -76,6 +77,42 @@ abstract class HomeKeyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `financial_accounts` ADD COLUMN `includeInBudgetAndCash` INTEGER NOT NULL DEFAULT 1")
+                // Upgrade untouched sample accounts to Diamond Credit Union so sample blueprint honors Diamond-only mode
+                db.execSQL(
+                    "UPDATE `financial_accounts` SET `institutionName` = 'Diamond Credit Union' " +
+                        "WHERE `id` LIKE '%_sample' AND `institutionName` IN ('Primary Bank', 'High-Yield Savings')"
+                )
+                // Automatically exclude any existing non-Diamond real account from money/cash totals
+                db.execSQL(
+                    "UPDATE `financial_accounts` SET `includeInBudgetAndCash` = 0, `includeInHouseFund` = 0 " +
+                        "WHERE LOWER(`institutionName`) NOT LIKE '%diamond%' AND LOWER(`accountName`) NOT LIKE '%diamond%'"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_properties` (
+                        `id` TEXT NOT NULL,
+                        `address` TEXT NOT NULL,
+                        `listingUrl` TEXT NOT NULL,
+                        `askingPrice` REAL NOT NULL,
+                        `annualPropertyTax` REAL NOT NULL,
+                        `monthlyHoa` REAL NOT NULL,
+                        `bedrooms` INTEGER NOT NULL,
+                        `bathrooms` REAL NOT NULL,
+                        `sqft` INTEGER NOT NULL,
+                        `prosNote` TEXT NOT NULL,
+                        `consNote` TEXT NOT NULL,
+                        `openHouseDateIso` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): HomeKeyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -83,7 +120,7 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                     HomeKeyDatabase::class.java,
                     "homekey_budget_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
@@ -122,6 +159,10 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                 dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
             }
 
+            if (existingSettings["seeded_properties_v4"] != "true" && dao.getAllSavedProperties().isEmpty()) {
+                dao.upsertSavedProperties(SeedData.defaultSavedProperties(today))
+            }
+
             val bundledCid = com.geist.homekey.network.PlaidBuildDefaults.defaultClientId()
             val bundledSec = com.geist.homekey.network.PlaidBuildDefaults.defaultSecret()
             val plaidBackfill = buildList {
@@ -138,6 +179,7 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                 listOf(
                     AppSettingEntity("seeded_v1", "true"),
                     AppSettingEntity("seeded_accounts_v2", "true"),
+                    AppSettingEntity("seeded_properties_v4", "true"),
                 )
             dao.upsertSettings(mergedSettings)
         }

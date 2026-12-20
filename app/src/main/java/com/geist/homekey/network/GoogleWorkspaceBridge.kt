@@ -660,9 +660,11 @@ object GoogleWorkspaceBridge {
         accountEmail: String,
         accessToken: String,
         existingSyncIds: Set<String>,
+        diamondOnlyMode: Boolean = true,
+        diamondAccountMasks: Set<String> = emptySet(),
     ): Result<GmailScanAccountResult> = runCatching {
         val query = URLEncoder.encode(
-            """("transaction" OR "purchase" OR "charged" OR "direct deposit" OR "payment due" OR "statement" OR "subscription" OR "mortgage" OR "pre-approval" OR "escrow") newer_than:45d""",
+            """("diamond" OR "transaction" OR "purchase" OR "charged" OR "direct deposit" OR "payment due" OR "statement" OR "subscription" OR "mortgage" OR "pre-approval" OR "escrow") newer_than:45d""",
             "UTF-8"
         )
         val listUrl = "https://gmail.googleapis.com/gmail/v1/users/me/messages?q=$query&maxResults=30"
@@ -716,15 +718,20 @@ object GoogleWorkspaceBridge {
             // Auto-capture real bank/card purchase & paycheck alert emails into Budget transactions
             val syncId = "gmail_$msgId"
             if (syncId !in seenIds && detectedAmt != null && (catType == "PURCHASE" || catType == "INCOME")) {
-                val combined = "$subject $snippet"
+                val combined = "$subject $cleanFrom $snippet"
                 val upper = combined.uppercase(Locale.US)
-                val looksLikeAlert = upper.contains("CHASE") || upper.contains("CAPITAL ONE") ||
-                    upper.contains("WELLS FARGO") || upper.contains("BANK OF AMERICA") ||
-                    upper.contains("CITI") || upper.contains("DISCOVER") ||
-                    upper.contains("AMERICAN EXPRESS") || upper.contains("AMEX") ||
-                    upper.contains("VENMO") || upper.contains("PAYPAL") ||
-                    upper.contains("ALLY") || upper.contains("SOFI") ||
-                    upper.contains("PURCHASE") || upper.contains("DIRECT DEPOSIT")
+                val matchesDiamond = upper.contains("DIAMOND") ||
+                    diamondAccountMasks.any { m -> m.length >= 3 && upper.contains(m.uppercase(Locale.US)) }
+                val looksLikeAlert = matchesDiamond ||
+                    (!diamondOnlyMode && (
+                        upper.contains("CHASE") || upper.contains("CAPITAL ONE") ||
+                            upper.contains("WELLS FARGO") || upper.contains("BANK OF AMERICA") ||
+                            upper.contains("CITI") || upper.contains("DISCOVER") ||
+                            upper.contains("AMERICAN EXPRESS") || upper.contains("AMEX") ||
+                            upper.contains("VENMO") || upper.contains("PAYPAL") ||
+                            upper.contains("ALLY") || upper.contains("SOFI") ||
+                            upper.contains("PURCHASE") || upper.contains("DIRECT DEPOSIT")
+                        ))
 
                 if (looksLikeAlert) {
                     val isIncome = catType == "INCOME"

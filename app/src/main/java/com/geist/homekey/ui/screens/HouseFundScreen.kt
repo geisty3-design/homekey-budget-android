@@ -73,14 +73,58 @@ fun HouseFundScreen(
     onOpenQuickDeposit: () -> Unit,
 ) {
     var showEditGoalDialog by remember { mutableStateOf(false) }
+    var homeSection by remember { mutableStateOf("vault") }
     val cash = state.cashToClose
     val timeline = state.baselineTimeline
+
+    androidx.compose.runtime.LaunchedEffect(state.sharedListingDraft) {
+        if (state.sharedListingDraft != null) {
+            homeSection = "shortlist"
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                androidx.compose.material3.FilterChip(
+                    selected = homeSection == "vault",
+                    onClick = { homeSection = "vault" },
+                    label = {
+                        Text(
+                            text = "Diamond House Vault",
+                            fontWeight = if (homeSection == "vault") FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = homeSection == "shortlist",
+                    onClick = { homeSection = "shortlist" },
+                    label = {
+                        Text(
+                            text = "Zillow / Redfin Shortlist (${state.evaluatedProperties.size})",
+                            fontWeight = if (homeSection == "shortlist") FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                )
+            }
+        }
+
+        if (homeSection == "shortlist") {
+            item {
+                com.geist.homekey.ui.components.ZillowRedfinShortlistSection(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        }
+
         // 1. Hero Architectural Vault Card
         item {
             Card(

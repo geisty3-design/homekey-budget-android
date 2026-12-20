@@ -76,11 +76,33 @@ object VaultSerializer {
                     .put("connectionSource", a.connectionSource)
                     .put("externalAccountId", a.externalAccountId)
                     .put("includeInHouseFund", a.includeInHouseFund)
+                    .put("includeInBudgetAndCash", a.includeInBudgetAndCash)
                     .put("lastSyncedLabel", a.lastSyncedLabel)
                     .put("updatedAt", a.updatedAt)
             )
         }
         root.put("financialAccounts", acctArr)
+
+        val propArr = JSONArray()
+        for (p in dao.getAllSavedProperties()) {
+            propArr.put(
+                JSONObject()
+                    .put("id", p.id)
+                    .put("address", p.address)
+                    .put("listingUrl", p.listingUrl)
+                    .put("askingPrice", p.askingPrice)
+                    .put("annualPropertyTax", p.annualPropertyTax)
+                    .put("monthlyHoa", p.monthlyHoa)
+                    .put("bedrooms", p.bedrooms)
+                    .put("bathrooms", p.bathrooms)
+                    .put("sqft", p.sqft)
+                    .put("prosNote", p.prosNote)
+                    .put("consNote", p.consNote)
+                    .put("openHouseDateIso", p.openHouseDateIso)
+                    .put("updatedAt", p.updatedAt)
+            )
+        }
+        root.put("savedProperties", propArr)
 
         val catArr = JSONArray()
         for (c in dao.getAllCategories()) {
@@ -210,11 +232,15 @@ object VaultSerializer {
                 val remoteUpd = a.optLong("updatedAt", 0L)
                 val existing = localAccts[id]
                 if (existing == null || remoteUpd >= existing.updatedAt) {
+                    val instName = a.optString("institutionName", "Bank")
+                    val acctName = a.optString("accountName", "Account")
+                    val isDiamond = instName.contains("diamond", ignoreCase = true) ||
+                        acctName.contains("diamond", ignoreCase = true)
                     toUpsert.add(
                         FinancialAccountEntity(
                             id = id,
-                            institutionName = a.optString("institutionName", "Bank"),
-                            accountName = a.optString("accountName", "Account"),
+                            institutionName = instName,
+                            accountName = acctName,
                             maskLast4 = a.optString("maskLast4", ""),
                             accountType = a.optString("accountType", "CHECKING"),
                             currentBalance = a.optDouble("currentBalance", 0.0),
@@ -224,6 +250,7 @@ object VaultSerializer {
                             connectionSource = a.optString("connectionSource", "MANUAL"),
                             externalAccountId = a.optString("externalAccountId", ""),
                             includeInHouseFund = a.optBoolean("includeInHouseFund", false),
+                            includeInBudgetAndCash = a.optBoolean("includeInBudgetAndCash", isDiamond),
                             lastSyncedLabel = a.optString("lastSyncedLabel", "Synced"),
                             updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
                         )
@@ -232,6 +259,41 @@ object VaultSerializer {
             }
             if (toUpsert.isNotEmpty()) {
                 dao.upsertFinancialAccounts(toUpsert)
+                importedCount += toUpsert.size
+            }
+        }
+
+        val localProps = dao.getAllSavedProperties().associateBy { it.id }
+        root.optJSONArray("savedProperties")?.let { arr ->
+            val toUpsert = mutableListOf<com.geist.homekey.data.SavedPropertyEntity>()
+            for (i in 0 until arr.length()) {
+                val p = arr.optJSONObject(i) ?: continue
+                val id = p.optString("id")
+                if (id.isBlank()) continue
+                val remoteUpd = p.optLong("updatedAt", 0L)
+                val existing = localProps[id]
+                if (existing == null || remoteUpd >= existing.updatedAt) {
+                    toUpsert.add(
+                        com.geist.homekey.data.SavedPropertyEntity(
+                            id = id,
+                            address = p.optString("address", "Saved Home"),
+                            listingUrl = p.optString("listingUrl", ""),
+                            askingPrice = p.optDouble("askingPrice", 400_000.0),
+                            annualPropertyTax = p.optDouble("annualPropertyTax", 0.0),
+                            monthlyHoa = p.optDouble("monthlyHoa", 0.0),
+                            bedrooms = p.optInt("bedrooms", 3),
+                            bathrooms = p.optDouble("bathrooms", 2.0),
+                            sqft = p.optInt("sqft", 1_900),
+                            prosNote = p.optString("prosNote", ""),
+                            consNote = p.optString("consNote", ""),
+                            openHouseDateIso = p.optString("openHouseDateIso", ""),
+                            updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
+                        )
+                    )
+                }
+            }
+            if (toUpsert.isNotEmpty()) {
+                dao.upsertSavedProperties(toUpsert)
                 importedCount += toUpsert.size
             }
         }

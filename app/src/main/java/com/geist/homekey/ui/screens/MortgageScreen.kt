@@ -399,6 +399,22 @@ fun MortgageScreen(
             }
         }
 
+        // 5. FICO Mortgage-Tier Optimizer & Lender Underwriting Readiness Checklist
+        item {
+            com.geist.homekey.ui.components.FicoTierOptimizerAndUnderwritingCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 6. "Never House-Poor" Post-Closing Stress Test & Optional Co-Buyer Mode
+        item {
+            com.geist.homekey.ui.components.NeverHousePoorStressTestAndCoBuyerCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         item { Spacer(Modifier.height(84.dp)) }
     }
 

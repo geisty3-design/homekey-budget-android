@@ -240,6 +240,21 @@ fun BudgetScreen(
             }
         }
 
+        // 2b. YNAB-Style Diamond Paycheck Splitter & Unspent Envelope Sweep
+        item {
+            com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 2c. Rocket-Money-Style Visual Bill & Payday Calendar + Silent Price-Hike Detector
+        item {
+            com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
+                state = state,
+            )
+        }
+
         // 3. Category Envelopes
         item {
             Row(

@@ -66,13 +66,25 @@ class AccountLinkingAndStandingsTest {
 
         val parsedAccounts = LiveBankConnectorClient.parsePlaidAccountsJson(
             accountsRoot = accountsJson,
-            institutionName = "Chase",
+            institutionName = "Diamond Credit Union",
             existingAccountsByExtId = emptyMap(),
+            diamondOnlyMode = true,
         )
         assertEquals(3, parsedAccounts.size)
         assertEquals("HOUSE_HYSA", parsedAccounts[1].accountType)
         assertTrue(parsedAccounts[1].includeInHouseFund)
+        assertTrue(parsedAccounts[1].includeInBudgetAndCash)
         assertEquals("CREDIT_CARD", parsedAccounts[2].accountType)
+
+        // Verify non-Diamond institution is automatically excluded when diamondOnlyMode = true
+        val nonDiamondParsed = LiveBankConnectorClient.parsePlaidAccountsJson(
+            accountsRoot = accountsJson,
+            institutionName = "Chase",
+            existingAccountsByExtId = emptyMap(),
+            diamondOnlyMode = true,
+        )
+        assertTrue(nonDiamondParsed.none { it.includeInBudgetAndCash })
+        assertTrue(nonDiamondParsed.none { it.includeInHouseFund })
         assertEquals(15_000.0, parsedAccounts[2].creditLimitOrOriginalPrincipal, 0.01)
 
         val byPlaidId = parsedAccounts.associateBy { it.externalAccountId.removePrefix("plaid_") }
@@ -217,41 +229,70 @@ class AccountLinkingAndStandingsTest {
     }
 
     @Test
-    fun whereIStandAnalyzer_computesNetWorthReadinessAndAutoBudgetPlan() {
+    fun whereIStandAnalyzer_computesNetWorthReadinessAndExcludesNonDiamondMoney() {
         val goal = SeedData.defaultHouseGoal()
         val accounts = listOf(
             FinancialAccountEntity(
                 id = "a1",
-                institutionName = "Chase",
-                accountName = "Checking",
+                institutionName = "Diamond Credit Union",
+                accountName = "Diamond Checking",
                 accountType = "CHECKING",
                 currentBalance = 5_500.0,
+                includeInBudgetAndCash = true,
             ),
             FinancialAccountEntity(
                 id = "a2",
-                institutionName = "Ally",
-                accountName = "House HYSA",
+                institutionName = "Diamond Credit Union",
+                accountName = "Diamond House HYSA",
                 accountType = "HOUSE_HYSA",
                 currentBalance = 32_000.0,
                 aprPercent = 4.35,
                 includeInHouseFund = true,
+                includeInBudgetAndCash = true,
             ),
             FinancialAccountEntity(
                 id = "a3",
-                institutionName = "Capital One",
-                accountName = "Visa",
+                institutionName = "Diamond Credit Union",
+                accountName = "Diamond Visa",
                 accountType = "CREDIT_CARD",
                 currentBalance = 900.0,
                 creditLimitOrOriginalPrincipal = 15_000.0,
                 aprPercent = 22.9,
                 minimumMonthlyPayment = 35.0,
+                includeInBudgetAndCash = true,
+            ),
+            // Non-Diamond $50,000 external account MUST NEVER be counted!
+            FinancialAccountEntity(
+                id = "a_non_diamond",
+                institutionName = "Chase",
+                accountName = "External Savings",
+                accountType = "HOUSE_HYSA",
+                currentBalance = 50_000.0,
+                includeInHouseFund = true,
+                includeInBudgetAndCash = true,
+            ),
+            // Toggled-off Diamond youth/club sub-account MUST NEVER be counted!
+            FinancialAccountEntity(
+                id = "a_excluded_sub",
+                institutionName = "Diamond Credit Union",
+                accountName = "Diamond Youth Sub-Account",
+                accountType = "CHECKING",
+                currentBalance = 8_000.0,
+                includeInBudgetAndCash = false,
             ),
         )
         val cats = SeedData.defaultCategories()
         val txs = SeedData.defaultSampleTransactions()
         val bills = SeedData.defaultRecurringBills("2026-12")
 
-        val report = WhereIStandAnalyzer.analyze(goal, accounts, cats, txs, bills)
+        val report = WhereIStandAnalyzer.analyze(
+            goal = goal,
+            accounts = accounts,
+            categories = cats,
+            allTransactions = txs,
+            existingBills = bills,
+            diamondOnlyMode = true,
+        )
 
         assertEquals(32_000.0, report.totalHouseFundCash, 0.01)
         assertEquals(36_600.0, report.netWorth, 0.01)
@@ -337,5 +378,74 @@ class AccountLinkingAndStandingsTest {
         assertTrue(payloads.any { it.syncKey.startsWith("bill_") })
         assertTrue(payloads.any { it.syncKey.startsWith("house_sweep_") })
         assertTrue(payloads.any { it.syncKey == "house_keys_projected_target" })
+    }
+
+    @Test
+    fun homeBuyerPowerTools_parsesZillowGradesHomesDetectsPriceHikesAndOptimizesFico() {
+        val draft = com.geist.homekey.domain.HomeBuyerPowerTools.parseSharedListingText(
+            "Check out this home on Zillow! $410,000 · 4 bd · 2.5 ba · 2,180 sqft https://www.zillow.com/homedetails/142-Oak-Ridge-Dr-Boyertown-PA-19512/987654_zpid/"
+        )
+        assertTrue(draft.address.contains("142 Oak Ridge Dr"))
+        assertEquals(410_000.0, draft.askingPrice ?: 0.0, 0.01)
+        assertEquals(4, draft.bedrooms)
+        assertEquals(2180, draft.sqft)
+
+        val goal = SeedData.defaultHouseGoal()
+        val props = SeedData.defaultSavedProperties()
+        val evals = com.geist.homekey.domain.HomeBuyerPowerTools.evaluateSavedProperties(
+            properties = props,
+            goal = goal,
+            diamondHouseCash = 115_000.0,
+            effectiveGrossMonthlyIncome = 12_000.0,
+            effectiveMonthlyDebts = 300.0,
+            effectiveMonthlyHouseSavings = 1_600.0,
+        )
+        assertEquals(2, evals.size)
+        assertEquals("A+", evals[0].letterGrade)
+        assertEquals(0.0, evals[0].diamondCashGap, 0.01)
+
+        // Price-hike detection across two months
+        val txs = listOf(
+            com.geist.homekey.data.BudgetTransactionEntity(
+                id = "t1",
+                dateIso = "2026-11-05",
+                monthKey = "2026-11",
+                type = "EXPENSE",
+                categoryId = "cat_subscriptions",
+                title = "Netflix",
+                amount = 15.49,
+            ),
+            com.geist.homekey.data.BudgetTransactionEntity(
+                id = "t2",
+                dateIso = "2026-12-05",
+                monthKey = "2026-12",
+                type = "EXPENSE",
+                categoryId = "cat_subscriptions",
+                title = "Netflix",
+                amount = 22.99,
+            ),
+        )
+        val billCal = com.geist.homekey.domain.HomeBuyerPowerTools.buildBillCalendarAndPriceHikes(
+            selectedMonthKey = "2026-12",
+            recurringBills = SeedData.defaultRecurringBills("2026-12"),
+            eligibleTransactions = txs,
+            diamondCheckingBalance = 4_850.0,
+            plannedMonthlyHouseContribution = 1_450.0,
+            remainingCashToCloseGap = 50_000.0,
+            today = java.time.LocalDate.of(2026, 12, 19),
+        )
+        assertEquals(31, billCal.daysInMonth)
+        assertEquals(1, billCal.priceHikeAlerts.size)
+        assertEquals(7.50, billCal.priceHikeAlerts[0].monthlyIncrease, 0.01)
+
+        val fico = com.geist.homekey.domain.HomeBuyerPowerTools.computeFicoAndUnderwritingReport(
+            currentFicoScore = 710,
+            goal = goal,
+            eligibleAccounts = SeedData.defaultFinancialAccounts().filter { it.isDiamondAccount() },
+            checkedKeysCsv = "seasoned_diamond_funds,two_months_statements",
+        )
+        val topTier = fico.tierRows.first { it.minScore == 760 }
+        assertTrue(topTier.monthlySavingsVsCurrent > 50.0)
+        assertTrue(fico.completedChecklistCount >= 2)
     }
 }

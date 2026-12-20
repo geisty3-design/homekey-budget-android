@@ -222,6 +222,7 @@ object LiveBankConnectorClient {
         secret: String,
         item: PlaidLinkedItem,
         existingAccountsByExtId: Map<String, FinancialAccountEntity>,
+        diamondOnlyMode: Boolean = true,
     ): Result<PlaidSyncBatchResult> = runCatching {
         val base = plaidBaseUrl(item.environment)
         val accountsReq = JSONObject()
@@ -235,6 +236,7 @@ object LiveBankConnectorClient {
             institutionName = item.institutionName,
             existingAccountsByExtId = existingAccountsByExtId,
             syncedLabel = stamp,
+            diamondOnlyMode = diamondOnlyMode,
         )
         val accountMapByPlaidId = parsedAccounts.associateBy { it.externalAccountId.removePrefix("plaid_") }
 
@@ -289,6 +291,7 @@ object LiveBankConnectorClient {
         institutionName: String,
         existingAccountsByExtId: Map<String, FinancialAccountEntity>,
         syncedLabel: String = "Plaid live",
+        diamondOnlyMode: Boolean = true,
     ): List<FinancialAccountEntity> {
         val arr = accountsRoot.optJSONArray("accounts") ?: JSONArray()
         val now = System.currentTimeMillis()
@@ -317,6 +320,9 @@ object LiveBankConnectorClient {
             val existing = existingAccountsByExtId[extId]
             val mappedType = existing?.accountType ?: mapPlaidAccountType(name, type, subtype)
             val id = existing?.id ?: "acct_${UUID.randomUUID().toString().take(10)}"
+            val matchesDiamond = institutionName.contains("diamond", ignoreCase = true) ||
+                name.contains("diamond", ignoreCase = true)
+            val defaultCountInBudget = if (diamondOnlyMode) matchesDiamond else true
 
             results.add(
                 FinancialAccountEntity(
@@ -331,8 +337,9 @@ object LiveBankConnectorClient {
                     minimumMonthlyPayment = existing?.minimumMonthlyPayment ?: 0.0,
                     connectionSource = "PLAID",
                     externalAccountId = extId,
-                    includeInHouseFund = existing?.includeInHouseFund ?: (mappedType == "HOUSE_HYSA"),
-                    lastSyncedLabel = syncedLabel,
+                    includeInHouseFund = existing?.includeInHouseFund ?: (defaultCountInBudget && mappedType == "HOUSE_HYSA"),
+                    includeInBudgetAndCash = existing?.includeInBudgetAndCash ?: defaultCountInBudget,
+                    lastSyncedLabel = if (!defaultCountInBudget && existing == null) "Excluded (Non-Diamond)" else syncedLabel,
                     updatedAt = now,
                 )
             )
