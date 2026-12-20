@@ -81,7 +81,7 @@ fun DataSourcePill(
         modifier = modifier,
     ) {
         Text(
-            text = if (isLiveLinked) "LIVE DIAMOND SYNC" else "SAMPLE PREVIEW · LINK PLAID",
+            text = if (isLiveLinked) "LIVE DIAMOND SYNC" else "REAL DATA ONLY · LINK PLAID",
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.9.sp,

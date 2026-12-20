@@ -284,7 +284,7 @@ fun StandingsAndAccountsScreen(
                         text = if (linkedPlaidItems.isNotEmpty()) {
                             "Plaid linked: ${linkedPlaidItems.joinToString { it.institutionName }}"
                         } else {
-                            "Showing sample Diamond balances until you link via Plaid or CSV/OFX."
+                            "Only real accounts you add or link via Plaid / CSV / OFX are counted."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

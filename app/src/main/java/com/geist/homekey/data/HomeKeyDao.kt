@@ -182,4 +182,27 @@ interface HomeKeyDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSettings(settings: List<AppSettingEntity>)
+
+    // Surgical Artificial / Sample Data Purge (keeps 100% of real user/Plaid/Diamond data)
+    @Query("DELETE FROM financial_accounts WHERE id LIKE '%_sample' OR LOWER(lastSyncedLabel) LIKE '%sample%'")
+    suspend fun deleteSampleFinancialAccounts(): Int
+
+    @Query(
+        "DELETE FROM budget_transactions WHERE accountId LIKE '%_sample' OR id IN (" +
+            "'tx_paycheck_1','tx_rent_1','tx_groc_1','tx_dining_1','tx_sub_1'," +
+            "'tx_gas_1','tx_util_1','tx_paycheck_2','tx_house_1')"
+    )
+    suspend fun deleteSampleTransactions(): Int
+
+    @Query("DELETE FROM house_deposits WHERE id LIKE 'dep_seed_%'")
+    suspend fun deleteSampleHouseDeposits(): Int
+
+    @Query(
+        "DELETE FROM recurring_bills WHERE id IN (" +
+            "'bill_rent','bill_electric','bill_fiber','bill_car_loan','bill_streaming')"
+    )
+    suspend fun deleteSampleRecurringBills(): Int
+
+    @Query("DELETE FROM saved_properties WHERE id LIKE 'prop_sample_%'")
+    suspend fun deleteSampleProperties(): Int
 }

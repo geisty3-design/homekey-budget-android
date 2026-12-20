@@ -427,7 +427,7 @@ object SeedData {
         AppSettingEntity("coBuyerMonthlyNetIncome", "0"),
         AppSettingEntity("coBuyerMonthlyDebts", "0"),
         AppSettingEntity("coBuyerMonthlyHouseContribution", "0"),
-        AppSettingEntity("underwritingCheckedKeys", "seasoned_diamond_funds,two_months_statements"),
+        AppSettingEntity("underwritingCheckedKeys", ""),
         AppSettingEntity("githubRepoSlug", "geisty3-design/homekey-budget-android"),
         AppSettingEntity("defaultGoogleEmail", "geisty3@gmail.com"),
         AppSettingEntity("autoCloudSync", "true"),

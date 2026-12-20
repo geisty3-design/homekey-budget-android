@@ -133,34 +133,67 @@ abstract class HomeKeyDatabase : RoomDatabase() {
 
         suspend fun ensureSeeded(dao: HomeKeyDao) {
             val existingSettings = dao.getAllSettings().associate { it.key to it.value }
-            val today = LocalDate.now()
-            val ym = YearMonth.from(today).toString()
 
+            // Fresh install: start completely clean (zero artificial accounts, bills, txs, deposits, or homes)
             if (existingSettings["seeded_v1"] != "true") {
                 if (dao.getHouseGoal() == null) {
-                    dao.upsertHouseGoal(SeedData.defaultHouseGoal())
-                }
-                if (dao.getAllFinancialAccounts().isEmpty()) {
-                    dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
+                    dao.upsertHouseGoal(
+                        SeedData.zeroSlateHouseGoal().copy(
+                            plannedMonthlyContribution = 0.0,
+                            currentMonthlyRent = 0.0,
+                            grossAnnualIncome = 0.0,
+                            monthlyNetTakeHome = 0.0,
+                            existingMonthlyDebts = 0.0,
+                            moveInReserveAmount = 0.0,
+                        )
+                    )
                 }
                 if (dao.getAllCategories().isEmpty()) {
                     dao.upsertCategories(SeedData.defaultCategories())
                 }
-                if (dao.getAllRecurringBills().isEmpty()) {
-                    dao.upsertRecurringBills(SeedData.defaultRecurringBills(ym))
-                }
-                if (dao.getAllHouseDeposits().isEmpty()) {
-                    dao.upsertHouseDeposits(SeedData.defaultHouseDeposits(today))
-                }
-                if (dao.getAllTransactions().isEmpty()) {
-                    dao.upsertTransactions(SeedData.defaultSampleTransactions(today))
-                }
-            } else if (existingSettings["seeded_accounts_v2"] != "true" && dao.getAllFinancialAccounts().isEmpty()) {
-                dao.upsertFinancialAccounts(SeedData.defaultFinancialAccounts())
             }
 
-            if (existingSettings["seeded_properties_v4"] != "true" && dao.getAllSavedProperties().isEmpty()) {
-                dao.upsertSavedProperties(SeedData.defaultSavedProperties(today))
+            // One-time v1.7.0 purge: delete ALL artificial/sample rows from existing installs
+            // while keeping every single real Diamond/Plaid account, tx, bill, property & link untouched.
+            if (existingSettings["purgeArtificialSampleDataV170Done"] != "true") {
+                dao.deleteSampleFinancialAccounts()
+                dao.deleteSampleTransactions()
+                dao.deleteSampleHouseDeposits()
+                dao.deleteSampleRecurringBills()
+                dao.deleteSampleProperties()
+
+                val realAccounts = dao.getAllFinancialAccounts()
+                val realHouseFundBalance = realAccounts
+                    .filter { it.isDiamondAccount() && it.includeInBudgetAndCash && it.includeInHouseFund }
+                    .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+                val realDiamondMinDebts = realAccounts
+                    .filter { it.isDiamondAccount() && it.includeInBudgetAndCash && (it.accountType == "CREDIT_CARD" || it.accountType == "LOAN") }
+                    .sumOf { it.minimumMonthlyPayment.coerceAtLeast(0.0) }
+                val realIncomeTxs = dao.getAllTransactions()
+                    .filter { it.type == "INCOME" && !it.accountId.endsWith("_sample") }
+                val realMonthlyIncome = if (realIncomeTxs.isNotEmpty()) {
+                    val distinctMonths = realIncomeTxs.map { it.monthKey }.distinct().size.coerceAtLeast(1)
+                    realIncomeTxs.sumOf { it.amount } / distinctMonths
+                } else {
+                    0.0
+                }
+
+                val currentGoal = dao.getHouseGoal()
+                if (currentGoal != null) {
+                    val looksLikeSeededProfile =
+                        (currentGoal.grossAnnualIncome == 132_000.0 && currentGoal.monthlyNetTakeHome == 7_600.0) ||
+                            (currentGoal.currentMonthlyRent == 1_950.0 && currentGoal.existingMonthlyDebts == 385.0)
+                    dao.upsertHouseGoal(
+                        currentGoal.copy(
+                            currentSavedAmount = realHouseFundBalance,
+                            grossAnnualIncome = if (looksLikeSeededProfile) realMonthlyIncome * 12.0 else currentGoal.grossAnnualIncome,
+                            monthlyNetTakeHome = if (looksLikeSeededProfile) realMonthlyIncome else currentGoal.monthlyNetTakeHome,
+                            existingMonthlyDebts = if (looksLikeSeededProfile) realDiamondMinDebts else currentGoal.existingMonthlyDebts,
+                            currentMonthlyRent = if (looksLikeSeededProfile) 0.0 else currentGoal.currentMonthlyRent,
+                            plannedMonthlyContribution = if (looksLikeSeededProfile) 0.0 else currentGoal.plannedMonthlyContribution,
+                        )
+                    )
+                }
             }
 
             val bundledCid = com.geist.homekey.network.PlaidBuildDefaults.defaultClientId()
@@ -180,6 +213,7 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                     AppSettingEntity("seeded_v1", "true"),
                     AppSettingEntity("seeded_accounts_v2", "true"),
                     AppSettingEntity("seeded_properties_v4", "true"),
+                    AppSettingEntity("purgeArtificialSampleDataV170Done", "true"),
                 )
             dao.upsertSettings(mergedSettings)
         }
