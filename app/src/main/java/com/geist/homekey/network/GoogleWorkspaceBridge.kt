@@ -404,6 +404,40 @@ object GoogleWorkspaceBridge {
         eventId
     }
 
+    /**
+     * Deletes every event previously created by HomeKey Budget (tagged with [HOMEKEY_ID:...])
+     * from the Pixel's Google Calendar provider without touching any personal/manual events.
+     */
+    fun removeAllHomeKeyEventsFromPixelCalendar(context: Context): Result<Int> = runCatching {
+        require(hasCalendarReadPermission(context) && hasCalendarWritePermission(context)) {
+            "Grant Calendar permission first."
+        }
+        val idsToDelete = mutableListOf<Long>()
+        context.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.DESCRIPTION),
+            "${CalendarContract.Events.DESCRIPTION} LIKE ?",
+            arrayOf("%[HOMEKEY_ID:%"),
+            null
+        )?.use { cur ->
+            val idIdx = cur.getColumnIndexOrThrow(CalendarContract.Events._ID)
+            val descIdx = cur.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)
+            while (cur.moveToNext()) {
+                val desc = cur.getString(descIdx).orEmpty()
+                if (desc.contains("[HOMEKEY_ID:")) {
+                    idsToDelete.add(cur.getLong(idIdx))
+                }
+            }
+        }
+        var deletedCount = 0
+        for (eventId in idsToDelete) {
+            val deleteUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+            val rows = context.contentResolver.delete(deleteUri, null, null)
+            if (rows > 0) deletedCount += rows
+        }
+        deletedCount
+    }
+
     fun openPreFilledCalendarInsertIntent(
         context: Context,
         title: String,
@@ -652,6 +686,36 @@ object GoogleWorkspaceBridge {
         resp.optString("id", "ok")
     }
 
+    /**
+     * Deletes every event previously created by HomeKey Budget (tagged with [HOMEKEY_ID:...])
+     * from the user's primary Google Calendar via REST API v3.
+     */
+    fun removeAllHomeKeyEventsViaGoogleCalendarRest(
+        accessToken: String,
+    ): Result<Int> = runCatching {
+        val q = URLEncoder.encode("HOMEKEY_ID", "UTF-8")
+        val listUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events?q=$q&maxResults=250&singleEvents=false"
+        val root = JSONObject(httpGetWithBearer(listUrl, accessToken))
+        val items = root.optJSONArray("items") ?: return@runCatching 0
+        var deletedCount = 0
+        for (i in 0 until items.length()) {
+            val ev = items.optJSONObject(i) ?: continue
+            val desc = ev.optString("description", "")
+            val id = ev.optString("id", "")
+            if (id.isNotBlank() && desc.contains("[HOMEKEY_ID:")) {
+                val encodedId = URLEncoder.encode(id, "UTF-8")
+                runCatching {
+                    httpDeleteWithBearer(
+                        "https://www.googleapis.com/calendar/v3/calendars/primary/events/$encodedId",
+                        accessToken,
+                    )
+                    deletedCount++
+                }
+            }
+        }
+        deletedCount
+    }
+
     // =========================================================================
     // 3. Multi-Account Gmail Financial Inbox & Auto-Transaction Scanner
     // =========================================================================
@@ -807,5 +871,19 @@ object GoogleWorkspaceBridge {
             throw IllegalStateException("HTTP $code: ${body.take(160)}")
         }
         return body
+    }
+
+    private fun httpDeleteWithBearer(urlStr: String, accessToken: String) {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+        }
+        val code = conn.responseCode
+        if (code !in 200..299 && code != 404 && code != 410) {
+            val body = conn.errorStream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } }.orEmpty()
+            throw IllegalStateException("HTTP $code: ${body.take(160)}")
+        }
     }
 }

@@ -436,28 +436,25 @@ fun GoogleHubSheet(
                             }
                         }
 
-                        Button(
-                            onClick = {
-                                viewModel.pushBudgetAndMilestonesToGoogleCalendar(selectedTargetCalId)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Emerald500,
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.EventAvailable, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Push Bills, HYSA Sweep & Keys Date to Calendar")
-                        }
-
                         OutlinedButton(
                             onClick = { showAddCalendarEventDialog = true },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("+ Add Open House / Lender / Bill Event")
+                            Text("Add Event Manually")
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.removeAllHomeKeyCalendarEvents(silent = false) },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = com.geist.homekey.ui.theme.CoralWarn,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Remove All HomeKey Events from Calendar")
                         }
                     }
                 }

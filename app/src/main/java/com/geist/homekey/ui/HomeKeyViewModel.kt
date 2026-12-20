@@ -441,6 +441,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     init {
         // Load offline Pixel Google Calendar immediately on launch
         refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+        // One-time v1.6.1 cleanup: remove any events HomeKey previously auto-inserted into Google Calendar
+        viewModelScope.launch(Dispatchers.IO) {
+            if (dao.getSettingValue("homeKeyCalendarCleanupV161Done") != "true") {
+                val hasPerms = GoogleWorkspaceBridge.hasCalendarReadPermission(getApplication()) &&
+                    GoogleWorkspaceBridge.hasCalendarWritePermission(getApplication())
+                if (hasPerms || dao.getAllGoogleAccounts().any { it.accessToken.isNotBlank() }) {
+                    removeAllHomeKeyCalendarEvents(silent = true)
+                    dao.upsertSetting(AppSettingEntity("homeKeyCalendarCleanupV161Done", "true"))
+                }
+            }
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             var wasOnline = false
@@ -1889,6 +1900,52 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             }
 
             setGoogleHubSyncing(false, "Grant Calendar permission (or link a Google Account) first to push budget reminders.")
+        }
+    }
+
+    /**
+     * Deletes every event previously created by HomeKey Budget ([HOMEKEY_ID:...]) from both
+     * the Pixel's local Google Calendar provider and any OAuth-linked Google Calendar API accounts,
+     * leaving all personal/manual events untouched.
+     */
+    fun removeAllHomeKeyCalendarEvents(silent: Boolean = false) {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!silent) {
+                setGoogleHubSyncing(true, "Removing all HomeKey-created events from Google Calendar…")
+            }
+            var totalRemoved = 0
+
+            if (GoogleWorkspaceBridge.hasCalendarReadPermission(appCtx) &&
+                GoogleWorkspaceBridge.hasCalendarWritePermission(appCtx)
+            ) {
+                GoogleWorkspaceBridge.removeAllHomeKeyEventsFromPixelCalendar(appCtx)
+                    .onSuccess { totalRemoved += it }
+            }
+
+            val accounts = dao.getAllGoogleAccounts().filter { it.accessToken.isNotBlank() }
+            val clientId = dao.getSettingValue("googleOAuthClientId")
+            for (acc in accounts) {
+                val fresh = CloudSyncManager.ensureFreshAccessToken(clientId, acc, appCtx)
+                if (fresh != null && fresh.accessToken.isNotBlank()) {
+                    GoogleWorkspaceBridge.removeAllHomeKeyEventsViaGoogleCalendarRest(fresh.accessToken)
+                        .onSuccess { totalRemoved += it }
+                }
+            }
+
+            dao.upsertSetting(AppSettingEntity("homeKeyCalendarCleanupV161Done", "true"))
+            refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+            val msg = if (totalRemoved > 0) {
+                "Removed $totalRemoved HomeKey event(s) from Google Calendar. Your personal events are untouched."
+            } else {
+                "No HomeKey-created events remain in Google Calendar."
+            }
+            if (!silent) {
+                setGoogleHubSyncing(false, msg)
+                postBanner(msg)
+            } else if (totalRemoved > 0) {
+                postBanner(msg)
+            }
         }
     }
 
