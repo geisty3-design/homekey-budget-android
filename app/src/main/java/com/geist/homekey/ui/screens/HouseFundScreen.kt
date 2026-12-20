@@ -125,22 +125,18 @@ fun HouseFundScreen(
             }
         }
 
-        // 1. Hero Architectural Vault Card
+        // 1. Hero Architectural Vault Card (Golden-Hour Home Photo)
         item {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                modifier = Modifier.fillMaxWidth(),
+            com.geist.homekey.ui.components.PhotoHeroCard(
+                imageRes = com.geist.homekey.R.drawable.photo_hero_home,
+                contentDescription = "Dream modern craftsman home at golden hour",
+                scrimTopAlpha = 0.40f,
+                scrimBottomAlpha = 0.91f,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Emerald950, Emerald800, Color(0xFF194B38))
-                            )
-                        )
-                        .padding(20.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -149,11 +145,11 @@ fun HouseFundScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "CASH-TO-CLOSE VAULT",
+                                text = "DIAMOND HOUSE VAULT",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Brass400,
-                                fontWeight = FontWeight.Bold,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = state.houseGoal.goalName,
                                 style = MaterialTheme.typography.titleLarge,
@@ -161,7 +157,7 @@ fun HouseFundScreen(
                             )
                         }
                         Surface(
-                            color = Color.White.copy(alpha = 0.14f),
+                            color = Color.White.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(999.dp),
                             onClick = { showEditGoalDialog = true },
                         ) {
@@ -173,19 +169,20 @@ fun HouseFundScreen(
                                     imageVector = Icons.Outlined.Edit,
                                     contentDescription = "Edit House Goal",
                                     tint = Color.White,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = "Edit Goal",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -199,24 +196,24 @@ fun HouseFundScreen(
                         )
 
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             VaultHeroStat(
-                                label = "Projected Keys Date",
+                                label = "Keys Date",
                                 value = timeline.projectedBuyMonthLabel,
-                                sub = if (timeline.monthsToGoal == 0) "100% funded!"
-                                else "${timeline.monthsToGoal} mos at ${MoneyFormat.wholeDollars(state.houseGoal.plannedMonthlyContribution)}/mo",
+                                sub = if (timeline.monthsToGoal == 0) "100% funded"
+                                else "${timeline.monthsToGoal} mos left",
                             )
                             VaultHeroStat(
-                                label = "Remaining to Close",
+                                label = "Left to Close",
                                 value = MoneyFormat.wholeDollars(cash.remainingNeeded),
-                                sub = "Target home: ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
+                                sub = "Goal ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
                             )
                             VaultHeroStat(
-                                label = "Free HYSA Interest",
+                                label = "HYSA Yield",
                                 value = "+${MoneyFormat.wholeDollars(timeline.totalHysaInterestEarned)}",
-                                sub = "Earned at ${state.houseGoal.hysaApyPercent}% APY",
+                                sub = "${state.houseGoal.hysaApyPercent}% APY",
                                 highlightBrass = true,
                             )
                         }
@@ -224,25 +221,25 @@ fun HouseFundScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Target Buy Date Pace Banner
+                    // Compact Pace Pill
                     Surface(
-                        color = Color.White.copy(alpha = 0.11f),
-                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.13f),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         val paceText = when {
                             timeline.monthsToGoal == 0 ->
-                                "Congratulations — your full down payment, closing costs, and reserve are funded!"
+                                "100% Funded — Ready to close!"
                             timeline.monthsAheadOfTarget >= 0 ->
-                                "On track! You hit keys ${timeline.monthsAheadOfTarget} mo ahead of your ${timeline.targetDateLabel} target."
+                                "Ahead by ${timeline.monthsAheadOfTarget} mo · Target ${timeline.targetDateLabel}"
                             else ->
-                                "Target ${timeline.targetDateLabel}: save ${MoneyFormat.wholeDollars(timeline.requiredMonthlyForTargetDate)}/mo (+${MoneyFormat.wholeDollars((timeline.requiredMonthlyForTargetDate - state.houseGoal.plannedMonthlyContribution).coerceAtLeast(0.0))}/mo) or test trims in Save Faster."
+                                "Need ${MoneyFormat.wholeDollars(timeline.requiredMonthlyForTargetDate)}/mo for ${timeline.targetDateLabel}"
                         }
                         Text(
                             text = paceText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.92f),
-                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White.copy(alpha = 0.95f),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         )
                     }
 

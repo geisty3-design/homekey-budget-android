@@ -156,42 +156,27 @@ fun StandingsAndAccountsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Hero "Where I Stand" Readiness Score & Net Worth Card
+        // 1. Hero "Where I Stand" Readiness Score & Net Worth Card (Editorial Keys Photo)
         item {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                modifier = Modifier.fillMaxWidth(),
+            com.geist.homekey.ui.components.PhotoHeroCard(
+                imageRes = com.geist.homekey.R.drawable.photo_hero_keys,
+                contentDescription = "Brass house keys on emerald marble",
+                scrimTopAlpha = 0.44f,
+                scrimBottomAlpha = 0.90f,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Emerald950, Emerald800, Color(0xFF194B38))
-                            )
-                        )
-                        .padding(20.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "WHERE I STAND · HOUSE READINESS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Brass400,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "${report.readinessScore} / 100 · ${report.readinessTierLabel}",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
+                        com.geist.homekey.ui.components.DataSourcePill(
+                            isLiveLinked = linkedPlaidItems.isNotEmpty(),
+                        )
                         if (linkedPlaidItems.isNotEmpty()) {
                             Surface(
                                 color = Color.White.copy(alpha = 0.16f),
@@ -200,63 +185,71 @@ fun StandingsAndAccountsScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Refresh,
                                         contentDescription = "Sync Plaid",
                                         tint = Color.White,
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(15.dp),
                                     )
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = if (state.cloudState.isBankSyncing) "Syncing..." else "Sync Plaid",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = if (state.cloudState.isBankSyncing) "Syncing…" else "Sync",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(14.dp))
+
+                    Text(
+                        text = "HOUSE READINESS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Brass400,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${report.readinessScore} / 100 · ${report.readinessTierLabel}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                    )
+
+                    Spacer(Modifier.height(12.dp))
                     LinearProgressIndicator(
                         progress = { (report.readinessScore / 100f).coerceIn(0f, 1f) },
                         color = Brass400,
-                        trackColor = Color.White.copy(alpha = 0.16f),
+                        trackColor = Color.White.copy(alpha = 0.20f),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
+                            .height(7.dp)
                             .clip(RoundedCornerShape(999.dp)),
                     )
 
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = report.readinessActionHeadline,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.90f),
-                    )
-
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(18.dp))
 
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         StandingsHeroMetric(
-                            label = "Liquid Cash",
+                            label = "Diamond Cash",
                             value = MoneyFormat.wholeDollars(report.totalLiquidCash),
-                            sub = "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} in House HYSA",
+                            sub = "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} vault",
                         )
                         StandingsHeroMetric(
-                            label = "Total Debt",
+                            label = "Debt",
                             value = MoneyFormat.wholeDollars(report.totalDebt),
-                            sub = if (report.creditUtilizationPercent > 0) "${String.format(Locale.US, "%.0f%%", report.creditUtilizationPercent)} card util" else "Cards + Loans",
+                            sub = if (report.creditUtilizationPercent > 0) "${String.format(Locale.US, "%.0f%%", report.creditUtilizationPercent)} util" else "Tracked",
                         )
                         StandingsHeroMetric(
                             label = "Net Worth",
                             value = MoneyFormat.wholeDollars(report.netWorth),
-                            sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo safety buffer",
+                            sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo reserve",
                             highlightBrass = true,
                         )
                     }
@@ -283,15 +276,15 @@ fun StandingsAndAccountsScreen(
                     modifier = Modifier.padding(18.dp),
                 ) {
                     Text(
-                        text = "Link Your Accounts with Plaid",
+                        text = "Connect Diamond Accounts",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = if (linkedPlaidItems.isNotEmpty()) {
-                            "Plaid active (${linkedPlaidItems.size} institution${if (linkedPlaidItems.size == 1) "" else "s"}: ${linkedPlaidItems.joinToString { it.institutionName }}). Balances & transactions sync via Plaid /transactions/sync."
+                            "Plaid linked: ${linkedPlaidItems.joinToString { it.institutionName }}"
                         } else {
-                            "Connect your checking, HYSA, credit cards & loans securely via official Plaid Link, import CSV/OFX bank downloads, or auto-capture Google Wallet purchases on your Pixel 10 Pro XL."
+                            "Showing sample Diamond balances until you link via Plaid or CSV/OFX."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

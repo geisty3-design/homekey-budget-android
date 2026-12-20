@@ -82,13 +82,15 @@ fun MortgageScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Monthly PITI Hero Card
+        // 1. Monthly PITI Hero Card (Editorial Sunlit Living Room Photo)
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
+            com.geist.homekey.ui.components.PhotoHeroCard(
+                imageRes = com.geist.homekey.R.drawable.photo_hero_living,
+                contentDescription = "Sunlit modern living room interior",
+                scrimTopAlpha = 0.40f,
+                scrimBottomAlpha = 0.90f,
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -96,63 +98,77 @@ fun MortgageScreen(
                     ) {
                         Column {
                             Text(
-                                text = "ESTIMATED MONTHLY PITI PAYMENT",
+                                text = "EST. MONTHLY PITI",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
+                                color = com.geist.homekey.ui.theme.Brass400,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "${MoneyFormat.wholeDollars(m.totalMonthlyPayment)}/mo",
                                 style = MaterialTheme.typography.displaySmall,
+                                color = androidx.compose.ui.graphics.Color.White,
                             )
                         }
                         FilledTonalButton(
                             onClick = { viewModel.fetchLiveMortgageRates(applyImmediately = true) },
                             enabled = !state.cloudState.fetchingRates,
+                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
+                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            ),
                         ) {
-                            Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (state.cloudState.fetchingRates) "Pulling..." else "Live US Rate")
+                            Text(if (state.cloudState.fetchingRates) "Syncing…" else "Live Rate")
                         }
                     }
 
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "${MoneyFormat.wholeDollars(m.loanPrincipal)} loan · ${String.format(Locale.US, "%.2f%%", m.interestRatePercent)} (${m.termYears}-Yr Fixed) · ${m.downPaymentPercent.toInt()}% down",
+                        text = "${MoneyFormat.wholeDollars(m.loanPrincipal)} · ${String.format(Locale.US, "%.2f%%", m.interestRatePercent)} (${m.termYears}Y) · ${m.downPaymentPercent.toInt()}% down",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
                     )
 
                     val cachedRateDate = state.settings["cachedLiveRateDate"].orEmpty()
                     if (cachedRateDate.isNotBlank()) {
                         Text(
-                            text = "Freddie Mac PMMS benchmark synced ($cachedRateDate)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Emerald500,
+                            text = "Freddie Mac benchmark · $cachedRateDate",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = com.geist.homekey.ui.theme.Brass400,
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
 
                     Spacer(Modifier.height(14.dp))
-                    StackedPaymentBar(
-                        principalInterest = m.monthlyPrincipalAndInterest,
-                        propertyTax = m.monthlyPropertyTax,
-                        insurance = m.monthlyHomeInsurance,
-                        pmi = m.monthlyPmi,
-                        hoa = m.monthlyHoa,
-                    )
+                    Surface(
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        androidx.compose.foundation.layout.Box(modifier = Modifier.padding(12.dp)) {
+                            StackedPaymentBar(
+                                principalInterest = m.monthlyPrincipalAndInterest,
+                                propertyTax = m.monthlyPropertyTax,
+                                insurance = m.monthlyHomeInsurance,
+                                pmi = m.monthlyPmi,
+                                hoa = m.monthlyHoa,
+                            )
+                        }
+                    }
 
                     if (m.monthlyPmi > 0.5) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         Surface(
-                            color = CoralWarn.copy(alpha = 0.12f),
+                            color = CoralWarn.copy(alpha = 0.24f),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "PMI adds ${MoneyFormat.wholeDollars(m.monthlyPmi)}/mo for ~${m.monthsUntilPmiDrops} months until 80% LTV. Reaching 20% down (${MoneyFormat.wholeDollars(m.homePrice * 0.20)}) removes PMI immediately!",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(11.dp),
+                                text = "PMI: +${MoneyFormat.wholeDollars(m.monthlyPmi)}/mo · Drops at 20% down (${MoneyFormat.wholeDollars(m.homePrice * 0.20)})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             )
                         }
                     }

@@ -148,9 +148,9 @@ fun DiamondGuardrailShieldCard(
 
             Text(
                 text = if (scope.diamondOnlyMode) {
-                    "HomeKey strictly ignores any cash, income, savings, or alert that is NOT in your enabled Diamond account(s). Toggle individual Diamond sub-accounts on/off below."
+                    "Non-Diamond cash & income are ignored."
                 } else {
-                    "All enabled accounts are currently counted. Turn ON to strictly exclude non-Diamond money."
+                    "All enabled accounts currently counted."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,7 +163,7 @@ fun DiamondGuardrailShieldCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Shielded: ${MoneyFormat.wholeDollars(scope.excludedNonDiamondCashTotal)} in excluded/non-Diamond cash is NOT counted in your budget or house fund.",
+                        text = "Shielded: ${MoneyFormat.wholeDollars(scope.excludedNonDiamondCashTotal)} excluded",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -201,7 +201,7 @@ fun ZillowRedfinShortlistSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
                 Row(
@@ -213,7 +213,7 @@ fun ZillowRedfinShortlistSection(
                         Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = Emerald500)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Zillow / Redfin House Shortlist",
+                            text = "House Shortlist",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -228,7 +228,7 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Tip: In Zillow, Redfin, or Realtor.com on your Pixel 10 Pro XL, tap Share → HomeKey Budget! Every home is graded A+ to F strictly against your Diamond Vault cash (${MoneyFormat.wholeDollars(state.houseGoal.currentSavedAmount)}) and DTI.",
+                    text = "Share from Zillow or Redfin → graded against ${MoneyFormat.wholeDollars(state.houseGoal.currentSavedAmount)} Diamond vault.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -332,52 +332,117 @@ private fun EvaluatedPropertyCard(
         else -> CoralWarn
     }
     val prop = eval.property
+    val photoRes = when {
+        prop.id == "prop_sample_1" -> com.geist.homekey.R.drawable.photo_prop_colonial
+        prop.id == "prop_sample_2" -> com.geist.homekey.R.drawable.photo_prop_modern
+        (prop.id.hashCode() and 1) == 0 -> com.geist.homekey.R.drawable.photo_prop_colonial
+        else -> com.geist.homekey.R.drawable.photo_hero_home
+    }
 
     Card(
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(16.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Full-bleed architectural listing photo
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
             ) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(id = photoRes),
+                    contentDescription = prop.address,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(176.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.10f),
+                                    Color.Transparent,
+                                    Emerald950.copy(alpha = 0.84f),
+                                )
+                            )
+                        )
+                )
+                // Floating Grade Pill
                 Surface(
                     color = gradeColor,
                     shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp),
                 ) {
                     Text(
                         text = eval.letterGrade,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                // Floating Edit / Delete Actions
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                ) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.48f),
+                        shape = CircleShape,
+                        onClick = onEdit,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = "Edit",
+                            tint = Color.White,
+                            modifier = Modifier.padding(7.dp).size(16.dp),
+                        )
+                    }
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.48f),
+                        shape = CircleShape,
+                        onClick = onDelete,
+                    ) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = "Delete",
+                            tint = Color(0xFFFFB4AB),
+                            modifier = Modifier.padding(7.dp).size(16.dp),
+                        )
+                    }
+                }
+                // Price + Address overlaid cleanly on bottom scrim
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
                     Text(
-                        text = prop.address,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        text = MoneyFormat.wholeDollars(prop.askingPrice),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
                     )
                     Text(
-                        text = "${MoneyFormat.wholeDollars(prop.askingPrice)} · ${prop.bedrooms} bd · ${prop.bathrooms} ba · ${prop.sqft} sqft",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "${prop.address}  ·  ${prop.bedrooms} bd · ${prop.bathrooms} ba · ${prop.sqft} sqft",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.90f),
                     )
-                }
-                IconButton(onClick = onEdit, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "Edit", modifier = Modifier.size(17.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", tint = CoralWarn, modifier = Modifier.size(17.dp))
                 }
             }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(16.dp),
+            ) {
 
             Text(
                 text = eval.verdictHeadline,
@@ -444,6 +509,7 @@ private fun EvaluatedPropertyCard(
                         Text("Listing")
                     }
                 }
+            }
             }
         }
     }

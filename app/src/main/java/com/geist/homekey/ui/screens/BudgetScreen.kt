@@ -117,13 +117,15 @@ fun BudgetScreen(
             }
         }
 
-        // 2. House-First Safe-to-Spend Hero Card
+        // 2. House-First Safe-to-Spend Hero Card (Editorial Morning Planning Photo)
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
+            com.geist.homekey.ui.components.PhotoHeroCard(
+                imageRes = com.geist.homekey.R.drawable.photo_hero_budget,
+                contentDescription = "Morning espresso and planning journal",
+                scrimTopAlpha = 0.42f,
+                scrimBottomAlpha = 0.90f,
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -131,74 +133,107 @@ fun BudgetScreen(
                     ) {
                         Column {
                             Text(
-                                text = "SAFE-TO-SPEND AFTER HOUSE SAVINGS",
+                                text = "DIAMOND SAFE-TO-SPEND",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
+                                color = com.geist.homekey.ui.theme.Brass400,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = MoneyFormat.wholeDollars(summary.safeToSpendRemaining),
                                 style = MaterialTheme.typography.displaySmall,
-                                color = if (summary.safeToSpendRemaining >= 0) MaterialTheme.colorScheme.onSurface else CoralWarn,
+                                color = if (summary.safeToSpendRemaining >= 0) {
+                                    androidx.compose.ui.graphics.Color.White
+                                } else {
+                                    CoralWarn
+                                },
                             )
                         }
                         Surface(
-                            color = Emerald500.copy(alpha = 0.14f),
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(16.dp),
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.End,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                             ) {
                                 Text(
                                     text = "${MoneyFormat.wholeDollars(summary.dailySafeAllowance)}/day",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = Emerald500,
+                                    color = com.geist.homekey.ui.theme.Brass400,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 Text(
                                     text = "${summary.daysRemainingInMonth} days left",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.80f),
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        MiniBudgetStat("Net Income", MoneyFormat.wholeDollars(summary.effectiveMonthlyIncome))
-                        MiniBudgetStat(
-                            "House Locked",
-                            MoneyFormat.wholeDollars(maxOf(summary.plannedHouseContribution, summary.houseDepositsThisMonth)),
-                            highlight = true,
-                        )
-                        MiniBudgetStat("Spent", MoneyFormat.wholeDollars(summary.totalSpentThisMonth))
+                        Column {
+                            Text("INCOME", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                            Text(MoneyFormat.wholeDollars(summary.effectiveMonthlyIncome), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        Column {
+                            Text("HOUSE LOCKED", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                            Text(MoneyFormat.wholeDollars(maxOf(summary.plannedHouseContribution, summary.houseDepositsThisMonth)), style = MaterialTheme.typography.titleSmall, color = com.geist.homekey.ui.theme.Brass400, fontWeight = FontWeight.Bold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("SPENT", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                            Text(MoneyFormat.wholeDollars(summary.totalSpentThisMonth), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                        }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     // 50 / 30 / 20 Breakdown Chips
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        AllocationPill(
-                            label = "Needs ${MoneyFormat.wholeDollars(summary.needsSpent)}",
+                        Surface(
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),
-                        )
-                        AllocationPill(
-                            label = "Wants ${MoneyFormat.wholeDollars(summary.wantsSpent)}",
+                        ) {
+                            Text(
+                                text = "Needs ${MoneyFormat.wholeDollars(summary.needsSpent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),
-                        )
-                        AllocationPill(
-                            label = "Debt ${MoneyFormat.wholeDollars(summary.debtSpent)}",
+                        ) {
+                            Text(
+                                text = "Wants ${MoneyFormat.wholeDollars(summary.wantsSpent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f),
-                        )
+                        ) {
+                            Text(
+                                text = "Debt ${MoneyFormat.wholeDollars(summary.debtSpent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            )
+                        }
                     }
 
                     if (summary.unspentCategorySurplus >= 50.0) {
