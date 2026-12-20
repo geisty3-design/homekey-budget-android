@@ -367,7 +367,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             eligibleTransactions = eligibleTxs,
             diamondCheckingBalance = diamondCheckingCash,
             plannedMonthlyHouseContribution = effectiveGoal.plannedMonthlyContribution,
-            remainingCashToCloseGap = cash.remainingGap,
+            remainingCashToCloseGap = cash.remainingNeeded,
         )
         val paycheckPlan = HomeBuyerPowerTools.computePaycheckSplitAndRollover(
             goal = effectiveGoal,

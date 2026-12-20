@@ -707,7 +707,7 @@ object HomeBuyerPowerTools {
 
         val postClosingReserve = max(
             diamondEmergencyAndChecking + goal.moveInReserveAmount,
-            (totalDiamondLiquid - cashToClose.downPaymentAmount - cashToClose.closingCostsAmount).coerceAtLeast(0.0)
+            (totalDiamondLiquid - cashToClose.downPaymentDollars - cashToClose.closingCostsDollars).coerceAtLeast(0.0)
         )
         val monthlyCoreBurn = (allInHousing + nonRentNeeds).coerceAtLeast(1.0)
         val postClosingMonths = postClosingReserve / monthlyCoreBurn
