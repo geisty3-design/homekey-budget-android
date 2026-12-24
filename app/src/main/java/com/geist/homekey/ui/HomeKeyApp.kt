@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Visibility
@@ -79,6 +80,7 @@ import com.geist.homekey.BuildConfig
 import com.geist.homekey.network.AppUpdater
 import com.geist.homekey.ui.components.OnlineSyncStatusPill
 import com.geist.homekey.ui.screens.BudgetScreen
+import com.geist.homekey.ui.screens.CheckbookScreen
 import com.geist.homekey.ui.screens.CloudVaultSheet
 import com.geist.homekey.ui.screens.GoogleHubSheet
 import com.geist.homekey.ui.screens.HouseFundScreen
@@ -177,7 +179,7 @@ fun HomeKeyApp(
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 Text(
-                                    text = "House Budget · v${BuildConfig.VERSION_NAME}",
+                                    text = "Money & Home · v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -205,13 +207,13 @@ fun HomeKeyApp(
                             )
                             HeaderCircleAction(
                                 icon = Icons.Outlined.CalendarMonth,
-                                contentDescription = "Gmail Accounts & Google Calendar",
+                                contentDescription = "Gmail & Google Calendar",
                                 highlightGold = false,
                                 onClick = { googleHubSubTab = "accounts" },
                             )
                             HeaderCircleAction(
                                 icon = Icons.Outlined.SystemUpdate,
-                                contentDescription = "OTA Auto-Update & Sync",
+                                contentDescription = "App Updates",
                                 highlightGold = updateAvailable,
                                 onClick = {
                                     showOtaUpdateDialog = true
@@ -222,7 +224,7 @@ fun HomeKeyApp(
                             )
                             HeaderCircleAction(
                                 icon = Icons.Outlined.Settings,
-                                contentDescription = "Cloud Vault & Settings",
+                                contentDescription = "Settings & Backup",
                                 highlightGold = false,
                                 onClick = { showCloudVaultSheet = true },
                             )
@@ -255,7 +257,7 @@ fun HomeKeyApp(
                                         modifier = Modifier.size(17.dp),
                                     )
                                     Text(
-                                        text = "Update ${latestRelease.tagName} ready to install",
+                                        text = "Update ${latestRelease.tagName} ready",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = Emerald950,
                                         fontWeight = FontWeight.Bold,
@@ -285,7 +287,7 @@ fun HomeKeyApp(
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = {
                     Text(
-                        text = if (state.activeTab == AppTab.HOME_FUND) "House $" else "Log",
+                        text = if (state.activeTab == AppTab.HOME_FUND) "Set Aside" else "Add",
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -298,26 +300,26 @@ fun HomeKeyApp(
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.STANDINGS,
                     onClick = { viewModel.selectTab(AppTab.STANDINGS) },
-                    icon = { Icon(Icons.Outlined.Insights, contentDescription = "Standings") },
-                    label = { Text("Standings") },
+                    icon = { Icon(Icons.Outlined.Insights, contentDescription = "Overview") },
+                    label = { Text("Overview") },
                 )
                 NavigationBarItem(
-                    selected = state.activeTab == AppTab.HOME_FUND,
-                    onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
-                    icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home") },
-                    label = { Text("Home") },
+                    selected = state.activeTab == AppTab.CHECKBOOK,
+                    onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
+                    icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
+                    label = { Text("Checkbook") },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.BUDGET,
                     onClick = { viewModel.selectTab(AppTab.BUDGET) },
-                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
-                    label = { Text("Budget") },
+                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Spending") },
+                    label = { Text("Spending") },
                 )
                 NavigationBarItem(
-                    selected = state.activeTab == AppTab.SIMULATOR,
-                    onClick = { viewModel.selectTab(AppTab.SIMULATOR) },
-                    icon = { Icon(Icons.Outlined.AutoGraph, contentDescription = "Faster") },
-                    label = { Text("Faster") },
+                    selected = state.activeTab == AppTab.HOME_FUND || state.activeTab == AppTab.SIMULATOR,
+                    onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
+                    icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home Goal") },
+                    label = { Text("Home Goal") },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.MORTGAGE,
@@ -372,6 +374,12 @@ fun HomeKeyApp(
                         state = state,
                         viewModel = viewModel,
                         onOpenGoogleHub = { tab -> googleHubSubTab = tab },
+                        onOpenSetAside = { activeQuickLogType = "HOUSE_DEPOSIT" },
+                    )
+                    AppTab.CHECKBOOK -> CheckbookScreen(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenQuickLog = { activeQuickLogType = it },
                     )
                     AppTab.HOME_FUND -> HouseFundScreen(
                         state = state,
@@ -499,7 +507,7 @@ private fun OtaAutoUpdateDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         title = {
             Text(
-                text = "OTA Auto-Update & Sync",
+                text = "App Updates",
                 fontWeight = FontWeight.ExtraBold,
             )
         },
@@ -519,7 +527,7 @@ private fun OtaAutoUpdateDialog(
                 }
 
                 Text(
-                    text = "Checks GitHub Releases automatically on launch and installs signed Pixel updates in-place while preserving Room SQLite, linked banks & Google Drive sync.",
+                    text = "Installs signed updates directly while keeping all your linked accounts and history intact.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -553,7 +561,7 @@ private fun OtaAutoUpdateDialog(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Text(
-                            text = "Release Notes (${latest.tagName}):\n${latest.releaseNotes}",
+                            text = "What's new in ${latest.tagName}:\n${latest.releaseNotes}",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(12.dp),
@@ -605,7 +613,7 @@ private fun OtaAutoUpdateDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Finish Installing Downloaded Update",
+                            text = "Finish Installing Update",
                             fontWeight = FontWeight.ExtraBold,
                         )
                     }
@@ -619,7 +627,7 @@ private fun OtaAutoUpdateDialog(
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Refresh Live Bank Feeds & US Rates")
+                    Text("Sync Accounts & Mortgage Rates")
                 }
             }
         },
@@ -679,9 +687,9 @@ private fun QuickLogBottomSheet(
         ) {
             Text(
                 text = when (type) {
-                    "HOUSE_DEPOSIT" -> "Add to House Savings Fund"
-                    "INCOME" -> "Log Paycheck / Income"
-                    else -> "Quick Log Expense"
+                    "HOUSE_DEPOSIT" -> "Set Money Aside"
+                    "INCOME" -> "Add Income"
+                    else -> "Add Expense"
                 },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
@@ -690,7 +698,7 @@ private fun QuickLogBottomSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     "EXPENSE" to "Expense",
-                    "HOUSE_DEPOSIT" to "House Deposit",
+                    "HOUSE_DEPOSIT" to "Set Aside",
                     "INCOME" to "Income",
                 ).forEach { (k, label) ->
                     FilterChip(
@@ -713,7 +721,7 @@ private fun QuickLogBottomSheet(
             val quickChips = if (type == "EXPENSE") {
                 listOf(10, 25, 50, 100, 250)
             } else {
-                listOf(100, 250, 500, 1000, 1450)
+                listOf(100, 250, 500, 1000, 1500)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 quickChips.forEach { addAmt ->
@@ -734,9 +742,9 @@ private fun QuickLogBottomSheet(
                 label = {
                     Text(
                         when (type) {
-                            "HOUSE_DEPOSIT" -> "Description (e.g. Paycheck Sweep, Tax Refund)"
-                            "INCOME" -> "Income Source (e.g. Paycheck, Side Gig)"
-                            else -> "Merchant / Item (e.g. Trader Joe's, Coffee)"
+                            "HOUSE_DEPOSIT" -> "Label (e.g. Payday set-aside)"
+                            "INCOME" -> "Source (e.g. Paycheck)"
+                            else -> "Where / What (e.g. Groceries, Electric)"
                         }
                     )
                 },
@@ -759,13 +767,13 @@ private fun QuickLogBottomSheet(
                     }
                 }
             } else if (type == "HOUSE_DEPOSIT") {
-                Text("Deposit Source", style = MaterialTheme.typography.labelLarge)
+                Text("Type", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
-                        "MONTHLY_CONTRIBUTION" to "Monthly Transfer",
-                        "BUDGET_SWEEP" to "Budget Surplus",
-                        "WINDFALL" to "Bonus / Tax Refund",
-                        "HYSA_INTEREST" to "HYSA Interest",
+                        "MONTHLY_CONTRIBUTION" to "Regular Set-Aside",
+                        "BUDGET_SWEEP" to "Leftover Budget",
+                        "WINDFALL" to "Bonus / Refund",
+                        "HYSA_INTEREST" to "Interest",
                     ).forEach { (k, lbl) ->
                         FilterChip(
                             selected = depositSource == k,
@@ -780,16 +788,16 @@ private fun QuickLogBottomSheet(
                 OutlinedTextField(
                     value = dateIso,
                     onValueChange = { dateIso = it },
-                    label = { Text("Date (YYYY-MM-DD)") },
+                    label = { Text("Date") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Optional Note") },
+                    label = { Text("Check # or memo") },
                     singleLine = true,
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(1.25f),
                 )
             }
 
@@ -806,9 +814,9 @@ private fun QuickLogBottomSheet(
             ) {
                 Text(
                     text = when (type) {
-                        "HOUSE_DEPOSIT" -> "Add to House Vault"
+                        "HOUSE_DEPOSIT" -> "Save Set-Aside"
                         "INCOME" -> "Save Income"
-                        else -> "Save Expense"
+                        else -> "Save Entry"
                     },
                     fontWeight = FontWeight.ExtraBold,
                 )

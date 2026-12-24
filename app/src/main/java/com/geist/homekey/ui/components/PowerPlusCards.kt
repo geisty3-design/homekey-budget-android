@@ -105,7 +105,7 @@ fun DiamondPaydayTransferPlannerCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "SAFE TO MOVE · DIAMOND",
+                        text = "READY TO SET ASIDE",
                         style = MaterialTheme.typography.labelMedium,
                         color = Emerald500,
                     )
@@ -125,7 +125,7 @@ fun DiamondPaydayTransferPlannerCard(
                     ) {
                         Icon(Icons.Outlined.Savings, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Move to Vault")
+                        Text("Set Aside")
                     }
                 }
             }
@@ -139,8 +139,8 @@ fun DiamondPaydayTransferPlannerCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 MiniStatChip("Checking", fmt(plan.diamondCheckingAvailable), Modifier.weight(1f))
-                MiniStatChip("Bills Due (${plan.upcomingBillsCount})", fmt(plan.upcomingBillsBeforeNextPayday), Modifier.weight(1f))
-                MiniStatChip("Payday", "${plan.daysUntilNextPayday}d", Modifier.weight(1f))
+                MiniStatChip("Upcoming Bills (${plan.upcomingBillsCount})", fmt(plan.upcomingBillsBeforeNextPayday), Modifier.weight(1f))
+                MiniStatChip("Next Payday", "${plan.daysUntilNextPayday}d", Modifier.weight(1f))
             }
         }
     }
@@ -183,7 +183,7 @@ fun AutoDetectedRecurringBillsCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, tint = Emerald500, modifier = Modifier.size(19.dp))
                 Text(
-                    text = "Detected Recurring Bills (${candidates.size})",
+                    text = "Recurring Charges Found (${candidates.size})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -215,7 +215,7 @@ fun AutoDetectedRecurringBillsCard(
                         )
                         Spacer(Modifier.width(8.dp))
                         FilledTonalButton(onClick = { onTrackCandidate(cand) }) {
-                            Text("+ Track")
+                            Text("+ Add")
                         }
                     }
                 }
@@ -254,7 +254,7 @@ fun MerchantRulesCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Merchant Rules (${rules.size})",
+                    text = "Auto-Rename Places (${rules.size})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -447,16 +447,16 @@ fun PaClosingAndBuydownCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(18.dp),
         ) {
-            Text("PA Transfer Tax & 2-1 Buydown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Closing Costs & Rate Buydown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                MiniStatChip("Buyer Tax (${String.format(Locale.US, "%.1f%%", transferTaxPct)})", MoneyFormat.wholeDollars(report.buyerTransferTaxDollars), Modifier.weight(1f))
+                MiniStatChip("Transfer Tax (${String.format(Locale.US, "%.1f%%", transferTaxPct)})", MoneyFormat.wholeDollars(report.buyerTransferTaxDollars), Modifier.weight(1f))
                 MiniStatChip("Title & Lender", MoneyFormat.wholeDollars(report.titleAndLenderFeesDollars), Modifier.weight(1f))
                 MiniStatChip("Net Close", MoneyFormat.wholeDollars(report.netCashToCloseAfterAssist), Modifier.weight(1f))
             }
 
             Column {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Seller Assist / Price Cut", style = MaterialTheme.typography.labelSmall)
+                    Text("Seller Credit vs. Price Cut", style = MaterialTheme.typography.labelSmall)
                     Text(MoneyFormat.wholeDollars(sellerAssist), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
                 Slider(
@@ -510,8 +510,8 @@ fun LoanEstimateComparatorCard(
         HomeKeyPowerPlusEngine.compareLenderQuotes(
             loanPrincipal = m.loanPrincipal,
             termYears = m.termYears,
-            quoteA = LenderQuoteInput("Diamond CU", rateA.toDoubleOrNull() ?: m.interestRatePercent, feeA.toDoubleOrNull() ?: 0.0, 0.0),
-            quoteB = LenderQuoteInput("Lender B", rateB.toDoubleOrNull() ?: m.interestRatePercent, feeB.toDoubleOrNull() ?: 0.0, 0.0),
+            quoteA = LenderQuoteInput("Quote A", rateA.toDoubleOrNull() ?: m.interestRatePercent, feeA.toDoubleOrNull() ?: 0.0, 0.0),
+            quoteB = LenderQuoteInput("Quote B", rateB.toDoubleOrNull() ?: m.interestRatePercent, feeB.toDoubleOrNull() ?: 0.0, 0.0),
         )
     }
 
@@ -524,18 +524,18 @@ fun LoanEstimateComparatorCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(18.dp),
         ) {
-            Text("Loan-Estimate Quote Checker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Compare Lender Quotes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = rateA, onValueChange = { rateA = it }, label = { Text("A Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = feeA, onValueChange = { feeA = it }, label = { Text("A Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = rateA, onValueChange = { rateA = it }, label = { Text("Quote A Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = feeA, onValueChange = { feeA = it }, label = { Text("Quote A Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = rateB, onValueChange = { rateB = it }, label = { Text("B Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = feeB, onValueChange = { feeB = it }, label = { Text("B Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = rateB, onValueChange = { rateB = it }, label = { Text("Quote B Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = feeB, onValueChange = { feeB = it }, label = { Text("Quote B Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                MiniStatChip("A P&I", "${MoneyFormat.wholeDollars(comp.lenderAMonthlyPi)}/mo", Modifier.weight(1f))
-                MiniStatChip("B P&I", "${MoneyFormat.wholeDollars(comp.lenderBMonthlyPi)}/mo", Modifier.weight(1f))
+                MiniStatChip("Quote A", "${MoneyFormat.wholeDollars(comp.lenderAMonthlyPi)}/mo", Modifier.weight(1f))
+                MiniStatChip("Quote B", "${MoneyFormat.wholeDollars(comp.lenderBMonthlyPi)}/mo", Modifier.weight(1f))
                 MiniStatChip("Break-Even", comp.breakEvenMonths?.let { "${it} mo" } ?: "Now", Modifier.weight(1f))
             }
             Surface(color = Emerald500.copy(alpha = 0.14f), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -546,7 +546,7 @@ fun LoanEstimateComparatorCard(
 }
 
 // ============================================================================
-// 7. 1-TAP PDF LENDER & REALTOR READINESS PACKET (Standings Screen)
+// 7. 1-TAP PDF PRE-APPROVAL SUMMARY (Overview Screen)
 // ============================================================================
 
 @Composable
@@ -567,9 +567,9 @@ fun LenderPacketExportCard(
             modifier = Modifier.padding(16.dp).fillMaxWidth(),
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Lender & Realtor Packet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Pre-Approval Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    text = if (privacyBlur) "PDF with balances hidden" else "1-page offline PDF summary",
+                    text = if (privacyBlur) "Share PDF with balances hidden" else "Share 1-page PDF with lender or agent",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -578,14 +578,14 @@ fun LenderPacketExportCard(
             Button(
                 onClick = {
                     HomeKeyPdfExporter.exportAndShareReadinessPacket(context, state, hideExactBalances = privacyBlur)
-                        .onSuccess { onResultMessage("PDF packet ready to share!") }
+                        .onSuccess { onResultMessage("PDF summary ready to share!") }
                         .onFailure { onResultMessage("PDF export failed: ${it.message}") }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Emerald950, contentColor = Brass400),
             ) {
                 Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
-                Text("Export PDF")
+                Text("Share PDF")
             }
         }
     }

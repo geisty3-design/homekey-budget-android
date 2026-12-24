@@ -83,6 +83,35 @@ fun HouseFundScreen(
         }
     }
 
+    if (homeSection == "faster") {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                androidx.compose.material3.FilterChip(
+                    selected = false,
+                    onClick = { homeSection = "vault" },
+                    label = { Text("Savings") },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = false,
+                    onClick = { homeSection = "shortlist" },
+                    label = { Text("Saved Homes (${state.evaluatedProperties.size})") },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = true,
+                    onClick = { homeSection = "faster" },
+                    label = { Text("Save Faster", fontWeight = FontWeight.Bold) },
+                )
+            }
+            SimulatorScreen(state = state, viewModel = viewModel)
+        }
+        return
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -98,7 +127,7 @@ fun HouseFundScreen(
                     onClick = { homeSection = "vault" },
                     label = {
                         Text(
-                            text = "Diamond House Vault",
+                            text = "Savings",
                             fontWeight = if (homeSection == "vault") FontWeight.Bold else FontWeight.Normal,
                         )
                     },
@@ -108,10 +137,15 @@ fun HouseFundScreen(
                     onClick = { homeSection = "shortlist" },
                     label = {
                         Text(
-                            text = "Zillow / Redfin Shortlist (${state.evaluatedProperties.size})",
+                            text = "Saved Homes (${state.evaluatedProperties.size})",
                             fontWeight = if (homeSection == "shortlist") FontWeight.Bold else FontWeight.Normal,
                         )
                     },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = false,
+                    onClick = { homeSection = "faster" },
+                    label = { Text("Save Faster") },
                 )
             }
         }
@@ -152,7 +186,7 @@ fun HouseFundScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "DIAMOND HOUSE VAULT",
+                                text = "HOME SAVINGS",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Brass400,
                             )
@@ -174,7 +208,7 @@ fun HouseFundScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "Edit House Goal",
+                                    contentDescription = "Edit Home Goal",
                                     tint = Color.White,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -208,18 +242,18 @@ fun HouseFundScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             VaultHeroStat(
-                                label = "Keys Date",
+                                label = "Timeline",
                                 value = timeline.projectedBuyMonthLabel,
                                 sub = if (timeline.monthsToGoal == 0) "100% funded"
                                 else "${timeline.monthsToGoal} mos left",
                             )
                             VaultHeroStat(
-                                label = "Left to Close",
+                                label = "Still Needed",
                                 value = MoneyFormat.maskableWhole(cash.remainingNeeded, privacyBlur),
-                                sub = "Goal ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
+                                sub = "Home ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
                             )
                             VaultHeroStat(
-                                label = "HYSA Yield",
+                                label = "Interest Earned",
                                 value = if (privacyBlur) "••••" else "+${MoneyFormat.wholeDollars(timeline.totalHysaInterestEarned)}",
                                 sub = "${state.houseGoal.hysaApyPercent}% APY",
                                 highlightBrass = true,
@@ -237,11 +271,11 @@ fun HouseFundScreen(
                     ) {
                         val paceText = when {
                             timeline.monthsToGoal == 0 ->
-                                "100% Funded — Ready to close!"
+                                "Fully funded — ready when you are"
                             timeline.monthsAheadOfTarget >= 0 ->
-                                "Ahead by ${timeline.monthsAheadOfTarget} mo · Target ${timeline.targetDateLabel}"
+                                "${timeline.monthsAheadOfTarget} mo ahead of ${timeline.targetDateLabel}"
                             else ->
-                                "Need ${MoneyFormat.wholeDollars(timeline.requiredMonthlyForTargetDate)}/mo for ${timeline.targetDateLabel}"
+                                "Set aside ${MoneyFormat.wholeDollars(timeline.requiredMonthlyForTargetDate)}/mo to hit ${timeline.targetDateLabel}"
                         }
                         Text(
                             text = paceText,
@@ -267,10 +301,10 @@ fun HouseFundScreen(
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Add Deposit", fontWeight = FontWeight.Bold)
+                            Text("Set Aside", fontWeight = FontWeight.Bold)
                         }
                         FilledTonalButton(
-                            onClick = { viewModel.selectTab(AppTab.SIMULATOR) },
+                            onClick = { homeSection = "faster" },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = Color.White.copy(alpha = 0.16f),
                                 contentColor = Color.White,
@@ -299,7 +333,7 @@ fun HouseFundScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Real Cash-to-Close Blueprint",
+                            text = "Upfront Cash Breakdown",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Surface(
@@ -307,7 +341,7 @@ fun HouseFundScreen(
                             shape = RoundedCornerShape(999.dp),
                         ) {
                             Text(
-                                text = if (cash.avoidsPmi) "No PMI (20%+ Down)" else "PMI Active (<20% Down)",
+                                text = if (cash.avoidsPmi) "No PMI (20%+)" else "PMI (<20% Down)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (cash.avoidsPmi) Emerald500 else Brass500,
                                 fontWeight = FontWeight.Bold,

@@ -134,7 +134,7 @@ fun BudgetScreen(
                     ) {
                         Column {
                             Text(
-                                text = "DIAMOND SAFE-TO-SPEND",
+                                text = "LEFT TO SPEND",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = com.geist.homekey.ui.theme.Brass400,
                             )
@@ -179,11 +179,11 @@ fun BudgetScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
-                            Text("INCOME", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                            Text("MONEY IN", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
                             Text(MoneyFormat.maskableWhole(summary.effectiveMonthlyIncome, privacyBlur), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column {
-                            Text("HOUSE LOCKED", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                            Text("SET ASIDE", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
                             Text(MoneyFormat.maskableWhole(maxOf(summary.plannedHouseContribution, summary.houseDepositsThisMonth), privacyBlur), style = MaterialTheme.typography.titleSmall, color = com.geist.homekey.ui.theme.Brass400, fontWeight = FontWeight.Bold)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -328,7 +328,7 @@ fun BudgetScreen(
             )
         }
 
-        // 3. Category Envelopes
+        // 3. Spending Categories
         item {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -336,13 +336,13 @@ fun BudgetScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Monthly Category Envelopes",
+                    text = "Spending Categories",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 TextButton(onClick = { showAddCategoryDialog = true }) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Category")
+                    Text("New")
                 }
             }
         }
@@ -404,9 +404,9 @@ fun BudgetScreen(
                     Spacer(Modifier.height(5.dp))
                     Text(
                         text = if (status.remainingThisMonth >= 0) {
-                            "${MoneyFormat.wholeDollars(status.remainingThisMonth)} remaining · Tap to adjust limit"
+                            "${MoneyFormat.wholeDollars(status.remainingThisMonth)} left · Tap to edit"
                         } else {
-                            "${MoneyFormat.wholeDollars(-status.remainingThisMonth)} over budget · Tap to adjust"
+                            "${MoneyFormat.wholeDollars(-status.remainingThisMonth)} over · Tap to edit"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (status.isOverBudget) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -415,7 +415,7 @@ fun BudgetScreen(
             }
         }
 
-        // 4. Recurring Monthly Bills
+        // 4. Monthly Bills
         item {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -433,7 +433,7 @@ fun BudgetScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Recurring Monthly Bills",
+                        text = "Monthly Bills",
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -462,8 +462,8 @@ fun BudgetScreen(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = "Due day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
-                                if (bill.autoPay) " · Auto-Pay" else "",
+                            text = "Day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
+                                if (bill.autoPay) " · Auto-pay" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -500,7 +500,7 @@ fun BudgetScreen(
             }
         }
 
-        // 5. Transactions Feed & Filter Chips
+        // 5. Recent Activity + Open Checkbook
         item {
             Column(modifier = Modifier.padding(top = 6.dp)) {
                 Row(
@@ -509,18 +509,18 @@ fun BudgetScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Transactions (${filteredTxs.size})",
+                        text = "Recent Activity (${filteredTxs.size})",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
-                        Text("+ Log Entry")
+                    TextButton(onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.CHECKBOOK) }) {
+                        Text("Open Checkbook →")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
                         "ALL" to "All",
-                        "EXPENSE" to "Expenses",
-                        "HOUSE_DEPOSIT" to "House $",
+                        "EXPENSE" to "Spent",
+                        "HOUSE_DEPOSIT" to "Set Aside",
                         "INCOME" to "Income",
                     ).forEach { (key, label) ->
                         FilterChip(
@@ -540,7 +540,7 @@ fun BudgetScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "No entries logged for $formattedMonth yet. Tap the '+ Log' button below to add an expense, paycheck, or house transfer.",
+                        text = "No activity in $formattedMonth yet. Sync your bank or tap + Add below.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),

@@ -98,6 +98,7 @@ fun StandingsAndAccountsScreen(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
     onOpenGoogleHub: (String) -> Unit = {},
+    onOpenSetAside: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -208,7 +209,7 @@ fun StandingsAndAccountsScreen(
                     Spacer(Modifier.height(14.dp))
 
                     Text(
-                        text = "HOUSE READINESS",
+                        text = "HOME READINESS",
                         style = MaterialTheme.typography.labelMedium,
                         color = Brass400,
                     )
@@ -238,19 +239,19 @@ fun StandingsAndAccountsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         StandingsHeroMetric(
-                            label = "Diamond Cash",
+                            label = "Cash",
                             value = MoneyFormat.maskableWhole(report.totalLiquidCash, privacyBlur),
-                            sub = if (privacyBlur) "Vault hidden" else "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} vault",
+                            sub = if (privacyBlur) "Hidden" else "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} home savings",
                         )
                         StandingsHeroMetric(
-                            label = "Debt",
+                            label = "Balances Owed",
                             value = MoneyFormat.maskableWhole(report.totalDebt, privacyBlur),
-                            sub = if (report.creditUtilizationPercent > 0) "${String.format(Locale.US, "%.0f%%", report.creditUtilizationPercent)} util" else "Tracked",
+                            sub = if (report.creditUtilizationPercent > 0) "${String.format(Locale.US, "%.0f%%", report.creditUtilizationPercent)} card use" else "Tracked",
                         )
                         StandingsHeroMetric(
                             label = "Net Worth",
                             value = MoneyFormat.maskableWhole(report.netWorth, privacyBlur),
-                            sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo reserve",
+                            sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo cushion",
                             highlightBrass = true,
                         )
                     }
@@ -258,7 +259,16 @@ fun StandingsAndAccountsScreen(
             }
         }
 
-        // 1b. Strict Diamond-Only Money Guardrail Shield Card
+        // 1a. Scheduled "Set Money Aside" Notification Reminder Card
+        item {
+            com.geist.homekey.ui.components.SetAsideReminderCard(
+                state = state,
+                viewModel = viewModel,
+                onSetAsideNow = onOpenSetAside,
+            )
+        }
+
+        // 1b. Diamond-Only Filter Card
         item {
             com.geist.homekey.ui.components.DiamondGuardrailShieldCard(
                 state = state,
@@ -266,7 +276,7 @@ fun StandingsAndAccountsScreen(
             )
         }
 
-        // 1c. 1-Tap Offline PDF Lender & Realtor Readiness Packet
+        // 1c. 1-Tap Offline PDF Pre-Approval Summary
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
             com.geist.homekey.ui.components.LenderPacketExportCard(
@@ -276,7 +286,7 @@ fun StandingsAndAccountsScreen(
             )
         }
 
-        // 2. Link & Pull Your Accounts Command Hub (Plaid + CSV/OFX + Pixel Wallet + Gmail!)
+        // 2. Linked Accounts Hub
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -287,15 +297,15 @@ fun StandingsAndAccountsScreen(
                     modifier = Modifier.padding(18.dp),
                 ) {
                     Text(
-                        text = "Connect Diamond Accounts",
+                        text = "Linked Accounts",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = if (linkedPlaidItems.isNotEmpty()) {
-                            "Plaid linked: ${linkedPlaidItems.joinToString { it.institutionName }}"
+                            "Connected via Plaid: ${linkedPlaidItems.joinToString { it.institutionName }}"
                         } else {
-                            "Only real accounts you add or link via Plaid / CSV / OFX are counted."
+                            "Connect your Diamond account to keep balances and your checkbook updated automatically."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -313,7 +323,7 @@ fun StandingsAndAccountsScreen(
                             Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (linkedPlaidItems.isNotEmpty()) "Plaid (${linkedPlaidItems.size} Linked)" else "Link with Plaid",
+                                text = if (linkedPlaidItems.isNotEmpty()) "Plaid (${linkedPlaidItems.size})" else "Connect Bank",
                                 fontWeight = FontWeight.Bold,
                             )
                         }
@@ -324,7 +334,7 @@ fun StandingsAndAccountsScreen(
                         ) {
                             Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Import CSV/OFX")
+                            Text("Import File")
                         }
                     }
 
@@ -345,7 +355,7 @@ fun StandingsAndAccountsScreen(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(5.dp))
-                            Text(if (hasNotifPermission) "Wallet Alerts ON" else "Enable Wallet Alerts")
+                            Text(if (hasNotifPermission) "Wallet Capture ON" else "Wallet Capture")
                         }
                         OutlinedButton(
                             onClick = {
@@ -360,14 +370,14 @@ fun StandingsAndAccountsScreen(
                         ) {
                             Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(if (state.googleAccounts.isEmpty()) "Link Gmail" else "Scan Gmail (${state.googleAccounts.size})")
+                            Text(if (state.googleAccounts.isEmpty()) "Connect Gmail" else "Scan Gmail (${state.googleAccounts.size})")
                         }
                     }
                 }
             }
         }
 
-        // 2b. Multi-Account Gmail & Two-Way Google Calendar Hub Card
+        // 2b. Google & Calendar Card
         item {
             val gHub = state.googleHubState
             Card(
@@ -378,34 +388,26 @@ fun StandingsAndAccountsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(18.dp),
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                tint = Emerald500,
-                                modifier = Modifier.size(21.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Gmail Accounts & Google Calendar",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = Emerald500,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Google & Calendar",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
 
                     Text(
                         text = if (state.googleAccounts.isNotEmpty() || gHub.pixelCalendars.isNotEmpty()) {
-                            "Connected: ${state.googleAccounts.size} Gmail/Google account(s)" +
-                                (if (state.googleAccounts.isNotEmpty()) " (${state.googleAccounts.joinToString { it.email.substringBefore("@") }})" else "") +
-                                " · ${gHub.pixelCalendars.size} Google Calendar(s) · ${gHub.calendarEvents.size} upcoming events."
+                            "${state.googleAccounts.size} Google account(s) · ${gHub.calendarEvents.size} upcoming calendar event(s)"
                         } else {
-                            "Link multiple Gmail accounts (personal, bills, family/spouse) to auto-capture receipts & mortgage emails, and connect Google Calendar to see spend heads-ups & push bill/HYSA reminders."
+                            "Scan Gmail for bill receipts and view upcoming open houses or due dates."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -430,7 +432,7 @@ fun StandingsAndAccountsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Next on Google Calendar · ${nextNotableEvent.dateIso} (${nextNotableEvent.timeLabel})",
+                                        text = "Upcoming · ${nextNotableEvent.dateIso}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Emerald500,
                                         fontWeight = FontWeight.Bold,
@@ -462,7 +464,7 @@ fun StandingsAndAccountsScreen(
                         ) {
                             Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(if (state.googleAccounts.isEmpty()) "Link Gmail" else "Gmail (${state.googleAccounts.size})")
+                            Text(if (state.googleAccounts.isEmpty()) "Gmail" else "Gmail (${state.googleAccounts.size})")
                         }
                         FilledTonalButton(
                             onClick = { onOpenGoogleHub("calendar") },
@@ -470,14 +472,14 @@ fun StandingsAndAccountsScreen(
                         ) {
                             Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Google Calendar")
+                            Text("Calendar")
                         }
                     }
                 }
             }
         }
 
-        // 3. 1-Tap Auto-Build Baseline Budget From Your Real Spending
+        // 3. Smart Spending Plan Suggestion
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -493,14 +495,14 @@ fun StandingsAndAccountsScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Auto-Build My Baseline Budget",
+                            text = "Suggested Spending Plan",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Analyzed ${state.allTransactionsCount} transactions across ${report.monthsAnalyzedCount} month(s): avg net income ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo vs. avg spending ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo (${String.format(Locale.US, "%.1f%%", report.realSavingsRatePercent)} real surplus).",
+                        text = "Based on ${state.allTransactionsCount} transactions: ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo average in vs. ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo average spent.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -518,7 +520,7 @@ fun StandingsAndAccountsScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = "Recommended House Savings",
+                                    text = "Suggested Set-Aside",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -531,7 +533,7 @@ fun StandingsAndAccountsScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "Projected Keys Date",
+                                    text = "Estimated Timeline",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

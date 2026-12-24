@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
+    <!-- Scheduled on-device "Set Money Aside" reminder notifications -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Package visibility to one-tap cross-launch sibling Geist Pixel apps -->
     <queries>
         <package android:name="com.geist.commandcenter" />
@@ -68,6 +72,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/homekey_widget_info" />
+        </receiver>
+
+        <!-- Scheduled "Set Money Aside" Notification Receiver -->
+        <receiver
+            android:name=".autopilot.SetAsideReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.geist.homekey.ACTION_SET_ASIDE_REMINDER" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <!-- Pixel 10 Pro XL Live Google Wallet & Bank Alert Auto-Capture Service -->

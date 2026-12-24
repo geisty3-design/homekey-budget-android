@@ -126,15 +126,15 @@ fun DiamondGuardrailShieldCard(
                     Column {
                         Text(
                             text = if (scope.diamondOnlyMode) {
-                                "💎 Diamond-Only Money Guardrail ON"
+                                "Diamond-Only Filter"
                             } else {
-                                "Diamond-Only Guardrail Paused"
+                                "Diamond-Only Filter Off"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.ExtraBold,
                         )
                         Text(
-                            text = "${scope.eligibleAccounts.size} Diamond account(s) counted · ${scope.excludedAccounts.size} excluded",
+                            text = "${scope.eligibleAccounts.size} Diamond account(s) active · ${scope.excludedAccounts.size} excluded",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -148,9 +148,9 @@ fun DiamondGuardrailShieldCard(
 
             Text(
                 text = if (scope.diamondOnlyMode) {
-                    "Non-Diamond cash & income are ignored."
+                    "Only your enabled Diamond accounts count toward cash, spending, and savings."
                 } else {
-                    "All enabled accounts currently counted."
+                    "All enabled accounts are currently included."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,7 +163,7 @@ fun DiamondGuardrailShieldCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Shielded: ${MoneyFormat.wholeDollars(scope.excludedNonDiamondCashTotal)} excluded",
+                        text = "${MoneyFormat.wholeDollars(scope.excludedNonDiamondCashTotal)} outside Diamond excluded",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -175,7 +175,7 @@ fun DiamondGuardrailShieldCard(
 }
 
 // ============================================================================
-// 1. ZILLOW / REDFIN SHARE-SHEET PROPERTY SHORTLIST & A+..F GRADER (Home Tab)
+// 1. SAVED HOMES & AFFORDABILITY GRADER (Home Goal Tab)
 // ============================================================================
 
 @Composable
@@ -213,7 +213,7 @@ fun ZillowRedfinShortlistSection(
                         Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = Emerald500)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "House Shortlist",
+                            text = "Saved Homes",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -228,7 +228,7 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Share from Zillow or Redfin → graded against ${MoneyFormat.wholeDollars(state.houseGoal.currentSavedAmount)} Diamond vault.",
+                    text = "Share any Zillow or Redfin listing to see how it fits your budget and savings.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -242,7 +242,7 @@ fun ZillowRedfinShortlistSection(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "No homes shortlisted yet — share a listing from Zillow/Redfin or tap '+ Add Home' above.",
+                    text = "No homes saved yet. Share a listing from Zillow or Redfin, or tap Add Home.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -716,7 +716,7 @@ fun PaycheckSplitterAndRolloverSweepCard(
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "Diamond Paycheck Splitter & Unspent Sweep",
+                        text = "Paycheck Breakdown",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -733,8 +733,8 @@ fun PaycheckSplitterAndRolloverSweepCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 SplitPill("Bills & Needs", MoneyFormat.wholeDollars(plan.billsAndNeedsAllocation), MaterialTheme.colorScheme.primary)
-                SplitPill("Safe-to-Spend", MoneyFormat.wholeDollars(plan.discretionaryWantsAllocation), Brass500)
-                SplitPill("House Sweep", MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation), Emerald500)
+                SplitPill("Left to Spend", MoneyFormat.wholeDollars(plan.discretionaryWantsAllocation), Brass500)
+                SplitPill("Home Savings", MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation), Emerald500)
             }
 
             Row(
@@ -745,13 +745,13 @@ fun PaycheckSplitterAndRolloverSweepCard(
                     onClick = {
                         viewModel.sweepAmountToDiamondHouseFund(
                             amount = plan.diamondHouseSweepAllocation,
-                            title = "Paycheck House Allocation Sweep",
+                            title = "Paycheck Home Set-Aside",
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Emerald500, contentColor = Color.White),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Sweep ${MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation)} Paycheck Share")
+                    Text("Set Aside ${MoneyFormat.wholeDollars(plan.diamondHouseSweepAllocation)}")
                 }
             }
 
@@ -764,7 +764,7 @@ fun PaycheckSplitterAndRolloverSweepCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Unspent Envelope Cash Ready: ${MoneyFormat.wholeDollars(plan.unspentMonthDiscretionarySweepable)}",
+                            text = "Leftover budget: ${MoneyFormat.wholeDollars(plan.unspentMonthDiscretionarySweepable)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -781,11 +781,11 @@ fun PaycheckSplitterAndRolloverSweepCard(
                         onClick = {
                             viewModel.sweepAmountToDiamondHouseFund(
                                 amount = plan.unspentMonthDiscretionarySweepable,
-                                title = "Unspent Envelope Rollover Sweep",
+                                title = "Leftover Budget Set-Aside",
                             )
                         }
                     ) {
-                        Text("Roll to House")
+                        Text("Set Aside")
                     }
                 }
             }
@@ -826,12 +826,12 @@ fun VisualBillCalendarAndPriceHikeCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Visual Bill & Payday Calendar",
+                            text = "Bill Calendar",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "Next 14d bills: ${MoneyFormat.wholeDollars(report.billsDueNext14Days)} · Diamond Checking cushion: ${MoneyFormat.wholeDollars(report.checkingCushionAfterUpcomingBills)}",
+                            text = "Next 14d: ${MoneyFormat.wholeDollars(report.billsDueNext14Days)} · Checking cushion: ${MoneyFormat.wholeDollars(report.checkingCushionAfterUpcomingBills)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (report.checkingCushionAfterUpcomingBills >= 0) Emerald500 else CoralWarn,
                         )
@@ -899,7 +899,7 @@ fun VisualBillCalendarAndPriceHikeCard(
                                         } else if (cell.hasPayday) {
                                             Text("PAY", style = MaterialTheme.typography.labelSmall, color = Emerald500)
                                         } else if (cell.hasHouseSweep) {
-                                            Text("HYSA", style = MaterialTheme.typography.labelSmall, color = Emerald950)
+                                            Text("SAVE", style = MaterialTheme.typography.labelSmall, color = Emerald950)
                                         }
                                     }
                                 }
@@ -912,7 +912,7 @@ fun VisualBillCalendarAndPriceHikeCard(
             if (report.priceHikeAlerts.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "Silent Price-Hike Alerts (${report.priceHikeAlerts.size})",
+                    text = "Price Increases (${report.priceHikeAlerts.size})",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = AmberWarn,
@@ -983,12 +983,12 @@ fun FicoTierOptimizerAndUnderwritingCard(
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "FICO Mortgage-Tier Optimizer",
+                        text = "Credit Score Impact",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Current FICO: ${sliderFico.roundToInt()} · Diamond Card Util: ${String.format(Locale.US, "%.1f%%", report.currentUtilizationPercent)}",
+                        text = "Score: ${sliderFico.roundToInt()} · Card use: ${String.format(Locale.US, "%.1f%%", report.currentUtilizationPercent)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1033,16 +1033,16 @@ fun FicoTierOptimizerAndUnderwritingCard(
                                 fontWeight = if (row.isCurrentTier) FontWeight.ExtraBold else FontWeight.SemiBold,
                             )
                             Text(
-                                text = "${MoneyFormat.wholeDollars(row.monthlyPiti)}/mo PITI",
+                                text = "${MoneyFormat.wholeDollars(row.monthlyPiti)}/mo",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
                             text = when {
-                                row.isCurrentTier -> "Your Tier"
+                                row.isCurrentTier -> "Current"
                                 row.monthlySavingsVsCurrent > 1.0 ->
-                                    "Save ${MoneyFormat.wholeDollars(row.monthlySavingsVsCurrent)}/mo (${MoneyFormat.compact(row.lifetimeInterestSavingsVsCurrent)} life)"
+                                    "Save ${MoneyFormat.wholeDollars(row.monthlySavingsVsCurrent)}/mo (${MoneyFormat.compact(row.lifetimeInterestSavingsVsCurrent)} total)"
                                 row.monthlySavingsVsCurrent < -1.0 ->
                                     "+${MoneyFormat.wholeDollars(abs(row.monthlySavingsVsCurrent))}/mo"
                                 else -> "—"
@@ -1061,7 +1061,7 @@ fun FicoTierOptimizerAndUnderwritingCard(
                 Icon(Icons.Outlined.Verified, contentDescription = null, tint = Emerald500, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Lender Underwriting Readiness (${report.completedChecklistCount}/${report.checklist.size})",
+                    text = "Pre-Approval Checklist (${report.completedChecklistCount}/${report.checklist.size})",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1102,7 +1102,7 @@ fun FicoTierOptimizerAndUnderwritingCard(
 }
 
 // ============================================================================
-// 5. "NEVER HOUSE-POOR" POST-CLOSING STRESS TEST & CO-BUYER MODE (Mortgage)
+// 5. MONTHLY CUSHION TEST & CO-BUYER MODE (Mortgage)
 // ============================================================================
 
 @Composable
@@ -1134,7 +1134,7 @@ fun NeverHousePoorStressTestAndCoBuyerCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "\"Never House-Poor\" Stress Test",
+                        text = "Monthly Cushion Test",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )

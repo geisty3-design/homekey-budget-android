@@ -72,9 +72,9 @@ fun MortgageScreen(
         AffordabilityVerdict.OVEREXTENDED -> CoralWarn
     }
     val verdictTitle = when (m.verdict) {
-        AffordabilityVerdict.COMFORTABLE -> "Comfortable Fit (Passes 28/36 Rule)"
-        AffordabilityVerdict.STRETCH -> "Moderate Stretch (Above 28/36 Guideline)"
-        AffordabilityVerdict.OVEREXTENDED -> "House-Poor Risk (>43% Back-End DTI)"
+        AffordabilityVerdict.COMFORTABLE -> "Comfortable Fit"
+        AffordabilityVerdict.STRETCH -> "Moderate Stretch"
+        AffordabilityVerdict.OVEREXTENDED -> "Above Comfort Range"
     }
 
     LazyColumn(
@@ -82,7 +82,7 @@ fun MortgageScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Monthly PITI Hero Card (Editorial Sunlit Living Room Photo)
+        // 1. Monthly Payment Hero Card (Editorial Sunlit Living Room Photo)
         item {
             com.geist.homekey.ui.components.PhotoHeroCard(
                 imageRes = com.geist.homekey.R.drawable.photo_hero_living,
@@ -99,7 +99,7 @@ fun MortgageScreen(
                         val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                         Column {
                             Text(
-                                text = "EST. MONTHLY PITI",
+                                text = "ESTIMATED MONTHLY PAYMENT",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = com.geist.homekey.ui.theme.Brass400,
                             )
@@ -120,7 +120,7 @@ fun MortgageScreen(
                         ) {
                             Icon(Icons.Outlined.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (state.cloudState.fetchingRates) "Syncing…" else "Live Rate")
+                            Text(if (state.cloudState.fetchingRates) "Updating…" else "Current Rates")
                         }
                     }
 

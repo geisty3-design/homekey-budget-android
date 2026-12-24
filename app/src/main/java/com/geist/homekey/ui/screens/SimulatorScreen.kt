@@ -88,7 +88,7 @@ fun SimulatorScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "WHAT-IF HOUSE SAVINGS ACCELERATOR",
+                            text = "SAVE FASTER",
                             style = MaterialTheme.typography.labelMedium,
                             color = Brass400,
                             fontWeight = FontWeight.Bold,
@@ -98,9 +98,9 @@ fun SimulatorScreen(
                     Spacer(Modifier.height(10.dp))
 
                     val headline = if (sim.monthsShavedOff > 0) {
-                        "Buy Your House ${sim.monthsShavedOff} Month${if (sim.monthsShavedOff == 1) "" else "s"} Sooner!"
+                        "Reach Your Goal ${sim.monthsShavedOff} Month${if (sim.monthsShavedOff == 1) "" else "s"} Sooner"
                     } else {
-                        "Slide Categories Below to Unlock Earlier Keys"
+                        "Adjust Spending Below to Move Up Your Timeline"
                     }
                     Text(
                         text = headline,

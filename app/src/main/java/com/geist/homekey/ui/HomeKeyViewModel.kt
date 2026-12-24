@@ -74,6 +74,7 @@ import java.util.UUID
 
 enum class AppTab {
     STANDINGS,
+    CHECKBOOK,
     HOME_FUND,
     BUDGET,
     SIMULATOR,
@@ -136,6 +137,13 @@ data class HomeKeyUiState(
     val categories: List<BudgetCategoryEntity> = emptyList(),
     val monthTransactions: List<BudgetTransactionEntity> = emptyList(),
     val allTransactionsCount: Int = 0,
+    val checkbookReport: com.geist.homekey.domain.CheckbookRegisterReport =
+        com.geist.homekey.domain.CheckbookAndCashFlowEngine.buildRegisterReport(
+            monthTransactions = emptyList(),
+            allEligibleTransactions = emptyList(),
+            eligibleAccounts = emptyList(),
+            categories = emptyList(),
+        ),
     val detectedRecurringBills: List<com.geist.homekey.domain.DetectedRecurringBillCandidate> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val houseDeposits: List<HouseDepositEntity> = emptyList(),
@@ -399,6 +407,16 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             transactions = eligibleTxs,
             existingBills = core.bills,
         )
+        val merchantRules = com.geist.homekey.domain.HomeKeyPowerPlusEngine.parseMerchantRules(
+            meta.settings["merchantRulesRaw"]
+        )
+        val checkbookReport = com.geist.homekey.domain.CheckbookAndCashFlowEngine.buildRegisterReport(
+            monthTransactions = monthTxs,
+            allEligibleTransactions = eligibleTxs,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            categories = core.categories,
+            merchantRules = merchantRules,
+        )
 
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
@@ -414,6 +432,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             categories = core.categories,
             monthTransactions = monthTxs,
             allTransactionsCount = eligibleTxs.size,
+            checkbookReport = checkbookReport,
             detectedRecurringBills = detectedBills,
             recurringBills = core.bills,
             houseDeposits = core.deposits,
@@ -2622,6 +2641,51 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             postBanner(
                 if (updated > 0) "Cleaned $updated transaction(s) with your Merchant Rules."
                 else "No matching transactions needed cleanup."
+            )
+        }
+    }
+
+    fun configureSetAsideReminder(
+        enabled: Boolean,
+        frequency: String,
+        hourOfDay: Int,
+        amountMode: String,
+        customAmount: Double,
+    ) {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("setAsideAlertEnabled", enabled.toString()),
+                    AppSettingEntity("setAsideFrequency", frequency),
+                    AppSettingEntity("setAsideHour", hourOfDay.toString()),
+                    AppSettingEntity("setAsideAmountMode", amountMode),
+                    AppSettingEntity("setAsideCustomAmount", customAmount.toInt().toString()),
+                )
+            )
+            com.geist.homekey.autopilot.SetAsideReminderScheduler.scheduleOrCancel(
+                context = appCtx,
+                enabled = enabled,
+                frequency = frequency,
+                hourOfDay = hourOfDay,
+            )
+            postBanner(
+                if (enabled) "Set-aside reminder scheduled."
+                else "Set-aside reminder paused."
+            )
+        }
+    }
+
+    fun sendTestSetAsideReminder() {
+        val appCtx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val sent = com.geist.homekey.autopilot.SetAsideReminderScheduler.postSetAsideNotification(
+                context = appCtx,
+                isTest = true,
+            )
+            postBanner(
+                if (sent) "Sent a test set-aside notification to your Pixel."
+                else "Allow notifications first to receive set-aside alerts."
             )
         }
     }

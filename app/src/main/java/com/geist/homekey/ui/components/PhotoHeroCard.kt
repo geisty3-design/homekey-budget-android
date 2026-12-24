@@ -81,10 +81,10 @@ fun DataSourcePill(
         modifier = modifier,
     ) {
         Text(
-            text = if (isLiveLinked) "LIVE DIAMOND SYNC" else "REAL DATA ONLY · LINK PLAID",
+            text = if (isLiveLinked) "DIAMOND CONNECTED" else "CONNECT YOUR BANK",
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.9.sp,
+                letterSpacing = 0.8.sp,
             ),
             color = if (isLiveLinked) Color(0xFFD8F3E5) else Brass400,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
