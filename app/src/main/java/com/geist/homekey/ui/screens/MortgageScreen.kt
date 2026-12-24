@@ -438,6 +438,19 @@ fun MortgageScreen(
             com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
         }
 
+        // 7b. PA Homebuyer Assistance (PHFA K-FIT / Keystone) & Tax Shield Estimator
+        item {
+            com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 7c. Smart Debt-to-DTI Buying-Power Unlocker
+        item {
+            com.geist.homekey.ui.components.DebtToDtiBuyingPowerCard(state = state)
+        }
+
         // 8. Loan-Estimate / Lender Quote Side-by-Side Fee Checker
         item {
             com.geist.homekey.ui.components.LoanEstimateComparatorCard(

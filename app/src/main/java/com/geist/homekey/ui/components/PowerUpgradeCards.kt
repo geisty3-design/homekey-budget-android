@@ -186,6 +186,7 @@ fun ZillowRedfinShortlistSection(
     val context = LocalContext.current
     var editingProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
     var scorecardProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
+    var offerPlaybookProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
     // Automatically open pre-filled Save Property dialog when user shares from Zillow / Redfin!
@@ -229,7 +230,7 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Share any Zillow or Redfin listing, snap tour photos, and run the 10-point walk-through scorecard.",
+                    text = "Share any Zillow or Redfin listing, snap tour photos, run the 10-point scorecard, and build a 3-tier Offer Playbook.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -259,6 +260,9 @@ fun ZillowRedfinShortlistSection(
                     },
                     onOpenTourScorecard = {
                         scorecardProperty = eval.property
+                    },
+                    onOpenOfferPlaybook = {
+                        offerPlaybookProperty = eval.property
                     },
                     onDelete = { viewModel.deleteSavedProperty(eval.property.id) },
                     onSetPrimaryGoal = { viewModel.promotePropertyToPrimaryGoal(eval.property) },
@@ -305,6 +309,14 @@ fun ZillowRedfinShortlistSection(
         )
     }
 
+    offerPlaybookProperty?.let { targetProp ->
+        MakeAnOfferPlaybookSheet(
+            property = targetProp,
+            state = state,
+            onDismiss = { offerPlaybookProperty = null },
+        )
+    }
+
     if (showAddDialog) {
         SavePropertyListingDialog(
             existing = editingProperty,
@@ -314,7 +326,7 @@ fun ZillowRedfinShortlistSection(
                 editingProperty = null
                 viewModel.clearSharedListingDraft()
             },
-            onSave = { id, addr, url, price, tax, hoa, beds, baths, sqft, pros, cons, tourDate ->
+            onSave = { id, addr, url, price, tax, hoa, beds, baths, sqft, pros, cons, tourDate, rtMiles, daysWk, heatProfile ->
                 viewModel.savePropertyToShortlist(
                     existingId = id,
                     address = addr,
@@ -328,6 +340,9 @@ fun ZillowRedfinShortlistSection(
                     prosNote = pros,
                     consNote = cons,
                     openHouseDateIso = tourDate,
+                    roundTripCommuteMiles = rtMiles,
+                    commuteDaysPerWeek = daysWk,
+                    heatingUtilityProfile = heatProfile,
                 )
                 showAddDialog = false
                 editingProperty = null
@@ -342,6 +357,7 @@ private fun EvaluatedPropertyCard(
     eval: PropertyAffordabilityEvaluation,
     onEdit: () -> Unit,
     onOpenTourScorecard: () -> Unit,
+    onOpenOfferPlaybook: () -> Unit,
     onDelete: () -> Unit,
     onSetPrimaryGoal: () -> Unit,
     onOpenListing: () -> Unit,
@@ -547,6 +563,10 @@ private fun EvaluatedPropertyCard(
                                 (if (eval.deltaVsCurrentRent >= 0) "+${MoneyFormat.wholeDollars(eval.deltaVsCurrentRent)}"
                                 else "-${MoneyFormat.wholeDollars(abs(eval.deltaVsCurrentRent))}") + " vs. rent)"
                         )
+                        PropertyMetricLine(
+                            "Utilities + Commute (${eval.heatingProfileLabel.substringBefore(" ")})",
+                            "+${MoneyFormat.wholeDollars(eval.monthlyUtilitiesEstimate + eval.monthlyCommuteFuelCost)}/mo → ${MoneyFormat.wholeDollars(eval.allInMonthlyWithCommuteAndUtilities)}/mo all-in"
+                        )
                     }
                 }
 
@@ -565,6 +585,12 @@ private fun EvaluatedPropertyCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Button(
+                        onClick = onOpenOfferPlaybook,
+                        colors = ButtonDefaults.buttonColors(containerColor = Brass500, contentColor = Emerald950),
+                    ) {
+                        Text("Make Offer", fontWeight = FontWeight.ExtraBold)
+                    }
                     FilledTonalButton(onClick = onOpenTourScorecard) {
                         Text("Tour Scorecard")
                     }
@@ -600,12 +626,13 @@ private fun PropertyMetricLine(label: String, value: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SavePropertyListingDialog(
     existing: SavedPropertyEntity?,
     sharedDraft: com.geist.homekey.domain.ParsedSharedListingDraft?,
     onDismiss: () -> Unit,
-    onSave: (String?, String, String, Double, Double, Double, Int, Double, Int, String, String, String) -> Unit,
+    onSave: (String?, String, String, Double, Double, Double, Int, Double, Int, String, String, String, Double, Int, String) -> Unit,
 ) {
     var address by remember { mutableStateOf(existing?.address ?: sharedDraft?.address ?: "") }
     var url by remember { mutableStateOf(existing?.listingUrl ?: sharedDraft?.listingUrl ?: "") }
@@ -627,6 +654,15 @@ private fun SavePropertyListingDialog(
         mutableStateOf(existing?.openHouseDateIso?.ifBlank { LocalDate.now().plusDays(6).toString() }
             ?: LocalDate.now().plusDays(6).toString())
     }
+    var rtCommuteMiles by remember {
+        mutableStateOf((existing?.roundTripCommuteMiles ?: 0.0).roundToInt().toString())
+    }
+    var commuteDays by remember {
+        mutableStateOf((existing?.commuteDaysPerWeek ?: 5).toString())
+    }
+    var heatingProfile by remember {
+        mutableStateOf(existing?.heatingUtilityProfile?.ifBlank { "NATURAL_GAS" } ?: "NATURAL_GAS")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -644,7 +680,7 @@ private fun SavePropertyListingDialog(
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .height(380.dp)
+                    .height(410.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 OutlinedTextField(
@@ -708,6 +744,39 @@ private fun SavePropertyListingDialog(
                         modifier = Modifier.weight(1f),
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = rtCommuteMiles,
+                        onValueChange = { rtCommuteMiles = it },
+                        label = { Text("Round-Trip Commute Mi") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1.2f),
+                    )
+                    OutlinedTextField(
+                        value = commuteDays,
+                        onValueChange = { commuteDays = it },
+                        label = { Text("Days / Wk") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(0.8f),
+                    )
+                }
+                Text("Heating & Utility Profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "NATURAL_GAS" to "Gas",
+                        "HEAT_PUMP" to "Heat Pump",
+                        "ELECTRIC_BASEBOARD" to "Electric",
+                        "HEATING_OIL" to "Oil",
+                    ).forEach { (k, lbl) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = heatingProfile == k,
+                            onClick = { heatingProfile = k },
+                            label = { Text(lbl) },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = tourDate,
                     onValueChange = { tourDate = it },
@@ -754,6 +823,9 @@ private fun SavePropertyListingDialog(
                         pros,
                         cons,
                         tourDate,
+                        rtCommuteMiles.toDoubleOrNull() ?: 0.0,
+                        commuteDays.toIntOrNull() ?: 5,
+                        heatingProfile,
                     )
                 },
                 enabled = address.isNotBlank() && (price.toDoubleOrNull() ?: 0.0) > 0.0,

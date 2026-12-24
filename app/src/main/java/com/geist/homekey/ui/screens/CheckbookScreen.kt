@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +63,9 @@ import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
 import com.geist.homekey.ui.components.CheckbookTransactionEditorSheet
 import com.geist.homekey.ui.components.PhotoHeroCard
+import com.geist.homekey.ui.components.SpendWatchdogAndPaceCard
+import com.geist.homekey.ui.components.StatementReconciliationSheet
+import com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard
 import com.geist.homekey.ui.theme.Brass400
 import com.geist.homekey.ui.theme.CoralWarn
 import com.geist.homekey.ui.theme.Emerald500
@@ -86,6 +90,7 @@ fun CheckbookScreen(
     var filterMode by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
+    var showReconciliationSheet by remember { mutableStateOf(false) }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -198,32 +203,69 @@ fun CheckbookScreen(
             }
         }
 
-        // 2b. Quick Scan Receipt & Ask Coach Bar
+        // 2b. Quick Scan, Reconcile & Coach Bar
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                FilledTonalButton(
-                    onClick = onOpenReceiptScanner,
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f),
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    FilledTonalButton(
+                        onClick = onOpenReceiptScanner,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Scan", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = { showReconciliationSheet = true },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Reconcile", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenMoneyCoach,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-                OutlinedButton(
-                    onClick = onOpenMoneyCoach,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.outlinedButtonColors(),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+
+                state.reconciledMonthsMap[state.selectedMonthKey]?.takeIf { it.isNotBlank() }?.let { stamp ->
+                    Surface(
+                        color = Emerald500.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showReconciliationSheet = true },
+                    ) {
+                        Text(
+                            text = "✓ $stamp",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Emerald500,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
                 }
             }
+        }
+
+        // 2c. 30-Day Checking Forecast & Duplicate Watchdog
+        item {
+            ThirtyDayForecastAndRadarCard(state = state)
+        }
+        item {
+            SpendWatchdogAndPaceCard(state = state)
         }
 
         // 3. "Where Your Money Goes" Automatic Breakdown Card
@@ -433,6 +475,14 @@ fun CheckbookScreen(
                 )
             },
             onDelete = { viewModel.deleteTransaction(activeEntry.transaction) },
+        )
+    }
+
+    if (showReconciliationSheet) {
+        StatementReconciliationSheet(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showReconciliationSheet = false },
         )
     }
 }

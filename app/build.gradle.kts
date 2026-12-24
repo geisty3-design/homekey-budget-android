@@ -26,8 +26,8 @@ android {
         applicationId = "com.geist.homekey"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20100
-        versionName = "2.1.0"
+        versionCode = 30000
+        versionName = "3.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PLAID_CID_XOR", "\"${xorEncodeHex(rawPlaidCid)}\"")
         buildConfigField("String", "PLAID_SEC_XOR", "\"${xorEncodeHex(rawPlaidSec)}\"")

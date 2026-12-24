@@ -1,11 +1,13 @@
 package com.geist.homekey.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +91,7 @@ fun HouseFundScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 androidx.compose.material3.FilterChip(
@@ -100,6 +103,11 @@ fun HouseFundScreen(
                     selected = false,
                     onClick = { homeSection = "shortlist" },
                     label = { Text("Saved Homes (${state.evaluatedProperties.size})") },
+                )
+                androidx.compose.material3.FilterChip(
+                    selected = false,
+                    onClick = { homeSection = "closing" },
+                    label = { Text("Closing Plan") },
                 )
                 androidx.compose.material3.FilterChip(
                     selected = true,
@@ -120,7 +128,9 @@ fun HouseFundScreen(
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             ) {
                 androidx.compose.material3.FilterChip(
                     selected = homeSection == "vault",
@@ -143,9 +153,28 @@ fun HouseFundScreen(
                     },
                 )
                 androidx.compose.material3.FilterChip(
+                    selected = homeSection == "closing",
+                    onClick = { homeSection = "closing" },
+                    label = {
+                        Text(
+                            text = "Closing Plan (${state.closingCountdownReport.completedCount}/${state.closingCountdownReport.totalCount})",
+                            fontWeight = if (homeSection == "closing") FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                )
+                androidx.compose.material3.FilterChip(
                     selected = false,
                     onClick = { homeSection = "faster" },
                     label = { Text("Save Faster") },
+                )
+            }
+        }
+
+        if (homeSection == "closing") {
+            item {
+                com.geist.homekey.ui.components.ClosingCountdownCommandCenterSection(
+                    state = state,
+                    viewModel = viewModel,
                 )
             }
         }
@@ -395,6 +424,14 @@ fun HouseFundScreen(
                     }
                 }
             }
+        }
+
+        // 2b. PA Homebuyer Assistance (PHFA K-FIT / Keystone) & Tax Shield
+        item {
+            com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(
+                state = state,
+                viewModel = viewModel,
+            )
         }
 
         // 3. 5 Homebuying Milestones

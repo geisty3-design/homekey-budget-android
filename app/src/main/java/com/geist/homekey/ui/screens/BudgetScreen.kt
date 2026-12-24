@@ -276,6 +276,11 @@ fun BudgetScreen(
             }
         }
 
+        // 2a0. Multi-Month Financial Wrapped & 6-Month Cash-Flow Trend
+        item {
+            com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard(state = state)
+        }
+
         // 2a. Diamond Safe-to-Move Payday Transfer Planner
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"

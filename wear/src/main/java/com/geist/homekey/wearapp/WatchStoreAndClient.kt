@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import com.geist.homekey.wearapp.complication.HomeKeyCheckingComplicationService
 import com.geist.homekey.wearapp.complication.HomeKeyWatchComplicationService
 import com.geist.homekey.wearapp.tile.HomeKeyWatchTileService
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,9 @@ data class WatchDiamondSnapshot(
     val homeTarget: Double = 109_875.0,
     val homeProgressPct: Double = 0.0,
     val safeSetAsideToday: Double = 0.0,
+    val lowestBalance30d: Double = 0.0,
+    val lowestBalanceDateLabel: String = "30d",
+    val duplicateAlertCount: Int = 0,
     val nextBillLabel: String = "Sync with Pixel phone",
     val phoneHostIp: String = "",
     val updatedAtEpochMs: Long = 0L,
@@ -179,6 +183,9 @@ object WatchStoreAndClient {
             .put("homeTarget", snap.homeTarget)
             .put("homeProgressPct", snap.homeProgressPct)
             .put("safeSetAsideToday", snap.safeSetAsideToday)
+            .put("lowestBalance30d", snap.lowestBalance30d)
+            .put("lowestBalanceDateLabel", snap.lowestBalanceDateLabel)
+            .put("duplicateAlertCount", snap.duplicateAlertCount)
             .put("nextBillLabel", snap.nextBillLabel)
             .put("updatedAtEpochMs", snap.updatedAtEpochMs)
             .toString()
@@ -200,12 +207,19 @@ object WatchStoreAndClient {
                 ComponentName(appCtx, HomeKeyWatchComplicationService::class.java)
             ).requestUpdateAll()
         }
+        runCatching {
+            ComplicationDataSourceUpdateRequester.create(
+                appCtx,
+                ComponentName(appCtx, HomeKeyCheckingComplicationService::class.java)
+            ).requestUpdateAll()
+        }
     }
 
     private fun parseSnapshot(rawJson: String, ip: String): WatchDiamondSnapshot {
         val obj = JSONObject(rawJson)
+        val chk = obj.optDouble("checkingBalance", 0.0)
         return WatchDiamondSnapshot(
-            checkingBalance = obj.optDouble("checkingBalance", 0.0),
+            checkingBalance = chk,
             totalDiamondCash = obj.optDouble("totalDiamondCash", 0.0),
             spendableCash = obj.optDouble("spendableCash", 0.0),
             leftToSpendPerDay = obj.optDouble("leftToSpendPerDay", 0.0),
@@ -214,6 +228,9 @@ object WatchStoreAndClient {
             homeTarget = obj.optDouble("homeTarget", 109_875.0),
             homeProgressPct = obj.optDouble("homeProgressPct", 0.0),
             safeSetAsideToday = obj.optDouble("safeSetAsideToday", 0.0),
+            lowestBalance30d = obj.optDouble("lowestBalance30d", chk),
+            lowestBalanceDateLabel = obj.optString("lowestBalanceDateLabel", "30d"),
+            duplicateAlertCount = obj.optInt("duplicateAlertCount", 0),
             nextBillLabel = obj.optString("nextBillLabel", "Synced"),
             phoneHostIp = ip,
             updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis()),

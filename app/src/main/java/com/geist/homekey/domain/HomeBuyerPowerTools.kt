@@ -73,6 +73,10 @@ data class PropertyAffordabilityEvaluation(
     val tourPassCount: Int = 0,
     val tourFlagCount: Int = 0,
     val tourPhotoPaths: List<String> = emptyList(),
+    val heatingProfileLabel: String = "Natural Gas + Electric",
+    val monthlyUtilitiesEstimate: Double = 0.0,
+    val monthlyCommuteFuelCost: Double = 0.0,
+    val allInMonthlyWithCommuteAndUtilities: Double = 0.0,
 )
 
 // ============================================================================
@@ -390,6 +394,8 @@ object HomeBuyerPowerTools {
             val pitiHoaPmi = pi + propTaxMonthly + insMonthly + pmiMonthly + prop.monthlyHoa
             val maintMonthly = (prop.askingPrice * 0.01) / 12.0
             val trueOwnership = pitiHoaPmi + maintMonthly
+            val footprint = HomeMasteryV3Engine.computePropertyCommuteAndUtilities(prop)
+            val allInLiving = trueOwnership + footprint.combinedMonthlyCommuteAndUtilities
 
             val grossMonthly = effectiveGrossMonthlyIncome.coerceAtLeast(1.0)
             val backEndDti = ((pitiHoaPmi + effectiveMonthlyDebts) / grossMonthly) * 100.0
@@ -425,6 +431,10 @@ object HomeBuyerPowerTools {
                 tourPassCount = passCount,
                 tourFlagCount = flagCount,
                 tourPhotoPaths = photos,
+                heatingProfileLabel = footprint.heatingProfileLabel,
+                monthlyUtilitiesEstimate = footprint.totalMonthlyUtilitiesEstimate,
+                monthlyCommuteFuelCost = footprint.monthlyCommuteFuelCost,
+                allInMonthlyWithCommuteAndUtilities = allInLiving,
             )
         }
     }

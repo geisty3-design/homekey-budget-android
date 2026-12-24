@@ -219,6 +219,42 @@ data class HomeKeyUiState(
     val coachMessages: List<com.geist.homekey.domain.CoachChatMessage> = emptyList(),
     val coachBusy: Boolean = false,
     val scannedLoanEstimate: com.geist.homekey.domain.ParsedLoanEstimateScan? = null,
+    val quickScannerRequestedMode: String? = null,
+    val thirtyDayForecast: com.geist.homekey.domain.ThirtyDayCashForecastReport =
+        com.geist.homekey.domain.CashFlowIntelligenceV3Engine.buildThirtyDayCheckingForecast(
+            eligibleAccounts = emptyList(),
+            recurringBills = emptyList(),
+            detectedRecurringBills = emptyList(),
+            eligibleTransactions = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+        ),
+    val spendWatchdog: com.geist.homekey.domain.SpendWatchdogAndVelocityReport =
+        com.geist.homekey.domain.CashFlowIntelligenceV3Engine.analyzeWatchdogAndVelocity(
+            selectedMonthKey = YearMonth.now().toString(),
+            allEligibleTransactions = emptyList(),
+            monthlyBudgetLimitTotal = 0.0,
+        ),
+    val paAssistanceReport: com.geist.homekey.domain.PaHomebuyerAssistanceReport =
+        com.geist.homekey.domain.HomeMasteryV3Engine.evaluatePaAssistance(
+            goal = SeedData.zeroSlateHouseGoal(),
+            cashToClose = HomeSavingsCalculator.computeCashToClose(SeedData.zeroSlateHouseGoal()),
+            pureDiamondCashSaved = 0.0,
+            coBuyerEnabled = false,
+            config = com.geist.homekey.domain.PaAssistanceConfig(),
+        ),
+    val closingCountdownReport: com.geist.homekey.domain.ClosingCountdownAndMoveInReport =
+        com.geist.homekey.domain.HomeMasteryV3Engine.evaluateClosingCountdown(""),
+    val debtToDtiReport: com.geist.homekey.domain.DebtToDtiBuyingPowerReport =
+        com.geist.homekey.domain.HomeMasteryV3Engine.evaluateDebtToDtiAccelerator(
+            goal = SeedData.zeroSlateHouseGoal(),
+            eligibleAccounts = emptyList(),
+        ),
+    val multiMonthWrapped: com.geist.homekey.domain.MultiMonthWrappedReport =
+        com.geist.homekey.domain.HomeMasteryV3Engine.buildMultiMonthWrapped(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
+    val reconciledMonthsMap: Map<String, String> = emptyMap(),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -244,6 +280,7 @@ private data class MetaDbSnapshot(
 private data class LocalSessionState(
     val activeTab: AppTab = AppTab.STANDINGS,
     val quickLogRequestedType: String? = null,
+    val quickScannerRequestedMode: String? = null,
     val selectedMonthKey: String = YearMonth.now().toString(),
     val sharedListingDraft: ParsedSharedListingDraft? = null,
     val simulator: SimulatorControlsState = SimulatorControlsState(),
@@ -439,6 +476,44 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             merchantRules = merchantRules,
         )
 
+        val thirtyDayForecast = com.geist.homekey.domain.CashFlowIntelligenceV3Engine.buildThirtyDayCheckingForecast(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+            eligibleTransactions = eligibleTxs,
+            goal = effectiveGoal,
+        )
+        val spendWatchdog = com.geist.homekey.domain.CashFlowIntelligenceV3Engine.analyzeWatchdogAndVelocity(
+            selectedMonthKey = session.selectedMonthKey,
+            allEligibleTransactions = eligibleTxs,
+            monthlyBudgetLimitTotal = core.categories.sumOf { it.monthlyLimit },
+        )
+        val paConfig = com.geist.homekey.domain.HomeMasteryV3Engine.parsePaAssistanceConfig(
+            meta.settings["paAssistanceConfigJson"]
+        )
+        val paAssistanceReport = com.geist.homekey.domain.HomeMasteryV3Engine.evaluatePaAssistance(
+            goal = effectiveGoal,
+            cashToClose = cash,
+            pureDiamondCashSaved = effectiveHouseSaved,
+            coBuyerEnabled = coBuyerEnabled,
+            config = paConfig,
+        )
+        val closingCountdownReport = com.geist.homekey.domain.HomeMasteryV3Engine.evaluateClosingCountdown(
+            meta.settings["closingCommandCheckedCsv"]
+        )
+        val debtToDtiReport = com.geist.homekey.domain.HomeMasteryV3Engine.evaluateDebtToDtiAccelerator(
+            goal = effectiveGoal,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+        )
+        val multiMonthWrapped = com.geist.homekey.domain.HomeMasteryV3Engine.buildMultiMonthWrapped(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            merchantRules = merchantRules,
+        )
+        val reconciledMonthsMap = com.geist.homekey.domain.CashFlowIntelligenceV3Engine.parseReconciledMonths(
+            meta.settings["reconciledMonthsJson"]
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -478,6 +553,14 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             coachMessages = session.coachMessages,
             coachBusy = session.coachBusy,
             scannedLoanEstimate = session.scannedLoanEstimate,
+            quickScannerRequestedMode = session.quickScannerRequestedMode,
+            thirtyDayForecast = thirtyDayForecast,
+            spendWatchdog = spendWatchdog,
+            paAssistanceReport = paAssistanceReport,
+            closingCountdownReport = closingCountdownReport,
+            debtToDtiReport = debtToDtiReport,
+            multiMonthWrapped = multiMonthWrapped,
+            reconciledMonthsMap = reconciledMonthsMap,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -547,6 +630,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         _session.value = _session.value.copy(quickLogRequestedType = type)
     }
 
+    fun requestQuickScanner(mode: String?) {
+        _session.value = _session.value.copy(quickScannerRequestedMode = mode)
+    }
+
     fun handleDeepLink(uri: Uri?) {
         if (uri == null) return
         if (uri.scheme == "com.geist.homekey") {
@@ -562,8 +649,15 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 "quick" -> {
                     val type = uri.lastPathSegment.orEmpty().uppercase()
                     if (type in setOf("EXPENSE", "INCOME", "HOUSE_DEPOSIT")) {
-                        if (type == "HOUSE_DEPOSIT") selectTab(AppTab.HOME_FUND) else selectTab(AppTab.BUDGET)
+                        if (type == "HOUSE_DEPOSIT") selectTab(AppTab.HOME_FUND) else selectTab(AppTab.CHECKBOOK)
                         requestQuickLog(type)
+                    }
+                }
+                "scan" -> {
+                    val mode = uri.lastPathSegment.orEmpty().uppercase()
+                    if (mode in setOf("RECEIPT", "LOAN_ESTIMATE")) {
+                        selectTab(if (mode == "LOAN_ESTIMATE") AppTab.MORTGAGE else AppTab.CHECKBOOK)
+                        requestQuickScanner(mode)
                     }
                 }
             }
@@ -2452,6 +2546,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         prosNote: String,
         consNote: String,
         openHouseDateIso: String,
+        roundTripCommuteMiles: Double? = null,
+        commuteDaysPerWeek: Int? = null,
+        heatingUtilityProfile: String? = null,
     ) {
         if (address.isBlank() || askingPrice <= 0.0) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -2474,6 +2571,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     tourPhotoUris = existing?.tourPhotoUris.orEmpty(),
                     tourChecklistCsv = existing?.tourChecklistCsv.orEmpty(),
                     estimatedRepairCost = existing?.estimatedRepairCost ?: 0.0,
+                    roundTripCommuteMiles = (roundTripCommuteMiles ?: existing?.roundTripCommuteMiles ?: 0.0).coerceAtLeast(0.0),
+                    commuteDaysPerWeek = (commuteDaysPerWeek ?: existing?.commuteDaysPerWeek ?: 5).coerceIn(0, 7),
+                    heatingUtilityProfile = heatingUtilityProfile ?: existing?.heatingUtilityProfile ?: "NATURAL_GAS",
                     updatedAt = System.currentTimeMillis(),
                 )
             )
@@ -3014,6 +3114,72 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             postBanner(
                 if (enabled) "Pixel Face / Fingerprint Lock enabled for HomeKey."
                 else "Biometric Vault Lock turned off."
+            )
+        }
+    }
+
+    // ========================================================================
+    // v3.0.0 MAJOR UPGRADE ACTIONS: PA ASSISTANCE, STATEMENT RECONCILIATION,
+    // 90-DAY CLOSING COUNTDOWN, & COMMUTE / HEATING FOOTPRINT
+    // ========================================================================
+
+    fun updatePaAssistanceConfig(
+        includeKfitFivePercent: Boolean,
+        includeKeystoneAdvantage: Boolean,
+        localGrantDollars: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = com.geist.homekey.domain.HomeMasteryV3Engine.serializePaAssistanceConfig(
+                com.geist.homekey.domain.PaAssistanceConfig(
+                    includeKfitFivePercentForgivable = includeKfitFivePercent,
+                    includeKeystoneAdvantageLoan = includeKeystoneAdvantage,
+                    localGrantDollars = localGrantDollars.coerceAtLeast(0.0),
+                )
+            )
+            dao.upsertSetting(AppSettingEntity("paAssistanceConfigJson", raw))
+            markDirtyAndSync()
+        }
+    }
+
+    fun toggleClosingCountdownMilestone(key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("closingCommandCheckedCsv")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (key in current) current.remove(key) else current.add(key)
+            dao.upsertSetting(AppSettingEntity("closingCommandCheckedCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun toggleTransactionClearedQuick(tx: BudgetTransactionEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertTransaction(
+                tx.copy(
+                    isCleared = !tx.isCleared,
+                    pendingCloudSync = true,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun markMonthStatementReconciled(monthKey: String, statementBalance: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingJson = dao.getSettingValue("reconciledMonthsJson")
+            val updatedJson = com.geist.homekey.domain.CashFlowIntelligenceV3Engine.recordReconciledMonth(
+                existingJson = existingJson,
+                monthKey = monthKey,
+                statementBalance = statementBalance,
+            )
+            dao.upsertSetting(AppSettingEntity("reconciledMonthsJson", updatedJson))
+            markDirtyAndSync()
+            postBanner(
+                "Reconciled $monthKey checkbook statement at ${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(statementBalance)}!"
             )
         }
     }

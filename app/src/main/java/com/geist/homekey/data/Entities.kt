@@ -73,6 +73,9 @@ data class SavedPropertyEntity(
     val tourPhotoUris: String = "",
     val tourChecklistCsv: String = "",
     val estimatedRepairCost: Double = 0.0,
+    val roundTripCommuteMiles: Double = 0.0,
+    val commuteDaysPerWeek: Int = 5,
+    val heatingUtilityProfile: String = "NATURAL_GAS", // NATURAL_GAS | HEAT_PUMP | ELECTRIC_BASEBOARD | HEATING_OIL
     val updatedAt: Long = System.currentTimeMillis(),
 )
 

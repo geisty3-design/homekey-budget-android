@@ -445,5 +445,8 @@ object SeedData {
         AppSettingEntity("biometricLockEnabled", "false"),
         AppSettingEntity("virtualBucketsJson", ""),
         AppSettingEntity("geminiApiKey", ""),
+        AppSettingEntity("paAssistanceConfigJson", ""),
+        AppSettingEntity("reconciledMonthsJson", "{}"),
+        AppSettingEntity("closingCommandCheckedCsv", ""),
     )
 }

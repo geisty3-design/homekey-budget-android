@@ -126,6 +126,13 @@ fun HomeKeyApp(
         }
     }
 
+    LaunchedEffect(state.quickScannerRequestedMode) {
+        if (state.quickScannerRequestedMode != null) {
+            activeScannerMode = state.quickScannerRequestedMode
+            viewModel.requestQuickScanner(null)
+        }
+    }
+
     val latestRelease = state.cloudState.latestRelease
     val updateAvailable = latestRelease?.isNewer == true
 
@@ -739,6 +746,13 @@ private fun QuickLogBottomSheet(
         )
     }
     var depositSource by remember { mutableStateOf("MONTHLY_CONTRIBUTION") }
+    var naturalPhrase by remember { mutableStateOf("") }
+    val parsedPhrase = remember(naturalPhrase, state.categories) {
+        com.geist.homekey.domain.CashFlowIntelligenceV3Engine.parseNaturalQuickPhrase(
+            phrase = naturalPhrase,
+            categories = state.categories,
+        )
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -756,6 +770,70 @@ private fun QuickLogBottomSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
             )
+
+            // v3.0 Instant Voice / Natural-Phrase Quick Fill
+            OutlinedTextField(
+                value = naturalPhrase,
+                onValueChange = { naturalPhrase = it },
+                label = { Text("Instant Phrase or Voice (e.g. \"42.50 Wegmans\" or \"check 1045 185 electric\")") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (parsedPhrase != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = parsedPhrase.parsedSummary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    type = parsedPhrase.type
+                                    amountText = parsedPhrase.amount.toString()
+                                    title = parsedPhrase.cleanTitle
+                                    if (parsedPhrase.type == "EXPENSE") selectedCatId = parsedPhrase.categoryId
+                                    if (parsedPhrase.checkNumberNote.isNotBlank()) note = parsedPhrase.checkNumberNote
+                                    naturalPhrase = ""
+                                }
+                            ) {
+                                Text("Fill")
+                            }
+                            Button(
+                                onClick = {
+                                    onSubmit(
+                                        parsedPhrase.type,
+                                        parsedPhrase.cleanTitle,
+                                        parsedPhrase.amount,
+                                        parsedPhrase.categoryId,
+                                        dateIso,
+                                        parsedPhrase.checkNumberNote.ifBlank { note },
+                                        depositSource,
+                                    )
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Brass500,
+                                    contentColor = Emerald950,
+                                ),
+                            ) {
+                                Text("Log Now", fontWeight = FontWeight.ExtraBold)
+                            }
+                        }
+                    }
+                }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(

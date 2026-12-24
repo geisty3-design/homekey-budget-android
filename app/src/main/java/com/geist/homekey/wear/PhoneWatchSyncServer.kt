@@ -6,6 +6,7 @@ import com.geist.homekey.data.BudgetTransactionEntity
 import com.geist.homekey.data.HomeKeyDatabase
 import com.geist.homekey.data.HouseDepositEntity
 import com.geist.homekey.data.SeedData
+import com.geist.homekey.domain.CashFlowIntelligenceV3Engine
 import com.geist.homekey.domain.CheckbookAndCashFlowEngine
 import com.geist.homekey.domain.HomeBuyerPowerTools
 import com.geist.homekey.domain.HomeKeyPowerPlusEngine
@@ -216,6 +217,21 @@ object PhoneWatchSyncServer {
 
         val today = LocalDate.now()
         val nextBillLabel = findNextBillLabel(bills, today)
+        val detected = HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(allEligibleTxs, bills)
+        val forecast = CashFlowIntelligenceV3Engine.buildThirtyDayCheckingForecast(
+            eligibleAccounts = scope.eligibleAccounts,
+            recurringBills = bills,
+            detectedRecurringBills = detected,
+            eligibleTransactions = allEligibleTxs,
+            goal = effectiveGoal,
+            today = today,
+        )
+        val watchdog = CashFlowIntelligenceV3Engine.analyzeWatchdogAndVelocity(
+            selectedMonthKey = currentMonthKey,
+            allEligibleTransactions = allEligibleTxs,
+            monthlyBudgetLimitTotal = categories.sumOf { it.monthlyLimit },
+            today = today,
+        )
 
         return JSONObject()
             .put("ok", true)
@@ -228,6 +244,9 @@ object PhoneWatchSyncServer {
             .put("homeTarget", cashToClose.totalCashNeeded)
             .put("homeProgressPct", (cashToClose.progressFraction * 100.0).coerceIn(0.0, 100.0))
             .put("safeSetAsideToday", safeMove.safeToTransferToHouseToday)
+            .put("lowestBalance30d", forecast.lowestProjectedBalance)
+            .put("lowestBalanceDateLabel", forecast.lowestBalanceShortLabel)
+            .put("duplicateAlertCount", watchdog.duplicateAlerts.size)
             .put("nextBillLabel", nextBillLabel)
             .put("updatedAtEpochMs", System.currentTimeMillis())
     }

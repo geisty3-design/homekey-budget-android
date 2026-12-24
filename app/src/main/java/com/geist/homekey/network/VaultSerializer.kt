@@ -103,6 +103,9 @@ object VaultSerializer {
                     .put("tourPhotoUris", p.tourPhotoUris)
                     .put("tourChecklistCsv", p.tourChecklistCsv)
                     .put("estimatedRepairCost", p.estimatedRepairCost)
+                    .put("roundTripCommuteMiles", p.roundTripCommuteMiles)
+                    .put("commuteDaysPerWeek", p.commuteDaysPerWeek)
+                    .put("heatingUtilityProfile", p.heatingUtilityProfile)
                     .put("updatedAt", p.updatedAt)
             )
         }
@@ -296,6 +299,9 @@ object VaultSerializer {
                             tourPhotoUris = p.optString("tourPhotoUris", existing?.tourPhotoUris ?: ""),
                             tourChecklistCsv = p.optString("tourChecklistCsv", existing?.tourChecklistCsv ?: ""),
                             estimatedRepairCost = p.optDouble("estimatedRepairCost", existing?.estimatedRepairCost ?: 0.0),
+                            roundTripCommuteMiles = p.optDouble("roundTripCommuteMiles", existing?.roundTripCommuteMiles ?: 0.0),
+                            commuteDaysPerWeek = p.optInt("commuteDaysPerWeek", existing?.commuteDaysPerWeek ?: 5),
+                            heatingUtilityProfile = p.optString("heatingUtilityProfile", existing?.heatingUtilityProfile ?: "NATURAL_GAS"),
                             updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
                         )
                     )

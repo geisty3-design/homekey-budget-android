@@ -81,6 +81,7 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
     var isBusy by remember { mutableStateOf(false) }
     var showPairEditor by remember { mutableStateOf(false) }
     var ipInput by remember(snap.phoneHostIp) { mutableStateOf(snap.phoneHostIp) }
+    var customAmount by remember { mutableStateOf(25.0) }
 
     fun triggerSync() {
         isBusy = true
@@ -142,7 +143,7 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     .clickable { triggerSync() },
             ) {
                 Text(
-                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY · DIAMOND",
+                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY v3 · DIAMOND",
                     color = Color(0xFFE9BC62),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -178,6 +179,51 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                         text = "Left: ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/day · Out ${WatchDiamondSnapshot.fmtWhole(snap.monthSpent)}",
                         color = Color(0xFFD8F3E5),
                         fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 2b. v3.0.0 30-Day Lowest Balance Radar & Duplicate-Charge Watchdog Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (snap.duplicateAlertCount > 0 || (snap.hasSyncedOnce && snap.lowestBalance30d < 250.0)) {
+                    Color(0xFF2B1C16)
+                } else {
+                    Color(0xFF13231D)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = "30-DAY RADAR & WATCHDOG",
+                        color = Color(0xFFE9BC62),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "30d Low: ${WatchDiamondSnapshot.fmtWhole(snap.lowestBalance30d)} (${snap.lowestBalanceDateLabel})",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (snap.duplicateAlertCount > 0) {
+                            "⚠ ${snap.duplicateAlertCount} Duplicate Charge Alert(s)"
+                        } else {
+                            "✓ Watchdog Clean · Safe +${WatchDiamondSnapshot.fmtWhole(snap.safeSetAsideToday)}"
+                        },
+                        color = if (snap.duplicateAlertCount > 0) Color(0xFFFCA5A5) else Color(0xFFA7F3D0),
+                        fontSize = 9.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -284,6 +330,79 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     modifier = Modifier.weight(1f),
                     onClick = { triggerQuickCommand("LOG_SET_ASIDE", "Watch Home Set-Aside", 100.0, "house_fund") },
                 )
+            }
+        }
+
+        // 4b. v3.0.0 Custom Dollar Stepper on the Wrist
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF14211B),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = "CUSTOM $ STEPPER",
+                        color = Color(0xFFA6B8AE),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        WatchActionPill(
+                            label = "-$10",
+                            bg = Color(0xFF22332B),
+                            fg = Color.White,
+                            modifier = Modifier.weight(1f),
+                            onClick = { customAmount = (customAmount - 10.0).coerceAtLeast(5.0) },
+                        )
+                        Text(
+                            text = WatchDiamondSnapshot.fmtWhole(customAmount),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1.1f),
+                        )
+                        WatchActionPill(
+                            label = "+$25",
+                            bg = Color(0xFF22332B),
+                            fg = Color.White,
+                            modifier = Modifier.weight(1f),
+                            onClick = { customAmount = (customAmount + 25.0).coerceAtMost(5_000.0) },
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        WatchActionPill(
+                            label = "Spend ${WatchDiamondSnapshot.fmtWhole(customAmount)}",
+                            bg = Color(0xFF2A3A33),
+                            fg = Color.White,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                triggerQuickCommand("LOG_EXPENSE", "Watch Custom Spend", customAmount, "cat_shopping")
+                            },
+                        )
+                        WatchActionPill(
+                            label = "+Home ${WatchDiamondSnapshot.fmtWhole(customAmount)}",
+                            bg = Color(0xFF52B788),
+                            fg = Color(0xFF071913),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                triggerQuickCommand("LOG_SET_ASIDE", "Watch Custom Set-Aside", customAmount, "house_fund")
+                            },
+                        )
+                    }
+                }
             }
         }
 

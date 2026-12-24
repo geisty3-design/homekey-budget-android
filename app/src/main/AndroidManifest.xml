@@ -69,7 +69,7 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- Pixel 10 Pro XL Home Screen House Fund & Safe-to-Spend Widget -->
+        <!-- Pixel 10 Pro XL Home Screen Widget 1: House Fund & Safe-to-Spend -->
         <receiver
             android:name=".widget.HomeKeyWidgetProvider"
             android:exported="true"
@@ -81,6 +81,31 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/homekey_widget_info" />
         </receiver>
+
+        <!-- Pixel 10 Pro XL Home Screen Widget 2: Checkbook & 30-Day Lowest Balance Radar -->
+        <receiver
+            android:name=".widget.HomeKeyCheckbookWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_checkbook_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homekey_checkbook_widget_info" />
+        </receiver>
+
+        <!-- Pixel 10 Pro XL Swipe-Down Quick Settings Tile -->
+        <service
+            android:name=".tile.HomeKeyQuickSettingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_homekey"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Scheduled "Set Money Aside" Notification Receiver -->
         <receiver

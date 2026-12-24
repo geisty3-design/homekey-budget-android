@@ -269,6 +269,16 @@ fun StandingsAndAccountsScreen(
             )
         }
 
+        // 1a2. 30-Day Forward Checking Forecast & Lowest-Balance Radar
+        item {
+            com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
+        }
+
+        // 1a3. Duplicate-Charge & Same-Day-of-Month Pace Watchdog
+        item {
+            com.geist.homekey.ui.components.SpendWatchdogAndPaceCard(state = state)
+        }
+
         // 1b. AI Money & Home Coach + Camera OCR Scanner Hub
         item {
             com.geist.homekey.ui.components.AiCoachAndScannerHubCard(

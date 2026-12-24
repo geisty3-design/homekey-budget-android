@@ -110,3 +110,85 @@ class HomeKeyWatchComplicationService : SuspendingComplicationDataSourceService(
         }
     }
 }
+
+class HomeKeyCheckingComplicationService : SuspendingComplicationDataSourceService() {
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? {
+        return buildCheckingComplication(
+            type = type,
+            shortText = "$1,289",
+            title = "Low $940",
+            longText = "Chk $1,289 · 30d Low $940 (Jan 4)",
+            tapIntent = null,
+        )
+    }
+
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+        WatchStoreAndClient.ensureLoaded(applicationContext)
+        val snap = WatchStoreAndClient.snapshot.value
+
+        val shortText = if (snap.hasSyncedOnce) {
+            WatchDiamondSnapshot.fmtWhole(snap.checkingBalance)
+        } else {
+            "Sync"
+        }
+        val title = if (snap.hasSyncedOnce) {
+            "Low ${WatchDiamondSnapshot.fmtWhole(snap.lowestBalance30d)}"
+        } else {
+            "Checking"
+        }
+        val longText = if (snap.hasSyncedOnce) {
+            "Chk ${WatchDiamondSnapshot.fmtWhole(snap.checkingBalance)} · 30d Low ${WatchDiamondSnapshot.fmtWhole(snap.lowestBalance30d)} (${snap.lowestBalanceDateLabel})"
+        } else {
+            "Tap to sync Diamond Checking"
+        }
+
+        val openIntent = Intent(applicationContext, WatchMainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val tapPi = PendingIntent.getActivity(
+            applicationContext,
+            9620,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return buildCheckingComplication(
+            type = request.complicationType,
+            shortText = shortText,
+            title = title,
+            longText = longText,
+            tapIntent = tapPi,
+        )
+    }
+
+    private fun buildCheckingComplication(
+        type: ComplicationType,
+        shortText: String,
+        title: String,
+        longText: String,
+        tapIntent: PendingIntent?,
+    ): ComplicationData? {
+        val desc = PlainComplicationText.Builder(longText).build()
+        return when (type) {
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(shortText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder(title).build())
+                .setTapAction(tapIntent)
+                .build()
+
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(longText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder("HomeKey Radar").build())
+                .setTapAction(tapIntent)
+                .build()
+
+            else -> null
+        }
+    }
+}
+

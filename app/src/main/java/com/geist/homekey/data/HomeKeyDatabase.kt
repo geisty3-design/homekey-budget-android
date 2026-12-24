@@ -25,7 +25,7 @@ import java.time.YearMonth
         GoogleSyncAccountEntity::class,
         AppSettingEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class HomeKeyDatabase : RoomDatabase() {
@@ -123,6 +123,14 @@ abstract class HomeKeyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `saved_properties` ADD COLUMN `roundTripCommuteMiles` REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE `saved_properties` ADD COLUMN `commuteDaysPerWeek` INTEGER NOT NULL DEFAULT 5")
+                db.execSQL("ALTER TABLE `saved_properties` ADD COLUMN `heatingUtilityProfile` TEXT NOT NULL DEFAULT 'NATURAL_GAS'")
+            }
+        }
+
         fun getInstance(context: Context): HomeKeyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -130,7 +138,7 @@ abstract class HomeKeyDatabase : RoomDatabase() {
                     HomeKeyDatabase::class.java,
                     "homekey_budget_vault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

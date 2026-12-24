@@ -391,6 +391,8 @@ fun SideBySidePropertyComparisonCard(
                     if (it.property.sqft > 0) "$${(it.property.askingPrice / it.property.sqft).toInt()}" else "—"
                 })
                 CompareRow("Est. PITI", homes.map { "${MoneyFormat.wholeDollars(it.monthlyPitiPlusHoaAndPmi)}/mo" })
+                CompareRow("Util+Fuel", homes.map { "+${MoneyFormat.wholeDollars(it.monthlyUtilitiesEstimate + it.monthlyCommuteFuelCost)}/mo" })
+                CompareRow("All-In / mo", homes.map { "${MoneyFormat.wholeDollars(it.allInMonthlyWithCommuteAndUtilities)}/mo" })
                 CompareRow("Cash Gap", homes.map { if (it.diamondCashGap <= 0.5) "$0" else fmt(it.diamondCashGap) })
                 CompareRow("Tax / yr", homes.map { MoneyFormat.wholeDollars(it.property.annualPropertyTax) })
                 CompareRow("HOA / mo", homes.map { MoneyFormat.wholeDollars(it.property.monthlyHoa) })

@@ -4,4 +4,5 @@
     <string name="tile_label">HomeKey Diamond Snapshot</string>
     <string name="tile_description">Live Diamond Checking balance, daily left-to-spend, and Home Goal progress</string>
     <string name="complication_label">HomeKey Budget &amp; Home Goal</string>
+    <string name="complication_checking_label">HomeKey Checking &amp; 30-Day Radar</string>
 </resources>

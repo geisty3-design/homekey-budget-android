@@ -52,6 +52,8 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
                         renderWidgets(context, mgr, ids)
                     }
                 }
+                HomeKeyCheckbookWidgetProvider.refreshCheckbookWidgetsInternal(context)
+                com.geist.homekey.tile.HomeKeyQuickSettingsTileService.requestRefresh(context)
             }
         }
 
