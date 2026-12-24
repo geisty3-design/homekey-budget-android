@@ -140,25 +140,39 @@ fun HomeKeyApp(
                         .statusBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                 ) {
+                    val isActivelySyncing =
+                        state.cloudState.isSyncing || state.cloudState.isBankSyncing || state.googleHubState.isSyncing
+                    val statusDotColor = when {
+                        isActivelySyncing -> Brass400
+                        state.isOnline -> Color(0xFF52B788)
+                        else -> MaterialTheme.colorScheme.outline
+                    }
+                    val statusShortText = when {
+                        isActivelySyncing -> "Syncing…"
+                        state.isOnline -> "Online"
+                        else -> "Offline"
+                    }
+
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        // Squircle Geist Brand Crest + Version Subtitle
+                        // Brand Crest + Single-Line Title & Status Subtitle (plenty of horizontal room)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .padding(end = 8.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { viewModel.selectTab(AppTab.STANDINGS) },
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(13.dp))
                                     .background(
                                         Brush.linearGradient(
                                             listOf(Emerald800, Emerald700)
@@ -167,9 +181,9 @@ fun HomeKeyApp(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.HomeWork,
-                                    contentDescription = "HomeKey Budget",
+                                    contentDescription = "HomeKey",
                                     tint = Brass400,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(21.dp),
                                 )
                             }
                             Column {
@@ -177,28 +191,37 @@ fun HomeKeyApp(
                                     text = "HomeKey",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                                Text(
-                                    text = "Money & Home · v${BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(statusDotColor)
+                                    )
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME} · $statusShortText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OnlineSyncStatusPill(
-                                isOnline = state.isOnline,
-                                isSyncing = state.cloudState.isSyncing || state.cloudState.isBankSyncing || state.googleHubState.isSyncing,
-                                pendingOfflineCount = state.pendingOfflineSyncCount,
-                                onClick = { showCloudVaultSheet = true },
-                            )
                             val privacyBlurOn = state.settings["privacyBlurEnabled"] == "true"
                             HeaderCircleAction(
-                                icon = if (privacyBlurOn) androidx.compose.material.icons.Icons.Outlined.VisibilityOff else androidx.compose.material.icons.Icons.Outlined.Visibility,
+                                icon = if (privacyBlurOn) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                 contentDescription = if (privacyBlurOn) "Show Balances" else "Privacy Blur Mode",
                                 highlightGold = privacyBlurOn,
                                 onClick = {
@@ -301,31 +324,31 @@ fun HomeKeyApp(
                     selected = state.activeTab == AppTab.STANDINGS,
                     onClick = { viewModel.selectTab(AppTab.STANDINGS) },
                     icon = { Icon(Icons.Outlined.Insights, contentDescription = "Overview") },
-                    label = { Text("Overview") },
+                    label = { Text("Overview", maxLines = 1, softWrap = false) },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.CHECKBOOK,
                     onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
                     icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
-                    label = { Text("Checkbook") },
+                    label = { Text("Checkbook", maxLines = 1, softWrap = false) },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.BUDGET,
                     onClick = { viewModel.selectTab(AppTab.BUDGET) },
                     icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Spending") },
-                    label = { Text("Spending") },
+                    label = { Text("Spending", maxLines = 1, softWrap = false) },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.HOME_FUND || state.activeTab == AppTab.SIMULATOR,
                     onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
                     icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home Goal") },
-                    label = { Text("Home Goal") },
+                    label = { Text("Home Goal", maxLines = 1, softWrap = false) },
                 )
                 NavigationBarItem(
                     selected = state.activeTab == AppTab.MORTGAGE,
                     onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
                     icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "Mortgage") },
-                    label = { Text("Mortgage") },
+                    label = { Text("Mortgage", maxLines = 1, softWrap = false) },
                 )
             }
         },
@@ -469,7 +492,7 @@ private fun HeaderCircleAction(
         shape = CircleShape,
         color = if (highlightGold) Brass500 else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {
@@ -478,7 +501,7 @@ private fun HeaderCircleAction(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (highlightGold) Emerald950 else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
