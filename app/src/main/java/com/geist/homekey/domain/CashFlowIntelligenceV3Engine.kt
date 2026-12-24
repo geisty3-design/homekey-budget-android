@@ -167,14 +167,6 @@ object CashFlowIntelligenceV3Engine {
                 expectedPaychecksByDate[cursor] = amt to "Projected Paycheck"
                 cursor = cursor.plusDays(14)
             }
-        } else if (goal.monthlyNetTakeHome > 0.0) {
-            val halfNet = roundToCents(goal.monthlyNetTakeHome / 2.0)
-            for (dOffset in 0L..30L) {
-                val d = today.plusDays(dOffset)
-                if (d.dayOfMonth == 1 || d.dayOfMonth == 15) {
-                    expectedPaychecksByDate[d] = halfNet to "Planned Payday"
-                }
-            }
         }
 
         // Combine user's saved recurring bills + high-confidence auto-detected recurring charges
@@ -320,8 +312,11 @@ object CashFlowIntelligenceV3Engine {
 
         val duplicateAlerts = mutableListOf<DuplicateChargeAlert>()
         val seenPairs = HashSet<String>()
-        val groupedByMerchant = recentExpenses.groupBy {
-            HomeKeyPowerPlusEngine.normalizeMerchantKey(it.title.ifBlank { it.merchantRaw })
+        val groupedByMerchant = recentExpenses.groupBy { tx ->
+            val preCleaned = tx.title.ifBlank { tx.merchantRaw }
+                .replace(Regex("""\.(?:com|net|org|io)\b""", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("""#\s*\d+"""), " ")
+            HomeKeyPowerPlusEngine.normalizeMerchantKey(preCleaned)
         }.filterKeys { it.length >= 3 }
 
         for ((_, list) in groupedByMerchant) {
