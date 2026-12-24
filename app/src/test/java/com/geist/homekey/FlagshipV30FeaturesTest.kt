@@ -310,7 +310,7 @@ class FlagshipV30FeaturesTest {
             effectiveMonthlyHouseSavings = 800.0,
         ).single()
         assertEquals(
-            eval.monthlyTotalPitiHoaPmi + footprint.combinedMonthlyCommuteAndUtilities,
+            eval.trueMonthlyHomeownerCost + footprint.combinedMonthlyCommuteAndUtilities,
             eval.allInMonthlyWithCommuteAndUtilities,
             0.05
         )
