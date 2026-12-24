@@ -221,7 +221,7 @@ object CashFlowIntelligenceV3Engine {
 
             // Bills due on this calendar day
             for (bill in combinedBills) {
-                val effectiveDueDay = bill.dueDayOfMonth.coerceIn(1, ym.lengthOfMonth())
+                val effectiveDueDay = bill.dueDay.coerceIn(1, ym.lengthOfMonth())
                 if (date.dayOfMonth == effectiveDueDay) {
                     val alreadyPaidThisMonth = bill.lastPaidMonthKey == ymKey ||
                         (offset == 0 && eligibleTransactions.any {
