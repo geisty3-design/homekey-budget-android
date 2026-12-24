@@ -143,7 +143,7 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     .clickable { triggerSync() },
             ) {
                 Text(
-                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY v3 · DIAMOND",
+                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY v3.1 · DIAMOND",
                     color = Color(0xFFE9BC62),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,

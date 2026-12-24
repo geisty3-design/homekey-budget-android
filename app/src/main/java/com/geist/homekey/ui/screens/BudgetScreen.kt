@@ -281,6 +281,14 @@ fun BudgetScreen(
             com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard(state = state)
         }
 
+        // 2a0b. Annual & Irregular "Ambush Expense" Sinking-Fund Shield
+        item {
+            com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 2a. Diamond Safe-to-Move Payday Transfer Planner
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"

@@ -91,6 +91,7 @@ fun CheckbookScreen(
     var searchQuery by remember { mutableStateOf("") }
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -203,7 +204,7 @@ fun CheckbookScreen(
             }
         }
 
-        // 2b. Quick Scan, Reconcile & Coach Bar
+        // 2b. Spacious 2x2 Quick Scan, Reconcile, Export CSV/PDF & Coach Bar
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -216,8 +217,8 @@ fun CheckbookScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Scan", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = { showReconciliationSheet = true },
@@ -225,8 +226,26 @@ fun CheckbookScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Reconcile", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = { showExportSheet = true },
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            androidx.compose.material.icons.Icons.Outlined.FileDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export CSV / PDF", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = onOpenMoneyCoach,
@@ -235,8 +254,8 @@ fun CheckbookScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -483,6 +502,14 @@ fun CheckbookScreen(
             state = state,
             viewModel = viewModel,
             onDismiss = { showReconciliationSheet = false },
+        )
+    }
+
+    if (showExportSheet) {
+        com.geist.homekey.ui.components.CheckbookExportAndDossierSheet(
+            state = state,
+            onDismiss = { showExportSheet = false },
+            onStatusMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
         )
     }
 }

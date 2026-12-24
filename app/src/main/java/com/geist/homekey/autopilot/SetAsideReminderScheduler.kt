@@ -15,7 +15,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.geist.homekey.MainActivity
+import com.geist.homekey.data.AppSettingEntity
 import com.geist.homekey.data.HomeKeyDatabase
+import com.geist.homekey.data.SeedData
+import com.geist.homekey.domain.CashFlowIntelligenceV3Engine
 import com.geist.homekey.domain.HomeBuyerPowerTools
 import com.geist.homekey.domain.HomeKeyPowerPlusEngine
 import com.geist.homekey.ui.theme.MoneyFormat
@@ -23,7 +26,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
@@ -31,8 +36,11 @@ object SetAsideReminderScheduler {
 
     const val ACTION_FIRE_REMINDER = "com.geist.homekey.ACTION_SET_ASIDE_REMINDER"
     const val CHANNEL_ID = "homekey_set_aside_alerts"
+    const val GUARDRAIL_CHANNEL_ID = "homekey_guardrail_alerts"
     private const val REQUEST_CODE = 42019
     private const val NOTIFICATION_ID = 42020
+    private const val NOTIFICATION_ID_DUP = 42025
+    private const val NOTIFICATION_ID_CUSHION = 42026
 
     fun hasNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -55,7 +63,15 @@ object SetAsideReminderScheduler {
             ).apply {
                 description = "Scheduled reminders to set money aside for your home savings goal"
             }
+            val guardrailChannel = NotificationChannel(
+                GUARDRAIL_CHANNEL_ID,
+                "Smart Spend & Cushion Guardrails",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = "Opt-in alerts for 48-hour duplicate charges and 5-day low-cushion bill warnings"
+            }
             mgr.createNotificationChannel(channel)
+            mgr.createNotificationChannel(guardrailChannel)
         }
     }
 
@@ -122,6 +138,118 @@ object SetAsideReminderScheduler {
         val triggerAt = computeNextTriggerMillis(frequency, hourOfDay)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         return triggerAt
+    }
+
+    suspend fun evaluateAndNotifySmartGuardrails(
+        context: Context,
+        forceTestPreview: Boolean = false,
+    ): Int {
+        if (!hasNotificationPermission(context)) return 0
+        ensureChannel(context)
+
+        val dao = HomeKeyDatabase.getInstance(context).dao()
+        val settings = dao.getAllSettings().associate { it.key to it.value }
+        val dupEnabled = settings["guardrailDuplicateAlertEnabled"] != "false"
+        val cushionEnabled = settings["guardrailLowCushionAlertEnabled"] != "false"
+        if (!dupEnabled && !cushionEnabled && !forceTestPreview) return 0
+
+        val privacyBlur = settings["privacyBlurEnabled"] == "true"
+        val diamondOnly = settings["diamondOnlyMode"] != "false"
+        val accounts = dao.getAllFinancialAccounts()
+        val scope = HomeBuyerPowerTools.evaluateDiamondScope(accounts, diamondOnly)
+        val eligibleTxs = HomeBuyerPowerTools.filterEligibleTransactions(
+            transactions = dao.getAllTransactions(),
+            allAccounts = accounts,
+            diamondOnlyMode = diamondOnly,
+        )
+        val today = LocalDate.now()
+        var postedCount = 0
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openAppPi = PendingIntent.getActivity(
+            context,
+            REQUEST_CODE + 5,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        if (dupEnabled && eligibleTxs.isNotEmpty()) {
+            val watchdog = CashFlowIntelligenceV3Engine.analyzeWatchdogAndVelocity(
+                selectedMonthKey = YearMonth.from(today).toString(),
+                allEligibleTransactions = eligibleTxs,
+                monthlyBudgetLimitTotal = 0.0,
+                today = today,
+            )
+            val topDup = watchdog.duplicateAlerts.firstOrNull()
+            if (topDup != null) {
+                val dupKey = "${topDup.firstTxId}|${topDup.secondTxId}"
+                if (forceTestPreview || dupKey != settings["lastAlertedDuplicateKey"]) {
+                    dao.upsertSetting(AppSettingEntity("lastAlertedDuplicateKey", dupKey))
+                    val body = if (privacyBlur) {
+                        "Two identical charges posted within 48 hours. Tap to review in HomeKey Watchdog."
+                    } else {
+                        "${topDup.merchantTitle} posted ${MoneyFormat.dollarsAndCents(topDup.amount)} twice (${topDup.firstDateIso} & ${topDup.secondDateIso})."
+                    }
+                    val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle("Possible 48-Hour Duplicate Charge")
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setAutoCancel(true)
+                        .setContentIntent(openAppPi)
+                        .build()
+                    runCatching {
+                        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_DUP, notif)
+                        postedCount += 1
+                    }
+                }
+            }
+        }
+
+        if (cushionEnabled && scope.eligibleAccounts.any { it.accountType == "CHECKING" }) {
+            val bills = dao.getAllRecurringBills()
+            val detected = HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(eligibleTxs, bills)
+            val goal = dao.getHouseGoal() ?: SeedData.zeroSlateHouseGoal()
+            val forecast = CashFlowIntelligenceV3Engine.buildThirtyDayCheckingForecast(
+                eligibleAccounts = scope.eligibleAccounts,
+                recurringBills = bills,
+                detectedRecurringBills = detected,
+                eligibleTransactions = eligibleTxs,
+                goal = goal,
+                today = today,
+            )
+            val fiveDayDip = forecast.dailyPoints
+                .take(6)
+                .firstOrNull { it.dayOffset in 1..5 && it.outflowDollars > 0.0 && it.projectedBalance < 250.0 }
+
+            if (fiveDayDip != null) {
+                val todayIso = today.toString()
+                if (forceTestPreview || todayIso != settings["lastLowCushionAlertDateIso"]) {
+                    dao.upsertSetting(AppSettingEntity("lastLowCushionAlertDateIso", todayIso))
+                    val body = if (privacyBlur) {
+                        "Upcoming bills in the next 5 days dip Checking below your safety cushion. Tap to view 30-Day Radar."
+                    } else {
+                        "Bills on ${fiveDayDip.shortDateLabel} project Checking down to ${MoneyFormat.wholeDollars(fiveDayDip.projectedBalance)} — hold extra transfers."
+                    }
+                    val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
+                        .setContentTitle("5-Day Checking Cushion Alert")
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setAutoCancel(true)
+                        .setContentIntent(openAppPi)
+                        .build()
+                    runCatching {
+                        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_CUSHION, notif)
+                        postedCount += 1
+                    }
+                }
+            }
+        }
+
+        return postedCount
     }
 
     suspend fun postSetAsideNotification(
@@ -223,6 +351,7 @@ class SetAsideReminderReceiver : BroadcastReceiver() {
                 if (action == SetAsideReminderScheduler.ACTION_FIRE_REMINDER && enabled) {
                     SetAsideReminderScheduler.postSetAsideNotification(context, isTest = false)
                 }
+                SetAsideReminderScheduler.evaluateAndNotifySmartGuardrails(context)
                 if (enabled) {
                     SetAsideReminderScheduler.scheduleOrCancel(context, true, freq, hour)
                 }

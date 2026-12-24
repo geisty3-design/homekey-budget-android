@@ -55,6 +55,7 @@ class PixelBankAlertListenerService : NotificationListenerService() {
 
                 dao.upsertTransaction(parsed)
                 HomeKeyWidgetProvider.refreshAllWidgets(applicationContext)
+                SetAsideReminderScheduler.evaluateAndNotifySmartGuardrails(applicationContext)
             }
         }
     }

@@ -438,6 +438,21 @@ fun MortgageScreen(
             com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
         }
 
+        // 7a. FICO Tier Pricing & Exact 80%/78% LTV PMI Drop-Off Calendar
+        item {
+            com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 7a2. Bi-Weekly Payoff Hack & Interactive Year 1-30 Equity / Amortization Curve
+        item {
+            com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard(
+                state = state,
+            )
+        }
+
         // 7b. PA Homebuyer Assistance (PHFA K-FIT / Keystone) & Tax Shield Estimator
         item {
             com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(

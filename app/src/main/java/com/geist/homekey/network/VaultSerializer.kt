@@ -24,6 +24,8 @@ object VaultSerializer {
         "geminiApiKey",
         "seeded_v1",
         "seeded_accounts_v2",
+        "lastAlertedDuplicateKey",
+        "lastLowCushionAlertDateIso",
     )
 
     suspend fun exportVaultJson(dao: HomeKeyDao): String {

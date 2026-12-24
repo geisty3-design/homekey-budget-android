@@ -261,9 +261,25 @@ fun StandingsAndAccountsScreen(
             }
         }
 
+        // 1a0. Automatic Payday Detector & 15-Second Payday Routine Banner (only when real Diamond payday lands)
+        item {
+            com.geist.homekey.ui.components.PaydayRoutineBannerCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 1a. Virtual Diamond Cash Buckets (partition real Diamond cash without separate bank accounts)
         item {
             com.geist.homekey.ui.components.VirtualBucketsCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 1a1. Annual & Irregular "Ambush Expense" Sinking-Fund Shield
+        item {
+            com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
                 state = state,
                 viewModel = viewModel,
             )

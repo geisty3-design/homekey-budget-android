@@ -252,6 +252,84 @@ fun SetAsideReminderCard(
                     Text("Set Aside Now")
                 }
             }
+
+            val dupGuardEnabled = state.settings["guardrailDuplicateAlertEnabled"] != "false"
+            val cushionGuardEnabled = state.settings["guardrailLowCushionAlertEnabled"] != "false"
+
+            androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+
+            Text(
+                text = "Smart Background Guardrails (Opt-In Only When Needed)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("48-Hour Duplicate-Charge Alert", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Ping only if an identical merchant + amount posts twice within 48 hrs",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = dupGuardEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !SetAsideReminderScheduler.hasNotificationPermission(context)
+                        ) {
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        viewModel.updateSmartGuardrailToggles(
+                            duplicateAlertsEnabled = checked,
+                            lowCushionAlertsEnabled = cushionGuardEnabled,
+                        )
+                    },
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("5-Day Low-Cushion Bill Warning", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Ping only if a bill due within 5 days dips Checking under $250",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = cushionGuardEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !SetAsideReminderScheduler.hasNotificationPermission(context)
+                        ) {
+                            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        viewModel.updateSmartGuardrailToggles(
+                            duplicateAlertsEnabled = dupGuardEnabled,
+                            lowCushionAlertsEnabled = checked,
+                        )
+                    },
+                )
+            }
+
+            androidx.compose.material3.OutlinedButton(
+                onClick = { viewModel.runSmartGuardrailCheckNow() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Run Guardrail Scan Now")
+            }
         }
     }
 }

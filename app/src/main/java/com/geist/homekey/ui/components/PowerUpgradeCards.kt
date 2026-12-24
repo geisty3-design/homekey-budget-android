@@ -230,12 +230,14 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Share any Zillow or Redfin listing, snap tour photos, run the 10-point scorecard, and build a 3-tier Offer Playbook.",
+                    text = "Share any Zillow, Redfin, Realtor.com, or Trulia listing, snap tour photos, run the 10-point scorecard, and build a 3-tier Offer Playbook.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+
+        InstantListingPasteAndShareCard(viewModel = viewModel)
 
         if (state.evaluatedProperties.isEmpty()) {
             Surface(
@@ -634,33 +636,45 @@ private fun SavePropertyListingDialog(
     onDismiss: () -> Unit,
     onSave: (String?, String, String, Double, Double, Double, Int, Double, Int, String, String, String, Double, Int, String) -> Unit,
 ) {
-    var address by remember { mutableStateOf(existing?.address ?: sharedDraft?.address ?: "") }
-    var url by remember { mutableStateOf(existing?.listingUrl ?: sharedDraft?.listingUrl ?: "") }
-    var price by remember {
+    var address by remember(existing, sharedDraft) { mutableStateOf(existing?.address ?: sharedDraft?.address ?: "") }
+    var url by remember(existing, sharedDraft) { mutableStateOf(existing?.listingUrl ?: sharedDraft?.listingUrl ?: "") }
+    var price by remember(existing, sharedDraft) {
         mutableStateOf(
             existing?.askingPrice?.roundToInt()?.toString()
                 ?: sharedDraft?.askingPrice?.roundToInt()?.toString()
                 ?: "415000"
         )
     }
-    var tax by remember { mutableStateOf(existing?.annualPropertyTax?.takeIf { it > 0 }?.roundToInt()?.toString() ?: "5800") }
-    var hoa by remember { mutableStateOf(existing?.monthlyHoa?.roundToInt()?.toString() ?: "0") }
-    var beds by remember { mutableStateOf((existing?.bedrooms ?: sharedDraft?.bedrooms ?: 4).toString()) }
-    var baths by remember { mutableStateOf((existing?.bathrooms ?: sharedDraft?.bathrooms ?: 2.5).toString()) }
-    var sqft by remember { mutableStateOf((existing?.sqft ?: sharedDraft?.sqft ?: 2100).toString()) }
-    var pros by remember { mutableStateOf(existing?.prosNote.orEmpty()) }
-    var cons by remember { mutableStateOf(existing?.consNote.orEmpty()) }
-    var tourDate by remember {
+    var tax by remember(existing, sharedDraft) {
+        mutableStateOf(
+            existing?.annualPropertyTax?.takeIf { it > 0 }?.roundToInt()?.toString()
+                ?: sharedDraft?.annualPropertyTax?.takeIf { it > 0 }?.roundToInt()?.toString()
+                ?: "5800"
+        )
+    }
+    var hoa by remember(existing, sharedDraft) {
+        mutableStateOf(
+            existing?.monthlyHoa?.roundToInt()?.toString()
+                ?: sharedDraft?.monthlyHoa?.roundToInt()?.toString()
+                ?: "0"
+        )
+    }
+    var beds by remember(existing, sharedDraft) { mutableStateOf((existing?.bedrooms ?: sharedDraft?.bedrooms ?: 4).toString()) }
+    var baths by remember(existing, sharedDraft) { mutableStateOf((existing?.bathrooms ?: sharedDraft?.bathrooms ?: 2.5).toString()) }
+    var sqft by remember(existing, sharedDraft) { mutableStateOf((existing?.sqft ?: sharedDraft?.sqft ?: 2100).toString()) }
+    var pros by remember(existing) { mutableStateOf(existing?.prosNote.orEmpty()) }
+    var cons by remember(existing) { mutableStateOf(existing?.consNote.orEmpty()) }
+    var tourDate by remember(existing) {
         mutableStateOf(existing?.openHouseDateIso?.ifBlank { LocalDate.now().plusDays(6).toString() }
             ?: LocalDate.now().plusDays(6).toString())
     }
-    var rtCommuteMiles by remember {
+    var rtCommuteMiles by remember(existing) {
         mutableStateOf((existing?.roundTripCommuteMiles ?: 0.0).roundToInt().toString())
     }
-    var commuteDays by remember {
+    var commuteDays by remember(existing) {
         mutableStateOf((existing?.commuteDaysPerWeek ?: 5).toString())
     }
-    var heatingProfile by remember {
+    var heatingProfile by remember(existing) {
         mutableStateOf(existing?.heatingUtilityProfile?.ifBlank { "NATURAL_GAS" } ?: "NATURAL_GAS")
     }
 
@@ -669,7 +683,7 @@ private fun SavePropertyListingDialog(
         title = {
             Text(
                 text = when {
-                    sharedDraft != null -> "Save Shared Zillow / Redfin Listing"
+                    sharedDraft != null -> "Save ${sharedDraft.sourcePortal} Listing"
                     existing != null -> "Edit Shortlisted Home"
                     else -> "Add Home to Shortlist"
                 },

@@ -123,9 +123,12 @@ class MainActivity : FragmentActivity() {
     private fun consumeIncomingIntent(incoming: Intent?) {
         if (incoming == null) return
         if (incoming.action == Intent.ACTION_SEND && incoming.type?.startsWith("text/") == true) {
-            val sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT)
-            if (!sharedText.isNullOrBlank()) {
-                vm.handleSharedListingText(sharedText)
+            val subject = incoming.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().trim()
+            val body = incoming.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+            val combinedShared = listOf(subject, body).filter { it.isNotBlank() }.distinct().joinToString("\n")
+            if (combinedShared.isNotBlank()) {
+                vm.handleSharedListingText(combinedShared)
+                incoming.removeExtra(Intent.EXTRA_SUBJECT)
                 incoming.removeExtra(Intent.EXTRA_TEXT)
                 incoming.action = Intent.ACTION_MAIN
             }

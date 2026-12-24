@@ -40,6 +40,9 @@ data class ParsedSharedListingDraft(
     val bedrooms: Int?,
     val bathrooms: Double?,
     val sqft: Int?,
+    val annualPropertyTax: Double? = null,
+    val monthlyHoa: Double? = null,
+    val sourcePortal: String = "Listing",
 )
 
 enum class TourCheckStatus {
@@ -254,16 +257,54 @@ object HomeBuyerPowerTools {
     }
 
     // ========================================================================
-    // 1. ZILLOW / REDFIN SHARE-SHEET PARSER & PROPERTY GRADER
+    // 1. ZILLOW / REDFIN / REALTOR.COM / TRULIA SHARE-SHEET PARSER & GRADER
     // ========================================================================
+
+    private val compactPriceRegex = Regex("""\$\s*(\d{2,4}(?:\.\d{1,2})?)\s*([kKmM])\b""")
+    private val hoaForwardRegex = Regex("""\bhoa\b[^0-9$\n]{0,16}\$\s*([0-9]{1,4}(?:,[0-9]{3})*)""", RegexOption.IGNORE_CASE)
+    private val hoaBackwardRegex = Regex("""\$\s*([0-9]{1,4}(?:,[0-9]{3})*)\s*(?:/\s*mo(?:nth)?|\bmonthly\b)?\s*\bhoa\b""", RegexOption.IGNORE_CASE)
+    private val propTaxForwardRegex = Regex("""\b(?:property\s+)?tax(?:es)?\b[^0-9$\n]{0,18}\$\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,5})""", RegexOption.IGNORE_CASE)
+    private val propTaxBackwardRegex = Regex("""\$\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,5})\s*(?:/\s*yr|\bannual\b)?\s*\b(?:property\s+)?tax(?:es)?\b""", RegexOption.IGNORE_CASE)
 
     fun parseSharedListingText(sharedText: String): ParsedSharedListingDraft {
         val clean = sharedText.trim()
-        val url = urlRegex.find(clean)?.value.orEmpty()
-        val price = priceRegex.find(clean)?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+        val url = urlRegex.find(clean)?.value.orEmpty().trimEnd('.', ',', ')', ']')
+
+        // Prefer large full dollar amounts >= $25,000 first so HOA/tax tokens aren't mistaken for asking price
+        val fullPriceCandidates = priceRegex.findAll(clean)
+            .mapNotNull { it.groupValues.getOrNull(1)?.replace(",", "")?.toDoubleOrNull() }
+            .filter { it >= 25_000.0 }
+            .toList()
+
+        val compactPrice = compactPriceRegex.find(clean)?.let { m ->
+            val base = m.groupValues[1].toDoubleOrNull() ?: return@let null
+            val mult = if (m.groupValues[2].equals("m", ignoreCase = true)) 1_000_000.0 else 1_000.0
+            (base * mult).takeIf { it >= 25_000.0 }
+        }
+        val price = fullPriceCandidates.firstOrNull() ?: compactPrice
+
         val beds = bedsRegex.find(clean)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val baths = bathsRegex.find(clean)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
         val sqft = sqftRegex.find(clean)?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
+
+        val hoa = (hoaForwardRegex.find(clean) ?: hoaBackwardRegex.find(clean))
+            ?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+            ?.takeIf { it in 5.0..3_500.0 }
+
+        val tax = (propTaxForwardRegex.find(clean) ?: propTaxBackwardRegex.find(clean))
+            ?.groupValues?.getOrNull(1)?.replace(",", "")?.toDoubleOrNull()
+            ?.takeIf { it in 300.0..40_000.0 }
+
+        val lowerUrl = url.lowercase(Locale.US)
+        val portal = when {
+            lowerUrl.contains("zillow.com") -> "Zillow"
+            lowerUrl.contains("redfin.com") -> "Redfin"
+            lowerUrl.contains("realtor.com") -> "Realtor.com"
+            lowerUrl.contains("trulia.com") -> "Trulia"
+            lowerUrl.contains("homes.com") -> "Homes.com"
+            url.isNotBlank() -> "Web Listing"
+            else -> "Shared Listing"
+        }
 
         var address = extractAddressFromListingUrl(url)
         if (address.isBlank()) {
@@ -273,10 +314,17 @@ object HomeBuyerPowerTools {
                 .map { it.trim() }
                 .firstOrNull { it.isNotBlank() }
                 .orEmpty()
-                .replace(Regex("""^(Check out|See|Take a look at)\s+""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""^(Check out(?: this home)?(?:\s+on\s+\w+(?:\.com)?)?:?|See|Take a look at|Look at this home)\s*""", RegexOption.IGNORE_CASE), "")
                 .substringBefore(" | ")
                 .substringBefore(" - Zillow")
                 .substringBefore(" - Redfin")
+                .substringBefore(" - Realtor")
+                .substringBefore(" - Trulia")
+                .substringBefore(" | Zillow")
+                .substringBefore(" | Redfin")
+                .substringBefore(" | Realtor")
+                .trim()
+                .trim('-', ':', ',')
                 .trim()
             address = firstLine.ifBlank { "Shared Home Listing" }
         }
@@ -288,6 +336,9 @@ object HomeBuyerPowerTools {
             bedrooms = beds,
             bathrooms = baths,
             sqft = sqft,
+            annualPropertyTax = tax,
+            monthlyHoa = hoa,
+            sourcePortal = portal,
         )
     }
 
@@ -295,18 +346,57 @@ object HomeBuyerPowerTools {
         if (url.isBlank()) return ""
         return runCatching {
             val decoded = URLDecoder.decode(url, "UTF-8")
-            // Zillow: .../homedetails/142-Oak-Ridge-Dr-Boyertown-PA-19512/12345_zpid/
+            // 1. Zillow: .../homedetails/142-Oak-Ridge-Dr-Boyertown-PA-19512/12345_zpid/
             val zillowMatch = Regex("""/homedetails/([^/?#]+)/""", RegexOption.IGNORE_CASE).find(decoded)
             if (zillowMatch != null) {
                 return@runCatching zillowMatch.groupValues[1].replace("-", " ").trim()
             }
-            // Redfin: .../PA/Boyertown/142-Oak-Ridge-Dr-19512/home/12345
+            // 2. Redfin: .../PA/Boyertown/142-Oak-Ridge-Dr-19512/home/12345
             val redfinMatch = Regex("""/([A-Z]{2})/([^/]+)/([^/]+)/home/""", RegexOption.IGNORE_CASE).find(decoded)
             if (redfinMatch != null) {
                 val state = redfinMatch.groupValues[1].uppercase(Locale.US)
                 val city = redfinMatch.groupValues[2].replace("-", " ")
                 val streetZip = redfinMatch.groupValues[3].replace("-", " ")
                 return@runCatching "$streetZip, $city, $state"
+            }
+            // 3. Realtor.com: .../realestateandhomes-detail/142-Oak-Ridge-Dr_Boyertown_PA_19512_M12345-67890
+            val realtorMatch = Regex("""/realestateandhomes-detail/([^/?#]+)""", RegexOption.IGNORE_CASE).find(decoded)
+            if (realtorMatch != null) {
+                val segs = realtorMatch.groupValues[1]
+                    .substringBefore("_M")
+                    .split("_")
+                    .map { it.replace("-", " ").trim() }
+                    .filter { it.isNotBlank() }
+                if (segs.size >= 3) {
+                    val street = segs[0]
+                    val city = segs[1]
+                    val stateZip = segs.drop(2).joinToString(" ")
+                    return@runCatching "$street, $city, $stateZip"
+                } else if (segs.isNotEmpty()) {
+                    return@runCatching segs.joinToString(", ")
+                }
+            }
+            // 4. Trulia: .../p/pa/boyertown/142-oak-ridge-dr-boyertown-pa-19512--2012345678
+            val truliaMatch = Regex("""/p/[a-z]{2}/[^/]+/([^/?#]+)""", RegexOption.IGNORE_CASE).find(decoded)
+            if (truliaMatch != null) {
+                val rawSlug = truliaMatch.groupValues[1].substringBefore("--").replace("-", " ").trim()
+                if (rawSlug.isNotBlank()) {
+                    return@runCatching rawSlug.split(" ").joinToString(" ") { tok ->
+                        if (tok.length == 2 && tok.all { it.isLetter() }) tok.uppercase(Locale.US)
+                        else tok.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+                    }
+                }
+            }
+            // 5. Homes.com: .../property/142-oak-ridge-dr-boyertown-pa/...
+            val homesMatch = Regex("""/property/([^/?#]+)""", RegexOption.IGNORE_CASE).find(decoded)
+            if (homesMatch != null) {
+                val slug = homesMatch.groupValues[1].replace("-", " ").trim()
+                if (slug.any { it.isDigit() }) {
+                    return@runCatching slug.split(" ").joinToString(" ") { tok ->
+                        if (tok.length == 2 && tok.all { it.isLetter() }) tok.uppercase(Locale.US)
+                        else tok.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+                    }
+                }
             }
             ""
         }.getOrDefault("")

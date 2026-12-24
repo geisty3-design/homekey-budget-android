@@ -448,5 +448,9 @@ object SeedData {
         AppSettingEntity("paAssistanceConfigJson", ""),
         AppSettingEntity("reconciledMonthsJson", "{}"),
         AppSettingEntity("closingCommandCheckedCsv", ""),
+        AppSettingEntity("annualSinkingFundsJson", "[]"),
+        AppSettingEntity("acknowledgedPaydayTxId", ""),
+        AppSettingEntity("guardrailDuplicateAlertEnabled", "true"),
+        AppSettingEntity("guardrailLowCushionAlertEnabled", "true"),
     )
 }

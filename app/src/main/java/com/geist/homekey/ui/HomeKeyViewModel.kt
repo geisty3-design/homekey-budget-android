@@ -255,6 +255,43 @@ data class HomeKeyUiState(
             categories = emptyList(),
         ),
     val reconciledMonthsMap: Map<String, String> = emptyMap(),
+    val paydayRoutineReport: com.geist.homekey.domain.PaydayRoutineReport =
+        com.geist.homekey.domain.FlagshipV31Engine.detectPaydayRoutine(
+            eligibleAccounts = emptyList(),
+            eligibleTransactions = emptyList(),
+            recurringBills = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            dailySafeSpendAllowance = 0.0,
+            acknowledgedPaydayTxId = "",
+        ),
+    val annualSinkingFundReport: com.geist.homekey.domain.AnnualSinkingFundShieldReport =
+        com.geist.homekey.domain.FlagshipV31Engine.evaluateAnnualSinkingFunds(
+            items = emptyList(),
+            availableUnallocatedDiamondCash = 0.0,
+        ),
+    val pmiDropOffReport: com.geist.homekey.domain.PmiDropOffAndCreditReport =
+        com.geist.homekey.domain.FlagshipV31Engine.evaluatePmiDropOffAndCreditOptimizer(
+            homePrice = 425_000.0,
+            downPaymentPercent = 20.0,
+            annualInterestRatePercent = 6.38,
+            termYears = 30,
+            pmiRatePercent = 0.55,
+            ficoReport = HomeBuyerPowerTools.computeFicoAndUnderwritingReport(
+                currentFicoScore = 725,
+                goal = SeedData.defaultHouseGoal(),
+                eligibleAccounts = emptyList(),
+                checkedKeysCsv = "",
+            ),
+        ),
+    val biWeeklyAmortizationReport: com.geist.homekey.domain.BiWeeklyAndAmortizationReport =
+        com.geist.homekey.domain.FlagshipV31Engine.evaluateBiWeeklyAndAmortization(
+            homePrice = 425_000.0,
+            downPaymentPercent = 20.0,
+            annualInterestRatePercent = 6.38,
+            termYears = 30,
+            rate15YrBenchmarkPercent = 5.72,
+        ),
+    val allTimeCheckbookEntries: List<com.geist.homekey.domain.CheckbookLedgerEntry> = emptyList(),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -514,6 +551,46 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             meta.settings["reconciledMonthsJson"]
         )
 
+        val paydayRoutineReport = com.geist.homekey.domain.FlagshipV31Engine.detectPaydayRoutine(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            eligibleTransactions = eligibleTxs,
+            recurringBills = core.bills,
+            goal = effectiveGoal,
+            dailySafeSpendAllowance = budgetSummary.dailySafeAllowance,
+            acknowledgedPaydayTxId = meta.settings["acknowledgedPaydayTxId"],
+        )
+        val sinkingFundItems = com.geist.homekey.domain.FlagshipV31Engine.parseSinkingFunds(
+            meta.settings["annualSinkingFundsJson"]
+        )
+        val annualSinkingFundReport = com.geist.homekey.domain.FlagshipV31Engine.evaluateAnnualSinkingFunds(
+            items = sinkingFundItems,
+            availableUnallocatedDiamondCash = virtualBuckets.spendableUnallocatedCash,
+        )
+        val activeMortgagePrice = session.mortgagePlay.overrideHomePrice ?: effectiveGoal.targetHomePrice
+        val activeDownPct = session.mortgagePlay.overrideDownPercent ?: effectiveGoal.downPaymentPercent
+        val pmiDropOffReport = com.geist.homekey.domain.FlagshipV31Engine.evaluatePmiDropOffAndCreditOptimizer(
+            homePrice = activeMortgagePrice,
+            downPaymentPercent = activeDownPct,
+            annualInterestRatePercent = mortgage.interestRatePercent,
+            termYears = mortgage.termYears,
+            pmiRatePercent = effectiveGoal.pmiRatePercent,
+            ficoReport = ficoReport,
+        )
+        val biWeeklyAmortizationReport = com.geist.homekey.domain.FlagshipV31Engine.evaluateBiWeeklyAndAmortization(
+            homePrice = activeMortgagePrice,
+            downPaymentPercent = activeDownPct,
+            annualInterestRatePercent = mortgage.interestRatePercent,
+            termYears = mortgage.termYears,
+            rate15YrBenchmarkPercent = effectiveGoal.mortgageRate15Yr,
+        )
+        val allTimeCheckbookReport = com.geist.homekey.domain.CheckbookAndCashFlowEngine.buildRegisterReport(
+            monthTransactions = eligibleTxs,
+            allEligibleTransactions = eligibleTxs,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            categories = core.categories,
+            merchantRules = merchantRules,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -561,6 +638,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             debtToDtiReport = debtToDtiReport,
             multiMonthWrapped = multiMonthWrapped,
             reconciledMonthsMap = reconciledMonthsMap,
+            paydayRoutineReport = paydayRoutineReport,
+            annualSinkingFundReport = annualSinkingFundReport,
+            pmiDropOffReport = pmiDropOffReport,
+            biWeeklyAmortizationReport = biWeeklyAmortizationReport,
+            allTimeCheckbookEntries = allTimeCheckbookReport.entries,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -3183,4 +3265,130 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             )
         }
     }
+
+    // ========================================================================
+    // v3.1.0 ACTIONS: PAYDAY ROUTINE, ANNUAL SINKING FUNDS, & SMART GUARDRAILS
+    // ========================================================================
+
+    fun acknowledgePaydayRoutine(paydayTxId: String) {
+        if (paydayTxId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("acknowledgedPaydayTxId", paydayTxId))
+            markDirtyAndSync()
+            postBanner("Payday routine completed — fresh 14-day Safe-to-Spend active!")
+        }
+    }
+
+    fun completePaydaySetAsideAndAcknowledge(paydayTxId: String, setAsideAmount: Double) {
+        if (setAsideAmount > 0.0) {
+            sweepAmountToDiamondHouseFund(setAsideAmount, "Payday Home Set-Aside")
+        }
+        if (paydayTxId.isNotBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                dao.upsertSetting(AppSettingEntity("acknowledgedPaydayTxId", paydayTxId))
+            }
+        }
+    }
+
+    fun upsertAnnualSinkingFundItem(
+        existingId: String?,
+        title: String,
+        categoryLabel: String,
+        targetAmount: Double,
+        dueMonthsAway: Int,
+        savedSoFar: Double = 0.0,
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || targetAmount <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV31Engine.parseSinkingFunds(
+                dao.getSettingValue("annualSinkingFundsJson")
+            ).toMutableList()
+            val id = existingId?.takeIf { it.isNotBlank() } ?: "sink_${UUID.randomUUID().toString().take(8)}"
+            val newItem = com.geist.homekey.domain.AnnualSinkingFundItem(
+                id = id,
+                title = cleanTitle,
+                categoryLabel = categoryLabel.trim().ifBlank { "Annual" },
+                targetAmount = targetAmount.coerceAtLeast(1.0),
+                dueMonthsAway = dueMonthsAway.coerceIn(1, 36),
+                savedSoFar = savedSoFar.coerceIn(0.0, targetAmount.coerceAtLeast(1.0)),
+            )
+            val idx = current.indexOfFirst { it.id == id }
+            if (idx >= 0) current[idx] = newItem else current.add(newItem)
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "annualSinkingFundsJson",
+                    com.geist.homekey.domain.FlagshipV31Engine.serializeSinkingFunds(current),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved '${newItem.title}' to your Annual Expense Shield!")
+        }
+    }
+
+    fun adjustAnnualSinkingFundSaved(itemId: String, deltaDollars: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV31Engine.parseSinkingFunds(
+                dao.getSettingValue("annualSinkingFundsJson")
+            )
+            val updated = current.map { item ->
+                if (item.id == itemId) {
+                    item.copy(savedSoFar = (item.savedSoFar + deltaDollars).coerceIn(0.0, item.targetAmount))
+                } else item
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "annualSinkingFundsJson",
+                    com.geist.homekey.domain.FlagshipV31Engine.serializeSinkingFunds(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun deleteAnnualSinkingFundItem(itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV31Engine.parseSinkingFunds(
+                dao.getSettingValue("annualSinkingFundsJson")
+            ).filterNot { it.id == itemId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "annualSinkingFundsJson",
+                    com.geist.homekey.domain.FlagshipV31Engine.serializeSinkingFunds(current),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateSmartGuardrailToggles(
+        duplicateAlertsEnabled: Boolean,
+        lowCushionAlertsEnabled: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("guardrailDuplicateAlertEnabled", duplicateAlertsEnabled.toString()),
+                    AppSettingEntity("guardrailLowCushionAlertEnabled", lowCushionAlertsEnabled.toString()),
+                )
+            )
+            com.geist.homekey.autopilot.SetAsideReminderScheduler.evaluateAndNotifySmartGuardrails(getApplication())
+            markDirtyAndSync()
+        }
+    }
+
+    fun runSmartGuardrailCheckNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = com.geist.homekey.autopilot.SetAsideReminderScheduler.evaluateAndNotifySmartGuardrails(
+                context = getApplication(),
+                forceTestPreview = true,
+            )
+            if (count > 0) {
+                postBanner("Sent $count active Guardrail alert(s) to your Pixel notification shade!")
+            } else {
+                postBanner("Guardrail scan clean: 0 duplicate charges & 5-day Checking cushion is healthy!")
+            }
+        }
+    }
 }
+
