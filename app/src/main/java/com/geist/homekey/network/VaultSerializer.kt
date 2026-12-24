@@ -21,6 +21,7 @@ object VaultSerializer {
         "plaidLinkedItemsJson",
         "plaidPendingLinkToken",
         "tellerAccessToken",
+        "geminiApiKey",
         "seeded_v1",
         "seeded_accounts_v2",
     )
@@ -99,6 +100,9 @@ object VaultSerializer {
                     .put("prosNote", p.prosNote)
                     .put("consNote", p.consNote)
                     .put("openHouseDateIso", p.openHouseDateIso)
+                    .put("tourPhotoUris", p.tourPhotoUris)
+                    .put("tourChecklistCsv", p.tourChecklistCsv)
+                    .put("estimatedRepairCost", p.estimatedRepairCost)
                     .put("updatedAt", p.updatedAt)
             )
         }
@@ -137,6 +141,8 @@ object VaultSerializer {
                     .put("sourceChannel", t.sourceChannel)
                     .put("externalSyncId", t.externalSyncId)
                     .put("isRecurringGenerated", t.isRecurringGenerated)
+                    .put("isCleared", t.isCleared)
+                    .put("receiptUri", t.receiptUri)
                     .put("updatedAt", t.updatedAt)
             )
         }
@@ -287,6 +293,9 @@ object VaultSerializer {
                             prosNote = p.optString("prosNote", ""),
                             consNote = p.optString("consNote", ""),
                             openHouseDateIso = p.optString("openHouseDateIso", ""),
+                            tourPhotoUris = p.optString("tourPhotoUris", existing?.tourPhotoUris ?: ""),
+                            tourChecklistCsv = p.optString("tourChecklistCsv", existing?.tourChecklistCsv ?: ""),
+                            estimatedRepairCost = p.optDouble("estimatedRepairCost", existing?.estimatedRepairCost ?: 0.0),
                             updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
                         )
                     )
@@ -355,6 +364,8 @@ object VaultSerializer {
                             externalSyncId = t.optString("externalSyncId", ""),
                             isRecurringGenerated = t.optBoolean("isRecurringGenerated", false),
                             pendingCloudSync = false,
+                            isCleared = t.optBoolean("isCleared", existing?.isCleared ?: true),
+                            receiptUri = t.optString("receiptUri", existing?.receiptUri ?: ""),
                             updatedAt = if (remoteUpd > 0L) remoteUpd else System.currentTimeMillis(),
                         )
                     )

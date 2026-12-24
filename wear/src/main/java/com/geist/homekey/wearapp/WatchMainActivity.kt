@@ -1,0 +1,375 @@
+package com.geist.homekey.wearapp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private val WatchDarkColors = darkColorScheme(
+    primary = Color(0xFF52B788),
+    secondary = Color(0xFFE9BC62),
+    background = Color(0xFF000000),
+    surface = Color(0xFF132C21),
+    onSurface = Color(0xFFF3F8F5),
+)
+
+class WatchMainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WatchStoreAndClient.ensureLoaded(applicationContext)
+        val quickAction = intent?.getStringExtra("quickTileAction").orEmpty()
+
+        setContent {
+            MaterialTheme(colorScheme = WatchDarkColors) {
+                HomeKeyWatchScreen(initialTileAction = quickAction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeKeyWatchScreen(initialTileAction: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snap by WatchStoreAndClient.snapshot.collectAsStateWithLifecycle()
+
+    var statusNote by remember { mutableStateOf("") }
+    var isBusy by remember { mutableStateOf(false) }
+    var showPairEditor by remember { mutableStateOf(false) }
+    var ipInput by remember(snap.phoneHostIp) { mutableStateOf(snap.phoneHostIp) }
+
+    fun triggerSync() {
+        isBusy = true
+        statusNote = "Syncing with Pixel…"
+        scope.launch {
+            WatchStoreAndClient.syncFromPhone(context).fold(
+                onSuccess = {
+                    isBusy = false
+                    statusNote = "Synced live Diamond data"
+                },
+                onFailure = { err ->
+                    isBusy = false
+                    statusNote = err.message ?: "Sync failed"
+                }
+            )
+        }
+    }
+
+    fun triggerQuickCommand(action: String, title: String, amount: Double, catId: String = "cat_dining") {
+        isBusy = true
+        statusNote = "Sending to Pixel…"
+        scope.launch {
+            WatchStoreAndClient.sendQuickCommand(context, action, title, amount, catId).fold(
+                onSuccess = {
+                    isBusy = false
+                    statusNote = "Logged $title (${WatchDiamondSnapshot.fmtWhole(amount)})"
+                },
+                onFailure = { err ->
+                    isBusy = false
+                    statusNote = err.message ?: "Offline — open HomeKey on Pixel"
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (initialTileAction == "quick_set_aside") {
+            triggerQuickCommand("LOG_SET_ASIDE", "Watch Home Set-Aside", 100.0, "house_fund")
+        } else {
+            triggerSync()
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        // 1. Top Brand Capsule
+        item {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFF153224),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { triggerSync() },
+            ) {
+                Text(
+                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY · DIAMOND",
+                    color = Color(0xFFE9BC62),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        // 2. Hero Checking & Daily Safe-to-Spend Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF132C21),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "CHECKING",
+                        color = Color(0xFFA7F3D0),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = WatchDiamondSnapshot.fmtWhole(snap.checkingBalance),
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "Left: ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/day · Out ${WatchDiamondSnapshot.fmtWhole(snap.monthSpent)}",
+                        color = Color(0xFFD8F3E5),
+                        fontSize = 10.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 3. Home Goal Progress & Next Bill Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF19241E),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Home Goal",
+                            color = Color(0xFFE9BC62),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${snap.homeProgressPct.roundToInt()}% (${WatchDiamondSnapshot.fmtWhole(snap.homeSaved)})",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { (snap.homeProgressPct / 100.0).toFloat().coerceIn(0f, 1f) },
+                        color = Color(0xFFE9BC62),
+                        trackColor = Color.White.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                    )
+                    Text(
+                        text = snap.nextBillLabel,
+                        color = Color(0xFFA6B8AE),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 4. 1-Tap Wrist Quick Spend & Set-Aside Chips
+        item {
+            Text(
+                text = "QUICK WRIST LOG",
+                color = Color(0xFFA6B8AE),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                WatchActionPill(
+                    label = "-$6 Coffee",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_EXPENSE", "Coffee", 6.0, "cat_dining") },
+                )
+                WatchActionPill(
+                    label = "-$15 Lunch",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_EXPENSE", "Lunch", 15.0, "cat_dining") },
+                )
+            }
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                WatchActionPill(
+                    label = "-$45 Gas",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_EXPENSE", "Gas Fill-Up", 45.0, "cat_transport") },
+                )
+                WatchActionPill(
+                    label = "+$100 Home",
+                    bg = Color(0xFFE9BC62),
+                    fg = Color(0xFF071913),
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_SET_ASIDE", "Watch Home Set-Aside", 100.0, "house_fund") },
+                )
+            }
+        }
+
+        if (statusNote.isNotBlank()) {
+            item {
+                Text(
+                    text = statusNote,
+                    color = Color(0xFFA7F3D0),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+        }
+
+        // 5. Phone Pairing / Wi-Fi Sync Controls
+        item {
+            WatchActionPill(
+                label = if (snap.phoneHostIp.isNotBlank()) "Phone ${snap.phoneHostIp}" else "Pair Pixel Phone IP",
+                bg = Color(0xFF141E19),
+                fg = Color(0xFFA6B8AE),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showPairEditor = !showPairEditor },
+            )
+        }
+
+        if (showPairEditor) {
+            item {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = ipInput,
+                        onValueChange = { ipInput = it },
+                        label = { Text("Phone IP", fontSize = 10.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            WatchStoreAndClient.savePhoneIp(context, ipInput)
+                            showPairEditor = false
+                            triggerSync()
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF52B788),
+                            contentColor = Color(0xFF071913),
+                        ),
+                    ) {
+                        Text("Save & Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(14.dp)) }
+    }
+}
+
+@Composable
+private fun WatchActionPill(
+    label: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

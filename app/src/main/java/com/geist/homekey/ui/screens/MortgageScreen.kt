@@ -61,6 +61,7 @@ import kotlin.math.roundToInt
 fun MortgageScreen(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
+    onOpenLoanEstimateScanner: () -> Unit = {},
 ) {
     val m = state.mortgageBreakdown
     val play = state.mortgagePlayground
@@ -439,7 +440,10 @@ fun MortgageScreen(
 
         // 8. Loan-Estimate / Lender Quote Side-by-Side Fee Checker
         item {
-            com.geist.homekey.ui.components.LoanEstimateComparatorCard(state = state)
+            com.geist.homekey.ui.components.LoanEstimateComparatorCard(
+                state = state,
+                onOpenScanner = onOpenLoanEstimateScanner,
+            )
         }
 
         item { Spacer(Modifier.height(84.dp)) }

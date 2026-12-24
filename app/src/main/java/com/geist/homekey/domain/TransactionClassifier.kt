@@ -413,6 +413,11 @@ object TransactionClassifier {
         )
     }
 
+    fun classifyCategory(rawDescription: String): String {
+        val res = classify(rawDescription = rawDescription, signedAmount = -10.0)
+        return if (res.type == "EXPENSE") res.categoryId else "cat_shopping"
+    }
+
     fun cleanMerchantName(raw: String): String {
         var s = raw.trim()
         for (prefix in noisePrefixes) {

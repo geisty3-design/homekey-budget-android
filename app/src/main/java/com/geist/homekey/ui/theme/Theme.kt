@@ -258,6 +258,8 @@ object MoneyFormat {
 
     fun dollars(amount: Double): String = exactCents(amount)
 
+    fun dollarsAndCents(amount: Double): String = exactCents(amount)
+
     fun maskableWhole(amount: Double, blur: Boolean): String =
         if (blur) "••••••" else wholeDollars(amount)
 

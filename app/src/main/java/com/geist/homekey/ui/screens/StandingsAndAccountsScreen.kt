@@ -99,6 +99,8 @@ fun StandingsAndAccountsScreen(
     viewModel: HomeKeyViewModel,
     onOpenGoogleHub: (String) -> Unit = {},
     onOpenSetAside: () -> Unit = {},
+    onOpenCoachWithPrompt: (String?) -> Unit = {},
+    onOpenScanner: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -259,7 +261,23 @@ fun StandingsAndAccountsScreen(
             }
         }
 
-        // 1a. Scheduled "Set Money Aside" Notification Reminder Card
+        // 1a. Virtual Diamond Cash Buckets (partition real Diamond cash without separate bank accounts)
+        item {
+            com.geist.homekey.ui.components.VirtualBucketsCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 1b. AI Money & Home Coach + Camera OCR Scanner Hub
+        item {
+            com.geist.homekey.ui.components.AiCoachAndScannerHubCard(
+                onOpenCoachWithPrompt = onOpenCoachWithPrompt,
+                onOpenScanner = onOpenScanner,
+            )
+        }
+
+        // 1c. Scheduled "Set Money Aside" Notification Reminder Card
         item {
             com.geist.homekey.ui.components.SetAsideReminderCard(
                 state = state,
@@ -268,7 +286,7 @@ fun StandingsAndAccountsScreen(
             )
         }
 
-        // 1b. Diamond-Only Filter Card
+        // 1d. Diamond-Only Filter Card
         item {
             com.geist.homekey.ui.components.DiamondGuardrailShieldCard(
                 state = state,
@@ -276,7 +294,15 @@ fun StandingsAndAccountsScreen(
             )
         }
 
-        // 1c. 1-Tap Offline PDF Pre-Approval Summary
+        // 1e. Pixel Face / Fingerprint Vault Lock & Pixel Watch 4 Companion Sync
+        item {
+            com.geist.homekey.ui.components.SecurityAndWatchCompanionCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 1f. 1-Tap Offline PDF Pre-Approval Summary
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
             com.geist.homekey.ui.components.LenderPacketExportCard(

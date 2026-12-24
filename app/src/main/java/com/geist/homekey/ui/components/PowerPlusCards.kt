@@ -499,18 +499,38 @@ fun PaClosingAndBuydownCard(
 @Composable
 fun LoanEstimateComparatorCard(
     state: HomeKeyUiState,
+    onOpenScanner: () -> Unit = {},
 ) {
     val m = state.mortgageBreakdown
-    var rateA by remember(m.interestRatePercent) { mutableStateOf(String.format(Locale.US, "%.2f", m.interestRatePercent)) }
-    var feeA by remember { mutableStateOf("2500") }
-    var rateB by remember(m.interestRatePercent) { mutableStateOf(String.format(Locale.US, "%.2f", (m.interestRatePercent - 0.375).coerceAtLeast(1.0))) }
+    val scanned = state.scannedLoanEstimate
+
+    var lenderAName by remember(scanned) {
+        mutableStateOf(scanned?.lenderName?.takeIf { it.isNotBlank() } ?: "Quote A")
+    }
+    var rateA by remember(m.interestRatePercent, scanned) {
+        mutableStateOf(
+            String.format(
+                Locale.US,
+                "%.3f",
+                scanned?.interestRatePercent ?: m.interestRatePercent
+            ).trimEnd('0').trimEnd('.')
+        )
+    }
+    var feeA by remember(scanned) {
+        val netFee = ((scanned?.originationChargesDollars ?: 2500.0) - (scanned?.lenderCreditsDollars ?: 0.0))
+        mutableStateOf(netFee.toInt().toString())
+    }
+    var rateB by remember(m.interestRatePercent) {
+        mutableStateOf(String.format(Locale.US, "%.2f", (m.interestRatePercent - 0.375).coerceAtLeast(1.0)))
+    }
     var feeB by remember { mutableStateOf("6000") }
 
-    val comp = remember(m.loanPrincipal, m.termYears, rateA, feeA, rateB, feeB) {
+    val effectiveLoan = scanned?.loanAmount?.takeIf { it > 25_000.0 } ?: m.loanPrincipal
+    val comp = remember(effectiveLoan, m.termYears, lenderAName, rateA, feeA, rateB, feeB) {
         HomeKeyPowerPlusEngine.compareLenderQuotes(
-            loanPrincipal = m.loanPrincipal,
+            loanPrincipal = effectiveLoan,
             termYears = m.termYears,
-            quoteA = LenderQuoteInput("Quote A", rateA.toDoubleOrNull() ?: m.interestRatePercent, feeA.toDoubleOrNull() ?: 0.0, 0.0),
+            quoteA = LenderQuoteInput(lenderAName, rateA.toDoubleOrNull() ?: m.interestRatePercent, feeA.toDoubleOrNull() ?: 0.0, 0.0),
             quoteB = LenderQuoteInput("Quote B", rateB.toDoubleOrNull() ?: m.interestRatePercent, feeB.toDoubleOrNull() ?: 0.0, 0.0),
         )
     }
@@ -524,17 +544,43 @@ fun LoanEstimateComparatorCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(18.dp),
         ) {
-            Text("Compare Lender Quotes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Compare Lender Quotes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onOpenScanner) {
+                    Text("Scan Loan Estimate")
+                }
+            }
+
+            scanned?.junkFeeFlagMessage?.let { flagMsg ->
+                val isHigh = (scanned.originationPercentOfLoan ?: 0.0) > 1.25 || (scanned.originationChargesDollars ?: 0.0) > 4_500.0
+                Surface(
+                    color = if (isHigh) CoralWarn.copy(alpha = 0.14f) else Emerald500.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = flagMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isHigh) CoralWarn else Emerald500,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = rateA, onValueChange = { rateA = it }, label = { Text("Quote A Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = feeA, onValueChange = { feeA = it }, label = { Text("Quote A Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = rateA, onValueChange = { rateA = it }, label = { Text("${lenderAName.take(12)} Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = feeA, onValueChange = { feeA = it }, label = { Text("${lenderAName.take(12)} Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(value = rateB, onValueChange = { rateB = it }, label = { Text("Quote B Rate %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(value = feeB, onValueChange = { feeB = it }, label = { Text("Quote B Fees $") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                MiniStatChip("Quote A", "${MoneyFormat.wholeDollars(comp.lenderAMonthlyPi)}/mo", Modifier.weight(1f))
+                MiniStatChip(lenderAName.take(11), "${MoneyFormat.wholeDollars(comp.lenderAMonthlyPi)}/mo", Modifier.weight(1f))
                 MiniStatChip("Quote B", "${MoneyFormat.wholeDollars(comp.lenderBMonthlyPi)}/mo", Modifier.weight(1f))
                 MiniStatChip("Break-Even", comp.breakEvenMonths?.let { "${it} mo" } ?: "Now", Modifier.weight(1f))
             }

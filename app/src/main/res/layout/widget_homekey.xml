@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:padding="14dp">
 
-    <!-- Top Row: Brand Eyebrow + Projected Keys Date Pill -->
+    <!-- Top Row: Live Checking Balance Eyebrow + Home Goal % Pill -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -21,7 +21,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="HOMEKEY · HOUSE FUND"
+            android:text="HOMEKEY · CHECKING $0"
             android:textColor="#E9BC62"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -35,40 +35,52 @@
             android:paddingTop="3dp"
             android:paddingRight="10dp"
             android:paddingBottom="3dp"
-            android:text="22% · Keys Ready"
+            android:text="0% Home Goal"
             android:textColor="#FFFFFF"
             android:textSize="10sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- House Fund Progress Readout + Bar -->
+    <!-- House Fund + Virtual Bucket Progress Readout + Bar -->
     <TextView
         android:id="@+id/widget_house_headline"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="$24,500 / $109,875"
+        android:text="$0 / $109,875 Home Goal"
         android:textColor="#FFFFFF"
-        android:textSize="17sp"
+        android:textSize="16sp"
         android:textStyle="bold" />
 
     <ProgressBar
         android:id="@+id/widget_house_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="7dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="5dp"
         android:max="100"
-        android:progress="22"
+        android:progress="0"
         android:progressDrawable="@drawable/widget_progress_bar" />
 
-    <!-- Bottom Row: Monthly Safe-to-Spend + 1-Tap Quick Actions -->
+    <!-- Next Bill & Daily Left-to-Spend Line -->
+    <TextView
+        android:id="@+id/widget_next_bill_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="No upcoming bills"
+        android:textColor="#A7F3D0"
+        android:textSize="10.5sp" />
+
+    <!-- Bottom Row: Daily Safe-to-Spend + 1-Tap Quick Actions -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -79,23 +91,38 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Safe this month: $1,840"
+            android:text="Left: $0/day"
             android:textColor="#D8F3E5"
-            android:textSize="11.5sp" />
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/widget_btn_checkbook"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginRight="5dp"
+            android:background="@drawable/widget_pill_bg"
+            android:paddingLeft="9dp"
+            android:paddingTop="5dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="5dp"
+            android:text="Log"
+            android:textColor="#FFFFFF"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_btn_expense"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginRight="6dp"
+            android:layout_marginRight="5dp"
             android:background="@drawable/widget_pill_bg"
-            android:paddingLeft="11dp"
-            android:paddingTop="6dp"
-            android:paddingRight="11dp"
-            android:paddingBottom="6dp"
-            android:text="+ Expense"
+            android:paddingLeft="9dp"
+            android:paddingTop="5dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="5dp"
+            android:text="+ Spend"
             android:textColor="#FFFFFF"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -103,13 +130,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_btn_brass"
-            android:paddingLeft="12dp"
-            android:paddingTop="6dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="6dp"
-            android:text="+ House $"
+            android:paddingLeft="10dp"
+            android:paddingTop="5dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="5dp"
+            android:text="Set Aside"
             android:textColor="#071913"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

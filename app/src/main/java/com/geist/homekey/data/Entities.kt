@@ -70,6 +70,9 @@ data class SavedPropertyEntity(
     val prosNote: String = "",
     val consNote: String = "",
     val openHouseDateIso: String = "",
+    val tourPhotoUris: String = "",
+    val tourChecklistCsv: String = "",
+    val estimatedRepairCost: Double = 0.0,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -108,6 +111,8 @@ data class BudgetTransactionEntity(
     val externalSyncId: String = "",
     val isRecurringGenerated: Boolean = false,
     val pendingCloudSync: Boolean = true,
+    val isCleared: Boolean = true,
+    val receiptUri: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
 )
 

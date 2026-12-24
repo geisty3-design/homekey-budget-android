@@ -1,0 +1,280 @@
+package com.geist.homekey.wearapp
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.wear.tiles.TileService
+import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
+import com.geist.homekey.wearapp.complication.HomeKeyWatchComplicationService
+import com.geist.homekey.wearapp.tile.HomeKeyWatchTileService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.URL
+import java.util.Locale
+
+data class WatchDiamondSnapshot(
+    val checkingBalance: Double = 0.0,
+    val totalDiamondCash: Double = 0.0,
+    val spendableCash: Double = 0.0,
+    val leftToSpendPerDay: Double = 0.0,
+    val monthSpent: Double = 0.0,
+    val homeSaved: Double = 0.0,
+    val homeTarget: Double = 109_875.0,
+    val homeProgressPct: Double = 0.0,
+    val safeSetAsideToday: Double = 0.0,
+    val nextBillLabel: String = "Sync with Pixel phone",
+    val phoneHostIp: String = "",
+    val updatedAtEpochMs: Long = 0L,
+) {
+    val hasSyncedOnce: Boolean get() = updatedAtEpochMs > 0L
+
+    companion object {
+        fun fmtWhole(v: Double): String = String.format(Locale.US, "$%,.0f", v)
+    }
+}
+
+object WatchStoreAndClient {
+
+    const val PHONE_PORT = 19519
+    private const val PREFS_NAME = "homekey_watch_prefs"
+
+    private val _snapshot = MutableStateFlow(WatchDiamondSnapshot())
+    val snapshot: StateFlow<WatchDiamondSnapshot> = _snapshot
+
+    @Volatile
+    private var loaded = false
+
+    fun ensureLoaded(context: Context) {
+        if (loaded) return
+        synchronized(this) {
+            if (loaded) return
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val savedIp = prefs.getString("phoneHostIp", "").orEmpty()
+            val rawJson = prefs.getString("lastSnapshotJson", "").orEmpty()
+            _snapshot.value = if (rawJson.isNotBlank()) {
+                parseSnapshot(rawJson, savedIp)
+            } else {
+                WatchDiamondSnapshot(phoneHostIp = savedIp)
+            }
+            loaded = true
+        }
+    }
+
+    fun savePhoneIp(context: Context, ip: String) {
+        val clean = ip.trim().substringBefore(":")
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("phoneHostIp", clean)
+            .apply()
+        _snapshot.value = _snapshot.value.copy(phoneHostIp = clean)
+    }
+
+    suspend fun syncFromPhone(context: Context): Result<WatchDiamondSnapshot> = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        var ip = _snapshot.value.phoneHostIp
+        if (ip.isBlank()) {
+            ip = autoDiscoverPhoneOnSubnet() ?: return@withContext Result.failure(
+                IllegalStateException("Open HomeKey on your Pixel phone on Wi-Fi, or enter the Phone IP shown on Overview.")
+            )
+            savePhoneIp(context, ip)
+        }
+
+        val fetched = runCatching { fetchSnapshotHttp(ip) }
+        if (fetched.isSuccess) {
+            val snap = fetched.getOrThrow()
+            persistAndBroadcast(context, snap, ip)
+            return@withContext Result.success(snap)
+        }
+
+        // Phone DHCP lease may have rotated — try subnet auto-discovery once
+        val rediscovered = autoDiscoverPhoneOnSubnet()
+        if (!rediscovered.isNullOrBlank() && rediscovered != ip) {
+            savePhoneIp(context, rediscovered)
+            return@withContext runCatching {
+                val snap = fetchSnapshotHttp(rediscovered)
+                persistAndBroadcast(context, snap, rediscovered)
+                snap
+            }
+        }
+        Result.failure(fetched.exceptionOrNull() ?: IllegalStateException("Phone unreachable on Wi-Fi"))
+    }
+
+    suspend fun sendQuickCommand(
+        context: Context,
+        action: String, // LOG_EXPENSE | LOG_SET_ASIDE
+        title: String,
+        amount: Double,
+        categoryId: String = "cat_dining",
+    ): Result<WatchDiamondSnapshot> = withContext(Dispatchers.IO) {
+        ensureLoaded(context)
+        val ip = _snapshot.value.phoneHostIp.ifBlank {
+            autoDiscoverPhoneOnSubnet()?.also { savePhoneIp(context, it) }.orEmpty()
+        }
+        if (ip.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Pair Pixel phone IP first"))
+        }
+
+        runCatching {
+            val url = URL("http://$ip:$PHONE_PORT/homekey/command")
+            val payload = JSONObject()
+                .put("action", action)
+                .put("title", title)
+                .put("amount", amount)
+                .put("categoryId", categoryId)
+                .toString()
+
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 3_500
+                readTimeout = 4_500
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            val body = try {
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
+            val snap = parseSnapshot(body, ip)
+            persistAndBroadcast(context, snap, ip)
+            snap
+        }
+    }
+
+    private fun fetchSnapshotHttp(ip: String): WatchDiamondSnapshot {
+        val url = URL("http://$ip:$PHONE_PORT/homekey/snapshot")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 2_800
+            readTimeout = 3_800
+        }
+        val body = try {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        return parseSnapshot(body, ip)
+    }
+
+    private fun persistAndBroadcast(context: Context, snap: WatchDiamondSnapshot, ip: String) {
+        val appCtx = context.applicationContext
+        val json = JSONObject()
+            .put("checkingBalance", snap.checkingBalance)
+            .put("totalDiamondCash", snap.totalDiamondCash)
+            .put("spendableCash", snap.spendableCash)
+            .put("leftToSpendPerDay", snap.leftToSpendPerDay)
+            .put("monthSpent", snap.monthSpent)
+            .put("homeSaved", snap.homeSaved)
+            .put("homeTarget", snap.homeTarget)
+            .put("homeProgressPct", snap.homeProgressPct)
+            .put("safeSetAsideToday", snap.safeSetAsideToday)
+            .put("nextBillLabel", snap.nextBillLabel)
+            .put("updatedAtEpochMs", snap.updatedAtEpochMs)
+            .toString()
+
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("phoneHostIp", ip)
+            .putString("lastSnapshotJson", json)
+            .apply()
+
+        _snapshot.value = snap
+
+        runCatching {
+            TileService.getUpdater(appCtx).requestUpdate(HomeKeyWatchTileService::class.java)
+        }
+        runCatching {
+            ComplicationDataSourceUpdateRequester.create(
+                appCtx,
+                ComponentName(appCtx, HomeKeyWatchComplicationService::class.java)
+            ).requestUpdateAll()
+        }
+    }
+
+    private fun parseSnapshot(rawJson: String, ip: String): WatchDiamondSnapshot {
+        val obj = JSONObject(rawJson)
+        return WatchDiamondSnapshot(
+            checkingBalance = obj.optDouble("checkingBalance", 0.0),
+            totalDiamondCash = obj.optDouble("totalDiamondCash", 0.0),
+            spendableCash = obj.optDouble("spendableCash", 0.0),
+            leftToSpendPerDay = obj.optDouble("leftToSpendPerDay", 0.0),
+            monthSpent = obj.optDouble("monthSpent", 0.0),
+            homeSaved = obj.optDouble("homeSaved", 0.0),
+            homeTarget = obj.optDouble("homeTarget", 109_875.0),
+            homeProgressPct = obj.optDouble("homeProgressPct", 0.0),
+            safeSetAsideToday = obj.optDouble("safeSetAsideToday", 0.0),
+            nextBillLabel = obj.optString("nextBillLabel", "Synced"),
+            phoneHostIp = ip,
+            updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis()),
+        )
+    }
+
+    private suspend fun autoDiscoverPhoneOnSubnet(): String? = coroutineScope {
+        val watchIp = findLocalWatchIpv4() ?: return@coroutineScope null
+        val prefix = watchIp.substringBeforeLast(".", "")
+        if (prefix.isBlank()) return@coroutineScope null
+
+        // Scan subnet in 4 fast parallel waves (~350ms timeout per host)
+        for (chunk in (1..254).chunked(64)) {
+            val found = chunk.map { host ->
+                async(Dispatchers.IO) {
+                    val candidate = "$prefix.$host"
+                    if (candidate == watchIp) return@async null
+                    probeHomeKeyPing(candidate)
+                }
+            }.awaitAll().firstOrNull { it != null }
+            if (found != null) return@coroutineScope found
+        }
+        null
+    }
+
+    private fun probeHomeKeyPing(ip: String): String? {
+        return runCatching {
+            val conn = (URL("http://$ip:$PHONE_PORT/homekey/ping").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 340
+                readTimeout = 450
+            }
+            try {
+                if (conn.responseCode == 200) {
+                    val txt = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    if (txt.contains("\"homekey\"")) ip else null
+                } else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private fun findLocalWatchIpv4(): String? {
+        return runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching null
+            while (interfaces.hasMoreElements()) {
+                val nif = interfaces.nextElement()
+                if (!nif.isUp || nif.isLoopback) continue
+                val addrs = nif.inetAddresses
+                while (addrs.hasMoreElements()) {
+                    val a = addrs.nextElement()
+                    if (a is Inet4Address && !a.isLoopbackAddress) {
+                        val ip = a.hostAddress.orEmpty()
+                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
+                            return@runCatching ip
+                        }
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+    }
+}

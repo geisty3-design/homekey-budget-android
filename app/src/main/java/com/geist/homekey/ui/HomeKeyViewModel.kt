@@ -210,6 +210,17 @@ data class HomeKeyUiState(
     ),
     val mortgagePlayground: MortgagePlaygroundState = MortgagePlaygroundState(),
     val mortgageBreakdown: MortgageBreakdown = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.defaultHouseGoal()),
+    val virtualBuckets: com.geist.homekey.domain.VirtualBucketsSummary =
+        com.geist.homekey.domain.VirtualBucketsEngine.evaluateBuckets(
+            totalRealDiamondCash = 0.0,
+            dedicatedHouseAccountCash = 0.0,
+            allocation = com.geist.homekey.domain.VirtualBucketsAllocation(),
+        ),
+    val coachMessages: List<com.geist.homekey.domain.CoachChatMessage> = emptyList(),
+    val coachBusy: Boolean = false,
+    val scannedLoanEstimate: com.geist.homekey.domain.ParsedLoanEstimateScan? = null,
+    val phoneLanIp: String = "",
+    val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
     val googleHubState: GoogleWorkspaceUiState = GoogleWorkspaceUiState(),
 )
@@ -237,6 +248,9 @@ private data class LocalSessionState(
     val sharedListingDraft: ParsedSharedListingDraft? = null,
     val simulator: SimulatorControlsState = SimulatorControlsState(),
     val mortgagePlay: MortgagePlaygroundState = MortgagePlaygroundState(),
+    val coachMessages: List<com.geist.homekey.domain.CoachChatMessage> = emptyList(),
+    val coachBusy: Boolean = false,
+    val scannedLoanEstimate: com.geist.homekey.domain.ParsedLoanEstimateScan? = null,
     val cloud: CloudAndUpdateUiState = CloudAndUpdateUiState(),
     val googleHub: GoogleWorkspaceUiState = GoogleWorkspaceUiState(),
 )
@@ -298,11 +312,18 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
         val monthTxs = eligibleTxs.filter { it.monthKey == session.selectedMonthKey }
 
+        val virtualBuckets = com.geist.homekey.domain.VirtualBucketsEngine.evaluateBuckets(
+            totalRealDiamondCash = diamondScope.eligibleDiamondCashTotal,
+            dedicatedHouseAccountCash = diamondScope.eligibleDiamondHouseCash,
+            allocation = com.geist.homekey.domain.VirtualBucketsEngine.parseAllocation(
+                meta.settings["virtualBucketsJson"]
+            ),
+        )
         val hasEligibleHouseAcct = diamondScope.eligibleAccounts.any {
             it.accountType == "HOUSE_HYSA" || it.includeInHouseFund
         }
         val effectiveHouseSaved = when {
-            hasEligibleHouseAcct -> diamondScope.eligibleDiamondHouseCash
+            hasEligibleHouseAcct || virtualBuckets.earmarkedHomeDownPayment > 0.0 -> virtualBuckets.effectiveHouseSavedCash
             meta.financialAccounts.isNotEmpty() -> 0.0
             else -> core.goal.currentSavedAmount
         }
@@ -453,6 +474,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             cutbackSimulation = simResult,
             mortgagePlayground = session.mortgagePlay,
             mortgageBreakdown = mortgage,
+            virtualBuckets = virtualBuckets,
+            coachMessages = session.coachMessages,
+            coachBusy = session.coachBusy,
+            scannedLoanEstimate = session.scannedLoanEstimate,
+            phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
+            watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
             googleHubState = session.googleHub,
         )
@@ -465,6 +492,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     private fun MetaDbSnapshot.accountsOrEmpty() = googleAccounts
 
     init {
+        // Start local LAN HTTP bridge on port 19519 for Pixel Watch 4 companion app, tile & complication
+        com.geist.homekey.wear.PhoneWatchSyncServer.ensureStarted(application)
         // Load offline Pixel Google Calendar immediately on launch
         refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
         // One-time v1.6.1 cleanup: remove any events HomeKey previously auto-inserted into Google Calendar
@@ -2427,6 +2456,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         if (address.isBlank() || askingPrice <= 0.0) return
         viewModelScope.launch(Dispatchers.IO) {
             val id = existingId ?: "prop_${UUID.randomUUID().toString().take(10)}"
+            val existing = dao.getAllSavedProperties().firstOrNull { it.id == id }
             dao.upsertSavedProperty(
                 SavedPropertyEntity(
                     id = id,
@@ -2441,6 +2471,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     prosNote = prosNote.trim(),
                     consNote = consNote.trim(),
                     openHouseDateIso = openHouseDateIso.trim(),
+                    tourPhotoUris = existing?.tourPhotoUris.orEmpty(),
+                    tourChecklistCsv = existing?.tourChecklistCsv.orEmpty(),
+                    estimatedRepairCost = existing?.estimatedRepairCost ?: 0.0,
                     updatedAt = System.currentTimeMillis(),
                 )
             )
@@ -2498,6 +2531,23 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                         updatedAt = System.currentTimeMillis(),
                     )
                 )
+            } else if (eligibleAccounts.isNotEmpty()) {
+                // Single Diamond account (e.g. Checking only): earmark into Virtual Home Down Payment bucket (clamped to real Diamond cash)
+                val totalCash = eligibleAccounts
+                    .filter { it.accountType in setOf("CHECKING", "HOUSE_HYSA", "EMERGENCY_SAVINGS") }
+                    .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+                val curAlloc = com.geist.homekey.domain.VirtualBucketsEngine.parseAllocation(
+                    dao.getSettingValue("virtualBucketsJson")
+                )
+                val updatedHome = (curAlloc.homeDownPaymentDollars + cleanAmt).coerceAtMost(totalCash)
+                dao.upsertSetting(
+                    AppSettingEntity(
+                        "virtualBucketsJson",
+                        com.geist.homekey.domain.VirtualBucketsEngine.serializeAllocation(
+                            curAlloc.copy(homeDownPaymentDollars = updatedHome)
+                        )
+                    )
+                )
             } else if (dao.getAllFinancialAccounts().isEmpty()) {
                 val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
                 dao.upsertHouseGoal(
@@ -2533,7 +2583,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             )
             syncHouseGoalFromLinkedAccountsInternal()
             markDirtyAndSync()
-            postBanner("Swept ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(cleanAmt)} into your Diamond House Fund!")
+            postBanner("Set aside ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(cleanAmt)} toward your Home Down Payment!")
         }
     }
 
@@ -2686,6 +2736,284 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             postBanner(
                 if (sent) "Sent a test set-aside notification to your Pixel."
                 else "Allow notifications first to receive set-aside alerts."
+            )
+        }
+    }
+
+    // ========================================================================
+    // v2.1.0 FLAGSHIP UPGRADES: VIRTUAL BUCKETS, CHECKBOOK EDITOR/SPLITS,
+    // AI COACH, RECEIPT & LOAN-ESTIMATE OCR, TOUR SCORECARD & BIOMETRIC LOCK
+    // ========================================================================
+
+    fun saveVirtualBucketsAllocation(
+        homeDownPaymentDollars: Double,
+        billsHoldbackDollars: Double,
+        emergencyCushionDollars: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val scope = HomeBuyerPowerTools.evaluateDiamondScope(dao.getAllFinancialAccounts(), diamondOnly)
+            val evaluated = com.geist.homekey.domain.VirtualBucketsEngine.evaluateBuckets(
+                totalRealDiamondCash = scope.eligibleDiamondCashTotal,
+                dedicatedHouseAccountCash = scope.eligibleDiamondHouseCash,
+                allocation = com.geist.homekey.domain.VirtualBucketsAllocation(
+                    homeDownPaymentDollars = homeDownPaymentDollars,
+                    billsHoldbackDollars = billsHoldbackDollars,
+                    emergencyCushionDollars = emergencyCushionDollars,
+                ),
+            )
+            val serialized = com.geist.homekey.domain.VirtualBucketsEngine.serializeAllocation(
+                com.geist.homekey.domain.VirtualBucketsAllocation(
+                    homeDownPaymentDollars = evaluated.earmarkedHomeDownPayment,
+                    billsHoldbackDollars = evaluated.earmarkedBillsHoldback,
+                    emergencyCushionDollars = evaluated.earmarkedEmergencyCushion,
+                )
+            )
+            dao.upsertSetting(AppSettingEntity("virtualBucketsJson", serialized))
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner(
+                "Updated Virtual Buckets: ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(evaluated.earmarkedHomeDownPayment)} Home · " +
+                    "${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(evaluated.spendableUnallocatedCash)} Spendable."
+            )
+        }
+    }
+
+    fun updateCheckbookTransaction(
+        existing: BudgetTransactionEntity,
+        newTitle: String,
+        newCategoryId: String,
+        newNote: String,
+        isCleared: Boolean,
+        receiptUri: String,
+        alwaysApplyMerchantRule: Boolean,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanTitle = newTitle.trim().ifBlank { existing.title }
+            val resolvedCat = when (existing.type) {
+                "INCOME" -> "income"
+                "HOUSE_DEPOSIT" -> "house_fund"
+                else -> newCategoryId.ifBlank { existing.categoryId }
+            }
+            dao.upsertTransaction(
+                existing.copy(
+                    title = cleanTitle,
+                    categoryId = resolvedCat,
+                    note = newNote.trim(),
+                    isCleared = isCleared,
+                    receiptUri = receiptUri.trim(),
+                    pendingCloudSync = true,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            if (alwaysApplyMerchantRule && existing.type == "EXPENSE") {
+                val matchKey = com.geist.homekey.domain.HomeKeyPowerPlusEngine.normalizeMerchantKey(
+                    existing.merchantRaw.ifBlank { existing.title }
+                ).takeIf { it.length >= 3 } ?: cleanTitle.lowercase()
+                val curRules = com.geist.homekey.domain.HomeKeyPowerPlusEngine.parseMerchantRules(
+                    dao.getSettingValue("merchantRulesRaw")
+                )
+                val merged = curRules.filterNot { it.matchSubstring.equals(matchKey, ignoreCase = true) } +
+                    com.geist.homekey.domain.MerchantCleanupRule(
+                        matchSubstring = matchKey,
+                        cleanDisplayName = cleanTitle,
+                        categoryId = resolvedCat,
+                    )
+                dao.upsertSetting(
+                    AppSettingEntity(
+                        "merchantRulesRaw",
+                        com.geist.homekey.domain.HomeKeyPowerPlusEngine.serializeMerchantRules(merged)
+                    )
+                )
+            }
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner(
+                if (alwaysApplyMerchantRule) "Updated entry & saved merchant rule for '$cleanTitle'."
+                else "Updated '$cleanTitle' in your Checkbook."
+            )
+        }
+    }
+
+    fun splitCheckbookTransaction(
+        original: BudgetTransactionEntity,
+        firstCategoryId: String,
+        firstAmount: Double,
+        firstTitle: String,
+        secondCategoryId: String,
+        secondTitle: String,
+    ) {
+        val pair = com.geist.homekey.domain.VirtualBucketsEngine.splitTransactionExact(
+            original = original,
+            firstCategoryId = firstCategoryId,
+            firstAmount = firstAmount,
+            firstTitle = firstTitle,
+            secondCategoryId = secondCategoryId,
+            secondTitle = secondTitle,
+        )
+        if (pair == null) {
+            postBanner("Enter a split amount between $0.01 and ${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(original.amount - 0.01)}.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertTransactions(listOf(pair.first, pair.second))
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner(
+                "Split into ${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(pair.first.amount)} + " +
+                    "${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(pair.second.amount)}."
+            )
+        }
+    }
+
+    fun logScannedReceiptTransaction(
+        merchantTitle: String,
+        amount: Double,
+        categoryId: String,
+        dateIso: String,
+        receiptPath: String,
+        note: String,
+    ) {
+        if (amount <= 0.0) {
+            postBanner("Enter a receipt total greater than $0.00.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanDate = dateIso.trim().ifBlank { LocalDate.now().toString() }
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val checkingAcct = dao.getAllFinancialAccounts()
+                .filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) }
+                .firstOrNull { it.accountType == "CHECKING" }
+            dao.upsertTransaction(
+                BudgetTransactionEntity(
+                    id = "tx_rcpt_${UUID.randomUUID().toString().take(10)}",
+                    dateIso = cleanDate,
+                    monthKey = cleanDate.take(7),
+                    type = "EXPENSE",
+                    categoryId = categoryId.ifBlank { "cat_shopping" },
+                    title = merchantTitle.trim().ifBlank { "Scanned Receipt" },
+                    amount = amount,
+                    note = note.trim().ifBlank { "Scanned via Pixel Camera OCR" },
+                    accountId = checkingAcct?.id.orEmpty(),
+                    sourceChannel = "MANUAL",
+                    pendingCloudSync = true,
+                    isCleared = true,
+                    receiptUri = receiptPath,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner("Logged scanned receipt '${merchantTitle.ifBlank { "Receipt" }}' (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(amount)}) with photo attached!")
+        }
+    }
+
+    fun applyScannedLoanEstimateToQuoteChecker(scan: com.geist.homekey.domain.ParsedLoanEstimateScan) {
+        _session.value = _session.value.copy(
+            activeTab = AppTab.MORTGAGE,
+            scannedLoanEstimate = scan,
+        )
+        postBanner("Loaded scanned Loan Estimate (${scan.lenderName}) into Mortgage Quote Checker!")
+    }
+
+    fun clearScannedLoanEstimate() {
+        _session.value = _session.value.copy(scannedLoanEstimate = null)
+    }
+
+    fun askMoneyCoach(question: String) {
+        val cleanQ = question.trim()
+        if (cleanQ.isBlank()) return
+        val snapshot = uiState.value
+        val userMsg = com.geist.homekey.domain.CoachChatMessage(
+            id = "usr_${System.currentTimeMillis()}",
+            isUser = true,
+            text = cleanQ,
+            sourceBadge = "You",
+        )
+        _session.value = _session.value.copy(
+            coachMessages = _session.value.coachMessages + userMsg,
+            coachBusy = true,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val safeTransfer = com.geist.homekey.domain.HomeKeyPowerPlusEngine.computeSafeHouseTransfer(
+                eligibleDiamondAccounts = snapshot.diamondScope.eligibleAccounts,
+                recurringBills = snapshot.recurringBills,
+            )
+            val ctx = com.geist.homekey.domain.CoachFinancialContext(
+                selectedMonthKey = snapshot.selectedMonthKey,
+                houseGoal = snapshot.houseGoal,
+                diamondScope = snapshot.diamondScope,
+                virtualBuckets = snapshot.virtualBuckets,
+                checkbookReport = snapshot.checkbookReport,
+                safeTransferPlan = safeTransfer,
+                categories = snapshot.categories,
+                monthTransactions = snapshot.monthTransactions,
+                allTransactionsCount = snapshot.allTransactionsCount,
+                recurringBills = snapshot.recurringBills,
+                detectedRecurringBills = snapshot.detectedRecurringBills,
+                priceHikes = snapshot.billCalendarReport.priceHikeAlerts,
+                cashToClose = snapshot.cashToClose,
+                timeline = snapshot.baselineTimeline,
+                mortgageBreakdown = snapshot.mortgageBreakdown,
+            )
+            val geminiKey = dao.getSettingValue("geminiApiKey").orEmpty()
+            val reply = com.geist.homekey.domain.AiMoneyHomeCoachEngine.askCoachWithOptionalGemini(
+                question = cleanQ,
+                ctx = ctx,
+                geminiApiKey = geminiKey,
+                isOnline = snapshot.isOnline,
+            )
+            _session.value = _session.value.copy(
+                coachMessages = _session.value.coachMessages + reply,
+                coachBusy = false,
+            )
+        }
+    }
+
+    fun clearMoneyCoachHistory() {
+        _session.value = _session.value.copy(coachMessages = emptyList(), coachBusy = false)
+    }
+
+    fun saveGeminiApiKey(apiKey: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("geminiApiKey", apiKey.trim()))
+            postBanner(
+                if (apiKey.isNotBlank()) "Saved Gemini API key on-device for enhanced Coach answers."
+                else "Switched Coach to 100% offline on-device mode."
+            )
+        }
+    }
+
+    fun savePropertyTourScorecard(
+        property: SavedPropertyEntity,
+        tourPhotoPaths: List<String>,
+        checklistMap: Map<String, com.geist.homekey.domain.TourCheckStatus>,
+        estimatedRepairCost: Double,
+        prosNote: String,
+        consNote: String,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSavedProperty(
+                property.copy(
+                    tourPhotoUris = tourPhotoPaths.filter { it.isNotBlank() }.joinToString("\n"),
+                    tourChecklistCsv = HomeBuyerPowerTools.serializeTourChecklist(checklistMap),
+                    estimatedRepairCost = estimatedRepairCost.coerceAtLeast(0.0),
+                    prosNote = prosNote.trim(),
+                    consNote = consNote.trim(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved Home Tour Scorecard & repair-adjusted grade for '${property.address}'!")
+        }
+    }
+
+    fun toggleBiometricLock(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("biometricLockEnabled", enabled.toString()))
+            postBanner(
+                if (enabled) "Pixel Face / Fingerprint Lock enabled for HomeKey."
+                else "Biometric Vault Lock turned off."
             )
         }
     }

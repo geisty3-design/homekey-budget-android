@@ -66,6 +66,7 @@ object AppUpdater {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "")
                 if (!name.endsWith(".apk", ignoreCase = true)) continue
+                if (name.startsWith("Watch-", ignoreCase = true) || name.contains("PixelWatch", ignoreCase = true)) continue
                 val url = asset.optString("browser_download_url", "")
                 if (name.equals("HomeKeyBudget.apk", ignoreCase = true)) {
                     preferredApkUrl = url

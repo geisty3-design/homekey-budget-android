@@ -184,6 +184,12 @@ object SetAsideReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val setAsideAction = NotificationCompat.Action.Builder(
+            0,
+            "Set Aside Now",
+            contentPi,
+        ).build()
+
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
@@ -191,7 +197,8 @@ object SetAsideReminderScheduler {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentPi)
-            .addAction(0, "Set Aside Now", contentPi)
+            .addAction(setAsideAction)
+            .extend(NotificationCompat.WearableExtender().addAction(setAsideAction))
             .build()
 
         return runCatching {

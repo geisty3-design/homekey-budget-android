@@ -105,6 +105,8 @@ fun HomeKeyApp(
     var googleHubSubTab by remember { mutableStateOf<String?>(null) }
     var showOtaUpdateDialog by remember { mutableStateOf(false) }
     var activeQuickLogType by remember { mutableStateOf<String?>(null) }
+    var activeScannerMode by remember { mutableStateOf<String?>(null) }
+    var showCoachSheet by remember { mutableStateOf(false) }
 
     // Silent background GitHub Releases OTA check on resume, matching Geist Command Center & Sideline Family
     DisposableEffect(lifecycleOwner) {
@@ -398,11 +400,18 @@ fun HomeKeyApp(
                         viewModel = viewModel,
                         onOpenGoogleHub = { tab -> googleHubSubTab = tab },
                         onOpenSetAside = { activeQuickLogType = "HOUSE_DEPOSIT" },
+                        onOpenCoachWithPrompt = { prompt ->
+                            if (!prompt.isNullOrBlank()) viewModel.askMoneyCoach(prompt)
+                            showCoachSheet = true
+                        },
+                        onOpenScanner = { mode -> activeScannerMode = mode },
                     )
                     AppTab.CHECKBOOK -> CheckbookScreen(
                         state = state,
                         viewModel = viewModel,
                         onOpenQuickLog = { activeQuickLogType = it },
+                        onOpenReceiptScanner = { activeScannerMode = "RECEIPT" },
+                        onOpenMoneyCoach = { showCoachSheet = true },
                     )
                     AppTab.HOME_FUND -> HouseFundScreen(
                         state = state,
@@ -421,6 +430,7 @@ fun HomeKeyApp(
                     AppTab.MORTGAGE -> MortgageScreen(
                         state = state,
                         viewModel = viewModel,
+                        onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
                     )
                 }
             }
@@ -477,6 +487,35 @@ fun HomeKeyApp(
                 )
                 activeQuickLogType = null
             },
+        )
+    }
+
+    if (activeScannerMode != null) {
+        com.geist.homekey.ui.components.CameraOcrScannerSheet(
+            initialMode = activeScannerMode ?: "RECEIPT",
+            categories = state.categories,
+            onDismiss = { activeScannerMode = null },
+            onLogScannedReceipt = { merchant, amt, catId, dateIso, receiptPath, note ->
+                viewModel.logScannedReceiptTransaction(
+                    merchantTitle = merchant,
+                    amount = amt,
+                    categoryId = catId,
+                    dateIso = dateIso,
+                    receiptPath = receiptPath,
+                    note = note,
+                )
+            },
+            onLoadScannedLoanEstimate = { parsedLe ->
+                viewModel.applyScannedLoanEstimateToQuoteChecker(parsedLe)
+            },
+        )
+    }
+
+    if (showCoachSheet) {
+        com.geist.homekey.ui.components.AiMoneyCoachBottomSheet(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showCoachSheet = false },
         )
     }
 }

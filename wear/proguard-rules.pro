@@ -1,0 +1,3 @@
+-keep class com.geist.homekey.wearapp.** { *; }
+-dontwarn com.google.android.gms.**
+-dontwarn androidx.wear.**

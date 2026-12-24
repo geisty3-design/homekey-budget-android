@@ -1,4 +1,4 @@
-name: Build & Publish HomeKey Budget Android Release (APK + AAB)
+name: Build & Publish HomeKey Budget Android Release (Pixel 10 Pro XL + Pixel Watch 4)
 
 on:
   push:
@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v1.0.0)"
+        description: "Release tag (e.g. v2.1.0)"
         required: true
-        default: "v1.0.0"
+        default: "v2.1.0"
 
 permissions:
   contents: write
@@ -17,7 +17,7 @@ permissions:
 jobs:
   release-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
             exit 1
           }
 
-      - name: Build Signed Release Pixel 10 Pro XL APK & Play Store AAB
+      - name: Build Signed Release Pixel 10 Pro XL APK, Pixel Watch 4 APK & Play Store AAB
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -o pipefail
           TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}"
-          timeout 8m gradle assembleRelease bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --console=plain --stacktrace 2>&1 | tee ci_out/release_build.log || {
+          timeout 10m gradle assembleRelease :app:bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --console=plain --stacktrace 2>&1 | tee ci_out/release_build.log || {
             ERR=$(grep -E "e: |FAILURE:|Exception|Error|error:" ci_out/release_build.log | tail -n 18 | tr '\n' ' ')
             echo "::error title=ReleaseBuildFailure::$ERR"
             exit 1
@@ -71,6 +71,9 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "HomeKeyBudget.apk"
           cp app/build/outputs/bundle/release/app-release.aab "ci_out/HomeKeyBudget-${TAG}.aab"
           cp app/build/outputs/bundle/release/app-release.aab "HomeKeyBudget-${TAG}.aab"
+          cp wear/build/outputs/apk/release/wear-release.apk "ci_out/Watch-HomeKeyBudget-PixelWatch4-${TAG}.apk"
+          cp wear/build/outputs/apk/release/wear-release.apk "Watch-HomeKeyBudget-PixelWatch4-${TAG}.apk"
+          cp wear/build/outputs/apk/release/wear-release.apk "Watch-HomeKeyBudget-PixelWatch4.apk"
 
       - name: Mirror Artifacts & Logs to release-artifacts Branch
         if: always()
@@ -85,13 +88,15 @@ jobs:
           git commit -m "chore: publish HomeKey Budget build artifacts and logs" || true
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" release-artifacts || true
 
-      - name: Publish GitHub Release for Pixel 10 Pro XL & In-App Auto-Updater
+      - name: Publish GitHub Release for Pixel 10 Pro XL, Pixel Watch 4 & In-App Auto-Updater
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
-          name: "HomeKey Budget ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }} (Pixel 10 Pro XL)"
+          name: "HomeKey Budget ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }} (Pixel 10 Pro XL + Pixel Watch 4)"
           generate_release_notes: true
           files: |
             HomeKeyBudget-*.apk
             HomeKeyBudget.apk
             HomeKeyBudget-*.aab
+            Watch-HomeKeyBudget-PixelWatch4-*.apk
+            Watch-HomeKeyBudget-PixelWatch4.apk

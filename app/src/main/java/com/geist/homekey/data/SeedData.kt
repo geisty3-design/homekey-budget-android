@@ -442,5 +442,8 @@ object SeedData {
         AppSettingEntity("customSyncBearerToken", ""),
         AppSettingEntity("lastCloudSyncStatus", "Local SQLite Vault Ready · Link bank or Google Drive anytime"),
         AppSettingEntity("dirtyOfflineEdits", "0"),
+        AppSettingEntity("biometricLockEnabled", "false"),
+        AppSettingEntity("virtualBucketsJson", ""),
+        AppSettingEntity("geminiApiKey", ""),
     )
 }

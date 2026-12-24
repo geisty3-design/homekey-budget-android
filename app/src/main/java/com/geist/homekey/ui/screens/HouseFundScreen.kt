@@ -320,6 +320,14 @@ fun HouseFundScreen(
             }
         }
 
+        // 1b. Virtual Diamond Cash Buckets (earmark Home Down Payment inside a single Diamond account)
+        item {
+            com.geist.homekey.ui.components.VirtualBucketsCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 2. Complete Cash-to-Close Breakdown Card
         item {
             Card(

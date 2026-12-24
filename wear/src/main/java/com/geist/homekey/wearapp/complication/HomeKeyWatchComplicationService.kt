@@ -1,0 +1,112 @@
+package com.geist.homekey.wearapp.complication
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.wear.watchface.complications.data.ComplicationData
+import androidx.wear.watchface.complications.data.ComplicationType
+import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.PlainComplicationText
+import androidx.wear.watchface.complications.data.RangedValueComplicationData
+import androidx.wear.watchface.complications.data.ShortTextComplicationData
+import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import com.geist.homekey.wearapp.WatchDiamondSnapshot
+import com.geist.homekey.wearapp.WatchMainActivity
+import com.geist.homekey.wearapp.WatchStoreAndClient
+import kotlin.math.roundToInt
+
+class HomeKeyWatchComplicationService : SuspendingComplicationDataSourceService() {
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? {
+        return buildComplication(
+            type = type,
+            shortText = "$48/d",
+            title = "HomeKey",
+            longText = "Checking $1,289 · Home 22%",
+            progressPct = 22f,
+            tapIntent = null,
+        )
+    }
+
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+        WatchStoreAndClient.ensureLoaded(applicationContext)
+        val snap = WatchStoreAndClient.snapshot.value
+        val pct = snap.homeProgressPct.toFloat().coerceIn(0f, 100f)
+
+        val shortText = if (snap.hasSyncedOnce) {
+            "${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/d"
+        } else {
+            "Sync"
+        }
+        val title = if (snap.hasSyncedOnce) {
+            WatchDiamondSnapshot.fmtWhole(snap.checkingBalance)
+        } else {
+            "HomeKey"
+        }
+        val longText = if (snap.hasSyncedOnce) {
+            "Chk ${WatchDiamondSnapshot.fmtWhole(snap.checkingBalance)} · Home ${pct.roundToInt()}%"
+        } else {
+            "Tap to sync HomeKey"
+        }
+
+        val openIntent = Intent(applicationContext, WatchMainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val tapPi = PendingIntent.getActivity(
+            applicationContext,
+            9619,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return buildComplication(
+            type = request.complicationType,
+            shortText = shortText,
+            title = title,
+            longText = longText,
+            progressPct = pct,
+            tapIntent = tapPi,
+        )
+    }
+
+    private fun buildComplication(
+        type: ComplicationType,
+        shortText: String,
+        title: String,
+        longText: String,
+        progressPct: Float,
+        tapIntent: PendingIntent?,
+    ): ComplicationData? {
+        val desc = PlainComplicationText.Builder(longText).build()
+        return when (type) {
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(shortText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder(title).build())
+                .setTapAction(tapIntent)
+                .build()
+
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(longText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder("HomeKey").build())
+                .setTapAction(tapIntent)
+                .build()
+
+            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(
+                value = progressPct.coerceIn(0f, 100f),
+                min = 0f,
+                max = 100f,
+                contentDescription = desc,
+            )
+                .setText(PlainComplicationText.Builder("${progressPct.roundToInt()}%").build())
+                .setTitle(PlainComplicationText.Builder("Home").build())
+                .setTapAction(tapIntent)
+                .build()
+
+            else -> null
+        }
+    }
+}

@@ -1,7 +1,10 @@
 package com.geist.homekey.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,21 +16,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +60,7 @@ import com.geist.homekey.domain.CheckbookLedgerEntry
 import com.geist.homekey.domain.SpendingDestinationSlice
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.components.CheckbookTransactionEditorSheet
 import com.geist.homekey.ui.components.PhotoHeroCard
 import com.geist.homekey.ui.theme.Brass400
 import com.geist.homekey.ui.theme.CoralWarn
@@ -59,11 +70,14 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CheckbookScreen(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
     onOpenQuickLog: (String) -> Unit,
+    onOpenReceiptScanner: () -> Unit = {},
+    onOpenMoneyCoach: () -> Unit = {},
 ) {
     val report = state.checkbookReport
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
@@ -71,6 +85,7 @@ fun CheckbookScreen(
     var breakdownMode by remember { mutableStateOf("CATEGORIES") }
     var filterMode by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
+    var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -85,6 +100,7 @@ fun CheckbookScreen(
                 "OUT" -> entry.transaction.type == "EXPENSE"
                 "IN" -> entry.transaction.type == "INCOME"
                 "HOME" -> entry.transaction.type == "HOUSE_DEPOSIT"
+                "PENDING" -> !entry.transaction.isCleared
                 else -> true
             }
             val searchOk = if (q.isEmpty()) true else {
@@ -178,6 +194,34 @@ fun CheckbookScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // 2b. Quick Scan Receipt & Ask Coach Bar
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = onOpenReceiptScanner,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onOpenMoneyCoach,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -282,11 +326,18 @@ fun CheckbookScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Checkbook Log (${visibleEntries.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column {
+                        Text(
+                            text = "Checkbook Log (${visibleEntries.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Tap any entry to edit, split, mark pending, or attach a receipt",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(4.dp))
@@ -304,12 +355,16 @@ fun CheckbookScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     listOf(
                         "ALL" to "All",
                         "OUT" to "Money Out",
                         "IN" to "Money In",
                         "HOME" to "Set Aside",
+                        "PENDING" to "Pending",
                     ).forEach { (k, label) ->
                         FilterChip(
                             selected = filterMode == k,
@@ -330,7 +385,7 @@ fun CheckbookScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "No entries in $formattedMonth yet. Sync your Diamond account or tap Add Entry to start your checkbook log.",
+                        text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add Entry to start your checkbook log.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(18.dp),
@@ -342,6 +397,7 @@ fun CheckbookScreen(
                 CheckbookLedgerRow(
                     entry = entry,
                     privacyBlur = privacyBlur,
+                    onClick = { editingEntry = entry },
                     onDelete = { viewModel.deleteTransaction(entry.transaction) },
                 )
             }
@@ -349,12 +405,43 @@ fun CheckbookScreen(
 
         item { Spacer(Modifier.height(88.dp)) }
     }
+
+    editingEntry?.let { activeEntry ->
+        CheckbookTransactionEditorSheet(
+            entry = activeEntry,
+            categories = state.categories,
+            onDismiss = { editingEntry = null },
+            onSaveEdit = { newTitle, newCatId, newNote, isCleared, receiptUri, alwaysRule ->
+                viewModel.updateCheckbookTransaction(
+                    existing = activeEntry.transaction,
+                    newTitle = newTitle,
+                    newCategoryId = newCatId,
+                    newNote = newNote,
+                    isCleared = isCleared,
+                    receiptUri = receiptUri,
+                    alwaysApplyMerchantRule = alwaysRule,
+                )
+            },
+            onSplitTransaction = { firstCatId, firstAmt, firstTitle, secondCatId, secondTitle ->
+                viewModel.splitCheckbookTransaction(
+                    original = activeEntry.transaction,
+                    firstCategoryId = firstCatId,
+                    firstAmount = firstAmt,
+                    firstTitle = firstTitle,
+                    secondCategoryId = secondCatId,
+                    secondTitle = secondTitle,
+                )
+            },
+            onDelete = { viewModel.deleteTransaction(activeEntry.transaction) },
+        )
+    }
 }
 
 @Composable
 private fun CheckbookLedgerRow(
     entry: CheckbookLedgerEntry,
     privacyBlur: Boolean,
+    onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val tx = entry.transaction
@@ -374,7 +461,10 @@ private fun CheckbookLedgerRow(
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -403,6 +493,40 @@ private fun CheckbookLedgerRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
+                    }
+                    if (!tx.isCleared) {
+                        Spacer(Modifier.width(4.dp))
+                        Surface(
+                            color = CoralWarn.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = "Pending",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CoralWarn,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (tx.receiptUri.isNotBlank()) {
+                        Spacer(Modifier.width(4.dp))
+                        Surface(
+                            color = Emerald500.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ReceiptLong,
+                                    contentDescription = "Receipt attached",
+                                    tint = Emerald500,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(3.dp))

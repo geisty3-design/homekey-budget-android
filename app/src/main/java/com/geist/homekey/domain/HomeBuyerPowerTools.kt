@@ -42,6 +42,19 @@ data class ParsedSharedListingDraft(
     val sqft: Int?,
 )
 
+enum class TourCheckStatus {
+    UNCHECKED,
+    PASS,
+    NEEDS_REPAIR,
+}
+
+data class TourInspectionTemplateItem(
+    val key: String,
+    val label: String,
+    val hint: String,
+    val typicalRepairCost: Double,
+)
+
 data class PropertyAffordabilityEvaluation(
     val property: SavedPropertyEntity,
     val letterGrade: String, // A+ | A | B | C | D | F
@@ -56,6 +69,10 @@ data class PropertyAffordabilityEvaluation(
     val trueMonthlyHomeownerCost: Double,
     val deltaVsCurrentRent: Double,
     val backEndDtiPercent: Double,
+    val estimatedRepairCost: Double = 0.0,
+    val tourPassCount: Int = 0,
+    val tourFlagCount: Int = 0,
+    val tourPhotoPaths: List<String> = emptyList(),
 )
 
 // ============================================================================
@@ -291,6 +308,41 @@ object HomeBuyerPowerTools {
         }.getOrDefault("")
     }
 
+    val tourInspectionCatalog: List<TourInspectionTemplateItem> = listOf(
+        TourInspectionTemplateItem("roof", "Roof & Shingles", "Check age (<15 yrs), curling, flashing & gutters", 11_500.0),
+        TourInspectionTemplateItem("hvac", "HVAC & Water Heater", "Check manufacture sticker dates & airflow", 7_500.0),
+        TourInspectionTemplateItem("foundation", "Foundation & Basement Moisture", "Look for cracks, efflorescence, sump pump & dehumidifier", 6_500.0),
+        TourInspectionTemplateItem("electrical", "Electrical Panel & Outlets", "200A panel, GFCI in kitchen/bath, no knob-and-tube", 3_800.0),
+        TourInspectionTemplateItem("plumbing", "Plumbing & Water Pressure", "Run shower + sink together; check under sinks for leaks", 3_200.0),
+        TourInspectionTemplateItem("windows", "Windows & Exterior Siding", "Check double-pane seals, fogging & wood rot", 6_000.0),
+        TourInspectionTemplateItem("appliances", "Kitchen & Laundry Appliances", "Test range, fridge, dishwasher & dryer vent", 2_800.0),
+        TourInspectionTemplateItem("drainage", "Yard Grading & Drainage", "Ground slopes away from house; no standing water", 2_500.0),
+        TourInspectionTemplateItem("cell_signal", "5G Signal & Fiber Availability", "Check Pixel bars in basement/office & fiber hookup", 400.0),
+        TourInspectionTemplateItem("street_noise", "Street Noise & Neighbors", "Listen with windows open; check parking & traffic", 0.0),
+    )
+
+    fun parseTourChecklist(csv: String): Map<String, TourCheckStatus> {
+        if (csv.isBlank()) return emptyMap()
+        return csv.split(",")
+            .mapNotNull { token ->
+                val parts = token.split(":")
+                if (parts.size != 2) return@mapNotNull null
+                val key = parts[0].trim()
+                val status = runCatching { TourCheckStatus.valueOf(parts[1].trim()) }.getOrDefault(TourCheckStatus.UNCHECKED)
+                if (key.isBlank() || status == TourCheckStatus.UNCHECKED) null else key to status
+            }
+            .toMap()
+    }
+
+    fun serializeTourChecklist(map: Map<String, TourCheckStatus>): String {
+        return map.entries
+            .filter { it.key.isNotBlank() && it.value != TourCheckStatus.UNCHECKED }
+            .joinToString(",") { "${it.key}:${it.value.name}" }
+    }
+
+    fun parseTourPhotos(raw: String): List<String> =
+        raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+
     fun evaluateSavedProperties(
         properties: List<SavedPropertyEntity>,
         goal: HouseGoalEntity,
@@ -300,9 +352,15 @@ object HomeBuyerPowerTools {
         effectiveMonthlyHouseSavings: Double,
     ): List<PropertyAffordabilityEvaluation> {
         return properties.map { prop ->
+            val repairCost = prop.estimatedRepairCost.coerceAtLeast(0.0)
+            val tourMap = parseTourChecklist(prop.tourChecklistCsv)
+            val passCount = tourMap.values.count { it == TourCheckStatus.PASS }
+            val flagCount = tourMap.values.count { it == TourCheckStatus.NEEDS_REPAIR }
+            val photos = parseTourPhotos(prop.tourPhotoUris)
+
             val downAmt = prop.askingPrice * (goal.downPaymentPercent / 100.0)
             val closeAmt = prop.askingPrice * (goal.closingCostPercent / 100.0)
-            val cashNeeded = downAmt + closeAmt + goal.moveInReserveAmount
+            val cashNeeded = downAmt + closeAmt + goal.moveInReserveAmount + repairCost
             val gap = (cashNeeded - diamondHouseCash).coerceAtLeast(0.0)
 
             val timeline = HomeSavingsCalculator.projectSavingsTimeline(
@@ -336,13 +394,17 @@ object HomeBuyerPowerTools {
             val grossMonthly = effectiveGrossMonthlyIncome.coerceAtLeast(1.0)
             val backEndDti = ((pitiHoaPmi + effectiveMonthlyDebts) / grossMonthly) * 100.0
 
+            val repairSuffix = if (repairCost >= 500.0) {
+                String.format(Locale.US, " (incl. $%,.0f tour repairs)", repairCost)
+            } else ""
+
             val (grade, headline) = when {
-                backEndDti <= 30.0 && gap <= 0.5 -> "A+" to "Ready Now in Diamond Cash & Well Under 36% DTI"
-                backEndDti <= 33.0 && timeline.monthsToGoal <= 18 -> "A" to "Strong Fit · Comfortable Payment & Fast Runway"
-                backEndDti <= 36.0 && timeline.monthsToGoal <= 36 -> "B" to "Solid Fit · Passes 28/36 Lender DTI Rule"
-                backEndDti <= 41.0 -> "C" to "Moderate Stretch · Above 36% DTI Target"
-                backEndDti <= 45.0 -> "D" to "Tight Budget Risk · High DTI or Large Cash Gap"
-                else -> "F" to "House-Poor Warning · Exceeds Safe Diamond Cash Flow"
+                backEndDti <= 30.0 && gap <= 0.5 && flagCount <= 1 -> "A+" to "Ready Now in Diamond Cash & Well Under 36% DTI$repairSuffix"
+                backEndDti <= 33.0 && timeline.monthsToGoal <= 18 && flagCount <= 2 -> "A" to "Strong Fit · Comfortable Payment & Fast Runway$repairSuffix"
+                backEndDti <= 36.0 && timeline.monthsToGoal <= 36 -> "B" to "Solid Fit · Passes 28/36 Lender DTI Rule$repairSuffix"
+                backEndDti <= 41.0 -> "C" to "Moderate Stretch · Above 36% DTI Target$repairSuffix"
+                backEndDti <= 45.0 -> "D" to "Tight Budget Risk · High DTI or Repair/Cash Gap$repairSuffix"
+                else -> "F" to "House-Poor Warning · Exceeds Safe Diamond Cash Flow$repairSuffix"
             }
 
             PropertyAffordabilityEvaluation(
@@ -359,6 +421,10 @@ object HomeBuyerPowerTools {
                 trueMonthlyHomeownerCost = trueOwnership,
                 deltaVsCurrentRent = pitiHoaPmi - goal.currentMonthlyRent,
                 backEndDtiPercent = backEndDti,
+                estimatedRepairCost = repairCost,
+                tourPassCount = passCount,
+                tourFlagCount = flagCount,
+                tourPhotoPaths = photos,
             )
         }
     }

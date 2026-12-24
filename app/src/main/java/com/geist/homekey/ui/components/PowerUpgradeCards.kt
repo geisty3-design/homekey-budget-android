@@ -185,6 +185,7 @@ fun ZillowRedfinShortlistSection(
 ) {
     val context = LocalContext.current
     var editingProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
+    var scorecardProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
     // Automatically open pre-filled Save Property dialog when user shares from Zillow / Redfin!
@@ -228,7 +229,7 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Share any Zillow or Redfin listing to see how it fits your budget and savings.",
+                    text = "Share any Zillow or Redfin listing, snap tour photos, and run the 10-point walk-through scorecard.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -256,6 +257,9 @@ fun ZillowRedfinShortlistSection(
                         editingProperty = eval.property
                         showAddDialog = true
                     },
+                    onOpenTourScorecard = {
+                        scorecardProperty = eval.property
+                    },
                     onDelete = { viewModel.deleteSavedProperty(eval.property.id) },
                     onSetPrimaryGoal = { viewModel.promotePropertyToPrimaryGoal(eval.property) },
                     onOpenListing = {
@@ -282,6 +286,23 @@ fun ZillowRedfinShortlistSection(
                 )
             }
         }
+    }
+
+    scorecardProperty?.let { targetProp ->
+        HomeTourScorecardSheet(
+            property = targetProp,
+            onDismiss = { scorecardProperty = null },
+            onSaveScorecard = { photos, checklistMap, repairCost, pros, cons ->
+                viewModel.savePropertyTourScorecard(
+                    property = targetProp,
+                    tourPhotoPaths = photos,
+                    checklistMap = checklistMap,
+                    estimatedRepairCost = repairCost,
+                    prosNote = pros,
+                    consNote = cons,
+                )
+            },
+        )
     }
 
     if (showAddDialog) {
@@ -320,6 +341,7 @@ fun ZillowRedfinShortlistSection(
 private fun EvaluatedPropertyCard(
     eval: PropertyAffordabilityEvaluation,
     onEdit: () -> Unit,
+    onOpenTourScorecard: () -> Unit,
     onDelete: () -> Unit,
     onSetPrimaryGoal: () -> Unit,
     onOpenListing: () -> Unit,
@@ -346,18 +368,28 @@ private fun EvaluatedPropertyCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Full-bleed architectural listing photo
+            // Full-bleed architectural listing photo (uses real user Tour Photo when present!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(176.dp)
             ) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(id = photoRes),
-                    contentDescription = prop.address,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(176.dp),
-                )
+                if (eval.tourPhotoPaths.isNotEmpty()) {
+                    LocalStoredPhotoThumbnail(
+                        storedPath = eval.tourPhotoPaths.first(),
+                        contentDescription = prop.address,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(176.dp),
+                    )
+                } else {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = photoRes),
+                        contentDescription = prop.address,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(176.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -372,21 +404,40 @@ private fun EvaluatedPropertyCard(
                             )
                         )
                 )
-                // Floating Grade Pill
-                Surface(
-                    color = gradeColor,
-                    shape = RoundedCornerShape(12.dp),
+                // Floating Grade Pill + Tour Photo Count
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp),
                 ) {
-                    Text(
-                        text = eval.letterGrade,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
+                    Surface(
+                        color = gradeColor,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            text = eval.letterGrade,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                    if (eval.tourPhotoPaths.isNotEmpty()) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(10.dp),
+                            onClick = onOpenTourScorecard,
+                        ) {
+                            Text(
+                                text = "${eval.tourPhotoPaths.size} Tour Photo${if (eval.tourPhotoPaths.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
                 }
                 // Floating Edit / Delete Actions
                 Row(
@@ -443,73 +494,96 @@ private fun EvaluatedPropertyCard(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
+                Text(
+                    text = eval.verdictHeadline,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = gradeColor,
+                )
 
-            Text(
-                text = eval.verdictHeadline,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = gradeColor,
-            )
+                if (eval.tourPassCount > 0 || eval.tourFlagCount > 0 || eval.estimatedRepairCost > 0.0) {
+                    Surface(
+                        color = if (eval.tourFlagCount > 0) AmberWarn.copy(alpha = 0.14f) else Emerald500.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenTourScorecard() },
+                    ) {
+                        Text(
+                            text = "Tour Scorecard: ${eval.tourPassCount} Good · ${eval.tourFlagCount} Flagged" +
+                                (if (eval.estimatedRepairCost > 0.0) " · Est. Repairs ${MoneyFormat.wholeDollars(eval.estimatedRepairCost)}" else ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(12.dp),
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    PropertyMetricLine("Cash-to-Close Needed", MoneyFormat.wholeDollars(eval.cashToCloseNeeded))
-                    PropertyMetricLine(
-                        "Diamond Cash Gap",
-                        if (eval.diamondCashGap <= 0.5) "$0 — Ready Now!"
-                        else "${MoneyFormat.wholeDollars(eval.diamondCashGap)} (${eval.projectedReadyDateLabel})"
-                    )
-                    PropertyMetricLine(
-                        "Est. PITI + HOA + PMI",
-                        "${MoneyFormat.wholeDollars(eval.monthlyPitiPlusHoaAndPmi)}/mo (${String.format(Locale.US, "%.1f%%", eval.backEndDtiPercent)} DTI)"
-                    )
-                    PropertyMetricLine(
-                        "True Cost (+1% Maint.)",
-                        "${MoneyFormat.wholeDollars(eval.trueMonthlyHomeownerCost)}/mo (" +
-                            (if (eval.deltaVsCurrentRent >= 0) "+${MoneyFormat.wholeDollars(eval.deltaVsCurrentRent)}"
-                            else "-${MoneyFormat.wholeDollars(abs(eval.deltaVsCurrentRent))}") + " vs. rent)"
-                    )
-                }
-            }
-
-            if (prop.prosNote.isNotBlank() || prop.consNote.isNotBlank()) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (prop.prosNote.isNotBlank()) {
-                        Text("✓ Pros: ${prop.prosNote}", style = MaterialTheme.typography.bodySmall, color = Emerald500)
-                    }
-                    if (prop.consNote.isNotBlank()) {
-                        Text("⚠ Watch-outs: ${prop.consNote}", style = MaterialTheme.typography.bodySmall, color = AmberWarn)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(12.dp),
+                    ) {
+                        PropertyMetricLine(
+                            if (eval.estimatedRepairCost > 0.0) "Cash-to-Close + Repairs" else "Cash-to-Close Needed",
+                            MoneyFormat.wholeDollars(eval.cashToCloseNeeded)
+                        )
+                        PropertyMetricLine(
+                            "Diamond Cash Gap",
+                            if (eval.diamondCashGap <= 0.5) "$0 — Ready Now!"
+                            else "${MoneyFormat.wholeDollars(eval.diamondCashGap)} (${eval.projectedReadyDateLabel})"
+                        )
+                        PropertyMetricLine(
+                            "Est. PITI + HOA + PMI",
+                            "${MoneyFormat.wholeDollars(eval.monthlyPitiPlusHoaAndPmi)}/mo (${String.format(Locale.US, "%.1f%%", eval.backEndDtiPercent)} DTI)"
+                        )
+                        PropertyMetricLine(
+                            "True Cost (+1% Maint.)",
+                            "${MoneyFormat.wholeDollars(eval.trueMonthlyHomeownerCost)}/mo (" +
+                                (if (eval.deltaVsCurrentRent >= 0) "+${MoneyFormat.wholeDollars(eval.deltaVsCurrentRent)}"
+                                else "-${MoneyFormat.wholeDollars(abs(eval.deltaVsCurrentRent))}") + " vs. rent)"
+                        )
                     }
                 }
-            }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                FilledTonalButton(onClick = onSetPrimaryGoal) {
-                    Text("Set as Primary Goal")
+                if (prop.prosNote.isNotBlank() || prop.consNote.isNotBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (prop.prosNote.isNotBlank()) {
+                            Text("✓ Pros: ${prop.prosNote}", style = MaterialTheme.typography.bodySmall, color = Emerald500)
+                        }
+                        if (prop.consNote.isNotBlank()) {
+                            Text("⚠ Watch-outs: ${prop.consNote}", style = MaterialTheme.typography.bodySmall, color = AmberWarn)
+                        }
+                    }
                 }
-                OutlinedButton(onClick = onBookOpenHouseCalendar) {
-                    Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Tour → Calendar")
-                }
-                if (prop.listingUrl.startsWith("http")) {
-                    TextButton(onClick = onOpenListing) {
-                        Icon(Icons.Outlined.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilledTonalButton(onClick = onOpenTourScorecard) {
+                        Text("Tour Scorecard")
+                    }
+                    OutlinedButton(onClick = onSetPrimaryGoal) {
+                        Text("Set Primary Goal")
+                    }
+                    OutlinedButton(onClick = onBookOpenHouseCalendar) {
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Listing")
+                        Text("Tour → Calendar")
+                    }
+                    if (prop.listingUrl.startsWith("http")) {
+                        TextButton(onClick = onOpenListing) {
+                            Icon(Icons.Outlined.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Listing")
+                        }
                     }
                 }
-            }
             }
         }
     }

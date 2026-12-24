@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HomeKey</string>
+    <string name="tile_label">HomeKey Diamond Snapshot</string>
+    <string name="tile_description">Live Diamond Checking balance, daily left-to-spend, and Home Goal progress</string>
+    <string name="complication_label">HomeKey Budget &amp; Home Goal</string>
+</resources>

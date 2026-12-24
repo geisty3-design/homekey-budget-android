@@ -26,4 +26,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "HomeKeyBudget"
-include(":app")
+include(":app", ":wear")
+
