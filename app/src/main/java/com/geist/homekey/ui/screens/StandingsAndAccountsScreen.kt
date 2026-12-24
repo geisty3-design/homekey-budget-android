@@ -232,23 +232,24 @@ fun StandingsAndAccountsScreen(
 
                     Spacer(Modifier.height(18.dp))
 
+                    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         StandingsHeroMetric(
                             label = "Diamond Cash",
-                            value = MoneyFormat.wholeDollars(report.totalLiquidCash),
-                            sub = "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} vault",
+                            value = MoneyFormat.maskableWhole(report.totalLiquidCash, privacyBlur),
+                            sub = if (privacyBlur) "Vault hidden" else "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} vault",
                         )
                         StandingsHeroMetric(
                             label = "Debt",
-                            value = MoneyFormat.wholeDollars(report.totalDebt),
+                            value = MoneyFormat.maskableWhole(report.totalDebt, privacyBlur),
                             sub = if (report.creditUtilizationPercent > 0) "${String.format(Locale.US, "%.0f%%", report.creditUtilizationPercent)} util" else "Tracked",
                         )
                         StandingsHeroMetric(
                             label = "Net Worth",
-                            value = MoneyFormat.wholeDollars(report.netWorth),
+                            value = MoneyFormat.maskableWhole(report.netWorth, privacyBlur),
                             sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo reserve",
                             highlightBrass = true,
                         )

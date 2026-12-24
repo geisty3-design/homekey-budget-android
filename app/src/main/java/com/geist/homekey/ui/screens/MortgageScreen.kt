@@ -96,6 +96,7 @@ fun MortgageScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                         Column {
                             Text(
                                 text = "EST. MONTHLY PITI",
@@ -104,7 +105,7 @@ fun MortgageScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "${MoneyFormat.wholeDollars(m.totalMonthlyPayment)}/mo",
+                                text = if (privacyBlur) "••••••/mo" else "${MoneyFormat.wholeDollars(m.totalMonthlyPayment)}/mo",
                                 style = MaterialTheme.typography.displaySmall,
                                 color = androidx.compose.ui.graphics.Color.White,
                             )

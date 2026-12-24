@@ -258,6 +258,12 @@ object MoneyFormat {
 
     fun dollars(amount: Double): String = exactCents(amount)
 
+    fun maskableWhole(amount: Double, blur: Boolean): String =
+        if (blur) "••••••" else wholeDollars(amount)
+
+    fun maskableCents(amount: Double, blur: Boolean): String =
+        if (blur) "••••••" else exactCents(amount)
+
     fun compact(amount: Double): String {
         val sign = if (amount < 0) "-" else ""
         val absVal = abs(amount)

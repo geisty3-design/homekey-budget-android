@@ -136,6 +136,7 @@ data class HomeKeyUiState(
     val categories: List<BudgetCategoryEntity> = emptyList(),
     val monthTransactions: List<BudgetTransactionEntity> = emptyList(),
     val allTransactionsCount: Int = 0,
+    val detectedRecurringBills: List<com.geist.homekey.domain.DetectedRecurringBillCandidate> = emptyList(),
     val recurringBills: List<RecurringBillEntity> = emptyList(),
     val houseDeposits: List<HouseDepositEntity> = emptyList(),
     val googleAccounts: List<GoogleSyncAccountEntity> = emptyList(),
@@ -394,6 +395,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             coBuyerMonthlyHouseContribution = coBuyerContrib,
         )
 
+        val detectedBills = com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
+            transactions = eligibleTxs,
+            existingBills = core.bills,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -408,6 +414,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             categories = core.categories,
             monthTransactions = monthTxs,
             allTransactionsCount = eligibleTxs.size,
+            detectedRecurringBills = detectedBills,
             recurringBills = core.bills,
             houseDeposits = core.deposits,
             googleAccounts = meta.accountsOrEmpty(),
@@ -2578,5 +2585,44 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 statusBanner = banner,
             )
         )
+    }
+
+    /**
+     * Retroactively cleans merchant titles and categories across all stored transactions
+     * using the user's saved Merchant Cleanup Rules.
+     */
+    fun applyMerchantRulesToExistingTransactions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val rules = com.geist.homekey.domain.HomeKeyPowerPlusEngine.parseMerchantRules(
+                dao.getSettingValue("merchantRulesRaw")
+            )
+            if (rules.isEmpty()) {
+                postBanner("Add a Merchant Rule first.")
+                return@launch
+            }
+            val allTxs = dao.getAllTransactions()
+            var updated = 0
+            val toSave = mutableListOf<BudgetTransactionEntity>()
+            for (tx in allTxs) {
+                val rawText = "${tx.title} ${tx.merchantRaw}".trim()
+                val (cleanTitle, cleanCat) = com.geist.homekey.domain.HomeKeyPowerPlusEngine.applyMerchantRules(
+                    rawTitle = rawText,
+                    fallbackCategoryId = tx.categoryId,
+                    rules = rules,
+                )
+                if (cleanTitle != rawText && (cleanTitle != tx.title || cleanCat != tx.categoryId)) {
+                    toSave.add(tx.copy(title = cleanTitle, categoryId = cleanCat, updatedAt = System.currentTimeMillis()))
+                    updated++
+                }
+            }
+            if (toSave.isNotEmpty()) {
+                dao.upsertTransactions(toSave)
+                markDirtyAndSync()
+            }
+            postBanner(
+                if (updated > 0) "Cleaned $updated transaction(s) with your Merchant Rules."
+                else "No matching transactions needed cleanup."
+            )
+        }
     }
 }

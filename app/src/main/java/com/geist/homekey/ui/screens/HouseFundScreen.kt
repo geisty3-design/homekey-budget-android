@@ -202,6 +202,7 @@ fun HouseFundScreen(
                             goalDollars = cash.totalCashNeeded,
                         )
 
+                        val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                         Column(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f),
@@ -214,12 +215,12 @@ fun HouseFundScreen(
                             )
                             VaultHeroStat(
                                 label = "Left to Close",
-                                value = MoneyFormat.wholeDollars(cash.remainingNeeded),
+                                value = MoneyFormat.maskableWhole(cash.remainingNeeded, privacyBlur),
                                 sub = "Goal ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
                             )
                             VaultHeroStat(
                                 label = "HYSA Yield",
-                                value = "+${MoneyFormat.wholeDollars(timeline.totalHysaInterestEarned)}",
+                                value = if (privacyBlur) "••••" else "+${MoneyFormat.wholeDollars(timeline.totalHysaInterestEarned)}",
                                 sub = "${state.houseGoal.hysaApyPercent}% APY",
                                 highlightBrass = true,
                             )

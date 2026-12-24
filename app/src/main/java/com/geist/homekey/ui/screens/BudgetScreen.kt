@@ -126,6 +126,7 @@ fun BudgetScreen(
                 scrimBottomAlpha = 0.90f,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+                    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -139,7 +140,7 @@ fun BudgetScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = MoneyFormat.wholeDollars(summary.safeToSpendRemaining),
+                                text = MoneyFormat.maskableWhole(summary.safeToSpendRemaining, privacyBlur),
                                 style = MaterialTheme.typography.displaySmall,
                                 color = if (summary.safeToSpendRemaining >= 0) {
                                     androidx.compose.ui.graphics.Color.White
@@ -157,7 +158,7 @@ fun BudgetScreen(
                                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                             ) {
                                 Text(
-                                    text = "${MoneyFormat.wholeDollars(summary.dailySafeAllowance)}/day",
+                                    text = "${MoneyFormat.maskableWhole(summary.dailySafeAllowance, privacyBlur)}/day",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = com.geist.homekey.ui.theme.Brass400,
                                     fontWeight = FontWeight.ExtraBold,
@@ -179,15 +180,15 @@ fun BudgetScreen(
                     ) {
                         Column {
                             Text("INCOME", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
-                            Text(MoneyFormat.wholeDollars(summary.effectiveMonthlyIncome), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                            Text(MoneyFormat.maskableWhole(summary.effectiveMonthlyIncome, privacyBlur), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
                         }
                         Column {
                             Text("HOUSE LOCKED", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
-                            Text(MoneyFormat.wholeDollars(maxOf(summary.plannedHouseContribution, summary.houseDepositsThisMonth)), style = MaterialTheme.typography.titleSmall, color = com.geist.homekey.ui.theme.Brass400, fontWeight = FontWeight.Bold)
+                            Text(MoneyFormat.maskableWhole(maxOf(summary.plannedHouseContribution, summary.houseDepositsThisMonth), privacyBlur), style = MaterialTheme.typography.titleSmall, color = com.geist.homekey.ui.theme.Brass400, fontWeight = FontWeight.Bold)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("SPENT", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
-                            Text(MoneyFormat.wholeDollars(summary.totalSpentThisMonth), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
+                            Text(MoneyFormat.maskableWhole(summary.totalSpentThisMonth, privacyBlur), style = MaterialTheme.typography.titleSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -285,17 +286,11 @@ fun BudgetScreen(
             )
         }
 
-        // 2a2. Auto-Detect Recurring Bills from Real Diamond Plaid History
+        // 2a2. Auto-Detect Recurring Bills from Real Diamond Plaid History (All Months)
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
-            val detected = remember(state.monthTransactions, state.recurringBills) {
-                com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
-                    transactions = state.monthTransactions,
-                    existingBills = state.recurringBills,
-                )
-            }
             com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
-                candidates = detected,
+                candidates = state.detectedRecurringBills,
                 privacyBlur = privacyBlur,
                 onTrackCandidate = { cand ->
                     viewModel.saveRecurringBill(

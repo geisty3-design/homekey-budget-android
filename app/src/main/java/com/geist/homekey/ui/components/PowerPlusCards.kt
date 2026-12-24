@@ -258,10 +258,17 @@ fun MerchantRulesCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = { showAdd = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("Add Rule")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (rules.isNotEmpty()) {
+                        TextButton(onClick = { viewModel.applyMerchantRulesToExistingTransactions() }) {
+                            Text("Apply All")
+                        }
+                    }
+                    TextButton(onClick = { showAdd = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Add Rule")
+                    }
                 }
             }
             if (rules.isEmpty()) {
