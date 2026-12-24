@@ -376,15 +376,23 @@ object HomeBuyerPowerTools {
                     return@runCatching segs.joinToString(", ")
                 }
             }
+            val streetSuffixes2 = setOf("rd", "dr", "st", "ln", "ct", "pl", "av", "wy", "cir", "ave")
+            fun formatAddressSlug(slug: String): String =
+                slug.split(" ").filter { it.isNotBlank() }.joinToString(" ") { tok ->
+                    val low = tok.lowercase(Locale.US)
+                    if (low.length == 2 && low.all { it.isLetter() } && low !in streetSuffixes2) {
+                        low.uppercase(Locale.US)
+                    } else {
+                        low.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
+                    }
+                }
+
             // 4. Trulia: .../p/pa/boyertown/142-oak-ridge-dr-boyertown-pa-19512--2012345678
             val truliaMatch = Regex("""/p/[a-z]{2}/[^/]+/([^/?#]+)""", RegexOption.IGNORE_CASE).find(decoded)
             if (truliaMatch != null) {
                 val rawSlug = truliaMatch.groupValues[1].substringBefore("--").replace("-", " ").trim()
                 if (rawSlug.isNotBlank()) {
-                    return@runCatching rawSlug.split(" ").joinToString(" ") { tok ->
-                        if (tok.length == 2 && tok.all { it.isLetter() }) tok.uppercase(Locale.US)
-                        else tok.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
-                    }
+                    return@runCatching formatAddressSlug(rawSlug)
                 }
             }
             // 5. Homes.com: .../property/142-oak-ridge-dr-boyertown-pa/...
@@ -392,10 +400,7 @@ object HomeBuyerPowerTools {
             if (homesMatch != null) {
                 val slug = homesMatch.groupValues[1].replace("-", " ").trim()
                 if (slug.any { it.isDigit() }) {
-                    return@runCatching slug.split(" ").joinToString(" ") { tok ->
-                        if (tok.length == 2 && tok.all { it.isLetter() }) tok.uppercase(Locale.US)
-                        else tok.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
-                    }
+                    return@runCatching formatAddressSlug(slug)
                 }
             }
             ""
