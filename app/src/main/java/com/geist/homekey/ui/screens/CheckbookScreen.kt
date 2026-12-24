@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
@@ -240,7 +241,7 @@ fun CheckbookScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         Icon(
-                            androidx.compose.material.icons.Icons.Outlined.FileDownload,
+                            Icons.Outlined.FileDownload,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
