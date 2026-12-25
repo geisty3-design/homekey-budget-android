@@ -93,6 +93,7 @@ fun CheckbookScreen(
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var checkbookSection by remember { mutableStateOf("LEDGER") }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -118,6 +119,10 @@ fun CheckbookScreen(
             }
             typeOk && searchOk
         }
+    }
+
+    val checkbookOrgSections = remember(visibleEntries) {
+        com.geist.homekey.domain.OrganizationSectionEngine.groupCheckbookEntriesByOrganization(visibleEntries)
     }
 
     LazyColumn(
@@ -205,266 +210,345 @@ fun CheckbookScreen(
             }
         }
 
-        // 2b. Spacious 2x2 Quick Scan, Reconcile, Export CSV/PDF & Coach Bar
+        // Clean Sub-Section Pill Switcher
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    FilledTonalButton(
-                        onClick = onOpenReceiptScanner,
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        onClick = { showReconciliationSheet = true },
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Reconcile", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    OutlinedButton(
-                        onClick = { showExportSheet = true },
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            Icons.Outlined.FileDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Export CSV / PDF", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenMoneyCoach,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.outlinedButtonColors(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+            com.geist.homekey.ui.components.ScreenSectionPillBar(
+                options = listOf(
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "LEDGER",
+                        label = "Ledger",
+                        badgeText = "${visibleEntries.size}",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "ORGANIZATIONS",
+                        label = "By Organization",
+                        badgeText = "${checkbookOrgSections.size}",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "RADAR",
+                        label = "30-Day Radar",
+                    ),
+                ),
+                selectedKey = checkbookSection,
+                onSelect = { checkbookSection = it },
+            )
+        }
 
-                state.reconciledMonthsMap[state.selectedMonthKey]?.takeIf { it.isNotBlank() }?.let { stamp ->
-                    Surface(
-                        color = Emerald500.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showReconciliationSheet = true },
+        // ====================================================================
+        // SECTION 1: LEDGER (Quick Actions + Search/Filter + Running Balance)
+        // ====================================================================
+        if (checkbookSection == "LEDGER") {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "✓ $stamp",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Emerald500,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
+                        FilledTonalButton(
+                            onClick = onOpenReceiptScanner,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { showReconciliationSheet = true },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reconcile", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showExportSheet = true },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                Icons.Outlined.FileDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export CSV / PDF", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenMoneyCoach,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.outlinedButtonColors(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    state.reconciledMonthsMap[state.selectedMonthKey]?.takeIf { it.isNotBlank() }?.let { stamp ->
+                        Surface(
+                            color = Emerald500.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showReconciliationSheet = true },
+                        ) {
+                            Text(
+                                text = "✓ $stamp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Emerald500,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 2c. 30-Day Checking Forecast, Interactive Balance Heat-Map & Duplicate Watchdog
-        item {
-            ThirtyDayForecastAndRadarCard(state = state)
-        }
-        item {
-            com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
-        }
-        item {
-            SpendWatchdogAndPaceCard(state = state)
-        }
-
-        // 3. "Where Your Money Goes" Automatic Breakdown Card
-        item {
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(18.dp),
-                ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "Where Your Money Goes",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = breakdownMode == "CATEGORIES",
-                                onClick = { breakdownMode = "CATEGORIES" },
-                                label = { Text("Categories") },
+                        Column {
+                            Text(
+                                text = "Checkbook Log (${visibleEntries.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                             )
-                            FilterChip(
-                                selected = breakdownMode == "MERCHANTS",
-                                onClick = { breakdownMode = "MERCHANTS" },
-                                label = { Text("Top Places") },
+                            Text(
+                                text = "Tap any entry to edit, split, mark pending, or attach a receipt",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add Entry")
                         }
                     }
 
-                    val slices: List<SpendingDestinationSlice> =
-                        if (breakdownMode == "CATEGORIES") report.topCategories else report.topMerchants
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search place, category, check #, or memo") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
-                    if (slices.isEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(
+                            "ALL" to "All",
+                            "OUT" to "Money Out",
+                            "IN" to "Money In",
+                            "HOME" to "Set Aside",
+                            "PENDING" to "Pending",
+                        ).forEach { (k, label) ->
+                            FilterChip(
+                                selected = filterMode == k,
+                                onClick = { filterMode = k },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (visibleEntries.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(
-                            text = "Spending breakdown appears automatically as transactions sync or get logged.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add Entry to start your checkbook log.",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp),
                         )
-                    } else {
-                        slices.forEach { slice ->
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
+                    }
+                }
+            } else {
+                items(visibleEntries, key = { it.transaction.id }) { entry ->
+                    CheckbookLedgerRow(
+                        entry = entry,
+                        privacyBlur = privacyBlur,
+                        onClick = { editingEntry = entry },
+                        onDelete = { viewModel.deleteTransaction(entry.transaction) },
+                    )
+                }
+            }
+        }
+
+        // ====================================================================
+        // SECTION 2: BY ORGANIZATION (Each Merchant/Biller in Its Own Card!)
+        // ====================================================================
+        if (checkbookSection == "ORGANIZATIONS") {
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(18.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Where Your Money Goes",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = breakdownMode == "CATEGORIES",
+                                    onClick = { breakdownMode = "CATEGORIES" },
+                                    label = { Text("Categories") },
+                                )
+                                FilterChip(
+                                    selected = breakdownMode == "MERCHANTS",
+                                    onClick = { breakdownMode = "MERCHANTS" },
+                                    label = { Text("Top Places") },
+                                )
+                            }
+                        }
+
+                        val slices: List<SpendingDestinationSlice> =
+                            if (breakdownMode == "CATEGORIES") report.topCategories else report.topMerchants
+
+                        if (slices.isEmpty()) {
+                            Text(
+                                text = "Spending breakdown appears automatically as transactions sync or get logged.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            slices.forEach { slice ->
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                text = slice.label,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "· ${slice.transactionCount}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                         Text(
-                                            text = slice.label,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "· ${slice.transactionCount}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = "${MoneyFormat.maskableWhole(slice.amount, privacyBlur)}  (${slice.sharePercent}%)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
                                         )
                                     }
-                                    Text(
-                                        text = "${MoneyFormat.maskableWhole(slice.amount, privacyBlur)}  (${slice.sharePercent}%)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
+                                    LinearProgressIndicator(
+                                        progress = { slice.shareFraction },
+                                        color = Emerald500,
+                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { slice.shareFraction },
-                                    color = Emerald500,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                )
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 4. Checkbook Register Header, Search & Filters
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column {
-                        Text(
-                            text = "Checkbook Log (${visibleEntries.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "Tap any entry to edit, split, mark pending, or attach a receipt",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add Entry")
-                    }
-                }
-
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search place, category, check #, or memo") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    listOf(
-                        "ALL" to "All",
-                        "OUT" to "Money Out",
-                        "IN" to "Money In",
-                        "HOME" to "Set Aside",
-                        "PENDING" to "Pending",
-                    ).forEach { (k, label) ->
-                        FilterChip(
-                            selected = filterMode == k,
-                            onClick = { filterMode = k },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Checkbook Register Rows with Running Balance
-        if (visibleEntries.isEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add Entry to start your checkbook log.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(18.dp),
+                        text = "Organizations & Merchants (${checkbookOrgSections.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Filter organizations by name or category") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-        } else {
-            items(visibleEntries, key = { it.transaction.id }) { entry ->
-                CheckbookLedgerRow(
-                    entry = entry,
-                    privacyBlur = privacyBlur,
-                    onClick = { editingEntry = entry },
-                    onDelete = { viewModel.deleteTransaction(entry.transaction) },
-                )
+
+            if (checkbookOrgSections.isEmpty()) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "No organizations or merchants found in $formattedMonth yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp),
+                        )
+                    }
+                }
+            } else {
+                items(checkbookOrgSections, key = { it.organizationKey }) { orgSec ->
+                    com.geist.homekey.ui.components.CheckbookOrganizationSectionCard(
+                        section = orgSec,
+                        privacyBlur = privacyBlur,
+                        onClickEntry = { editingEntry = it },
+                        onDeleteEntry = { viewModel.deleteTransaction(it.transaction) },
+                    )
+                }
+            }
+        }
+
+        // ====================================================================
+        // SECTION 3: 30-DAY RADAR (Heat-Map, Bill Balancer & Watchdog)
+        // ====================================================================
+        if (checkbookSection == "RADAR") {
+            item {
+                com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
+            }
+            item {
+                ThirtyDayForecastAndRadarCard(state = state)
+            }
+            item {
+                SpendWatchdogAndPaceCard(state = state)
             }
         }
 

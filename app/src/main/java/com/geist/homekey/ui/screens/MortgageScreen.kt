@@ -66,6 +66,7 @@ fun MortgageScreen(
     val m = state.mortgageBreakdown
     val play = state.mortgagePlayground
     var showFinancialProfileDialog by remember { mutableStateOf(false) }
+    var mortgageSection by remember { mutableStateOf("CALCULATOR") }
 
     val verdictColor = when (m.verdict) {
         AffordabilityVerdict.COMFORTABLE -> Emerald500
@@ -178,313 +179,323 @@ fun MortgageScreen(
             }
         }
 
-        // 2. 28/36 Affordability & DTI Verdict Card
+        // Clean Sub-Section Pill Switcher
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+            com.geist.homekey.ui.components.ScreenSectionPillBar(
+                options = listOf(
+                    com.geist.homekey.ui.components.SectionPillOption("CALCULATOR", "Calculator"),
+                    com.geist.homekey.ui.components.SectionPillOption("AFTER_KEYS", "Life After Keys"),
+                    com.geist.homekey.ui.components.SectionPillOption("PA_CLOSING", "PA Closing & Quotes"),
+                    com.geist.homekey.ui.components.SectionPillOption("CREDIT_PAYOFF", "Credit, PMI & Payoff"),
+                ),
+                selectedKey = mortgageSection,
+                onSelect = { mortgageSection = it },
+            )
+        }
+
+        // ====================================================================
+        // SECTION 1: CALCULATOR (28/36 DTI, Scenario Sliders & Loan Structure)
+        // ====================================================================
+        if (mortgageSection == "CALCULATOR") {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Shield,
-                                contentDescription = null,
-                                tint = verdictColor,
-                                modifier = Modifier.size(21.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = verdictTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = verdictColor,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                        TextButton(onClick = { showFinancialProfileDialog = true }) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Income/Taxes")
-                        }
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-
-                    DtiBarRow(
-                        title = "Front-End Housing Ratio (Target ≤ 28%)",
-                        percent = m.frontEndDtiPercent,
-                        safeThreshold = 28.0,
-                        warnThreshold = 33.0,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    DtiBarRow(
-                        title = "Back-End Total Debt Ratio (Target ≤ 36%)",
-                        percent = m.backEndDtiPercent,
-                        safeThreshold = 36.0,
-                        warnThreshold = 43.0,
-                    )
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(13.dp)) {
                             Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Text(
-                                    text = "Recommended Max Home Price",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = null,
+                                    tint = verdictColor,
+                                    modifier = Modifier.size(21.dp),
                                 )
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = MoneyFormat.wholeDollars(m.recommendedMaxHomePrice),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Emerald500,
+                                    text = verdictTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = verdictColor,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                             }
-                            Spacer(Modifier.height(4.dp))
-                            val rentMsg = if (m.vsCurrentRentDelta >= 0) {
-                                "Costs +${MoneyFormat.wholeDollars(m.vsCurrentRentDelta)}/mo more than your ${MoneyFormat.wholeDollars(state.houseGoal.currentMonthlyRent)} rent. Saving at least ${MoneyFormat.wholeDollars(m.vsCurrentRentDelta)}/mo right now proves you can comfortably carry this payment!"
-                            } else {
-                                "Costs ${MoneyFormat.wholeDollars(abs(m.vsCurrentRentDelta))}/mo LESS than your current ${MoneyFormat.wholeDollars(state.houseGoal.currentMonthlyRent)} rent!"
+                            TextButton(onClick = { showFinancialProfileDialog = true }) {
+                                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Income/Taxes")
                             }
-                            Text(
-                                text = rentMsg,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
-                    }
-                }
-            }
-        }
 
-        // 3. Interactive Scenario Sliders
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Interactive Scenario Sliders",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = m.termYears == 30,
-                                onClick = {
-                                    viewModel.updateMortgagePlayground {
-                                        it.copy(overrideTermYears = 30, overrideInterestRate = null)
-                                    }
-                                },
-                                label = { Text("30-Yr") },
-                            )
-                            FilterChip(
-                                selected = m.termYears == 15,
-                                onClick = {
-                                    viewModel.updateMortgagePlayground {
-                                        it.copy(overrideTermYears = 15, overrideInterestRate = null)
-                                    }
-                                },
-                                label = { Text("15-Yr") },
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Home Price Slider
-                    SliderHeader("Home Price", MoneyFormat.wholeDollars(m.homePrice))
-                    Slider(
-                        value = m.homePrice.toFloat().coerceIn(120_000f, 1_250_000f),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 5000f).roundToInt() * 5000).toDouble()
-                            viewModel.updateMortgagePlayground { it.copy(overrideHomePrice = snapped) }
-                        },
-                        valueRange = 120_000f..1_250_000f,
-                    )
-
-                    // Down Payment % Slider
-                    SliderHeader(
-                        "Down Payment",
-                        "${m.downPaymentPercent.toInt()}% (${MoneyFormat.wholeDollars(m.downPaymentDollars)})"
-                    )
-                    Slider(
-                        value = m.downPaymentPercent.toFloat().coerceIn(3f, 40f),
-                        onValueChange = { raw ->
-                            val snapped = raw.roundToInt().toDouble()
-                            viewModel.updateMortgagePlayground { it.copy(overrideDownPercent = snapped) }
-                        },
-                        valueRange = 3f..40f,
-                    )
-
-                    // Interest Rate Slider (0.05% steps)
-                    SliderHeader(
-                        "Mortgage Interest Rate",
-                        String.format(Locale.US, "%.2f%%", m.interestRatePercent)
-                    )
-                    Slider(
-                        value = m.interestRatePercent.toFloat().coerceIn(2.5f, 10.5f),
-                        onValueChange = { raw ->
-                            val snapped = ((raw * 20f).roundToInt() / 20.0)
-                            viewModel.updateMortgagePlayground { it.copy(overrideInterestRate = snapped) }
-                        },
-                        valueRange = 2.5f..10.5f,
-                    )
-
-                    // HOA Monthly Slider
-                    SliderHeader("Monthly HOA", "${MoneyFormat.wholeDollars(m.monthlyHoa)}/mo")
-                    Slider(
-                        value = m.monthlyHoa.toFloat().coerceIn(0f, 800f),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 10f).roundToInt() * 10).toDouble()
-                            viewModel.updateMortgagePlayground { it.copy(overrideHoaMonthly = snapped) }
-                        },
-                        valueRange = 0f..800f,
-                    )
-
-                    val hasOverrides = play.overrideHomePrice != null ||
-                        play.overrideDownPercent != null ||
-                        play.overrideInterestRate != null ||
-                        play.overrideTermYears != null ||
-                        play.overrideHoaMonthly != null
-
-                    if (hasOverrides) {
                         Spacer(Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+
+                        DtiBarRow(
+                            title = "Front-End Housing Ratio (Target ≤ 28%)",
+                            percent = m.frontEndDtiPercent,
+                            safeThreshold = 28.0,
+                            warnThreshold = 33.0,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        DtiBarRow(
+                            title = "Back-End Total Debt Ratio (Target ≤ 36%)",
+                            percent = m.backEndDtiPercent,
+                            safeThreshold = 36.0,
+                            warnThreshold = 43.0,
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Button(
-                                onClick = { viewModel.commitPlaygroundToHouseGoal() },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Save to My House Goal")
-                            }
-                            TextButton(
-                                onClick = { viewModel.updateMortgagePlayground { com.geist.homekey.ui.MortgagePlaygroundState() } }
-                            ) {
-                                Text("Reset")
+                            Column(modifier = Modifier.padding(13.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Recommended Max Home Price",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = MoneyFormat.wholeDollars(m.recommendedMaxHomePrice),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Emerald500,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                val rentMsg = if (m.vsCurrentRentDelta >= 0) {
+                                    "Costs +${MoneyFormat.wholeDollars(m.vsCurrentRentDelta)}/mo more than your ${MoneyFormat.wholeDollars(state.houseGoal.currentMonthlyRent)} rent. Saving at least ${MoneyFormat.wholeDollars(m.vsCurrentRentDelta)}/mo right now proves you can comfortably carry this payment!"
+                                } else {
+                                    "Costs ${MoneyFormat.wholeDollars(abs(m.vsCurrentRentDelta))}/mo LESS than your current ${MoneyFormat.wholeDollars(state.houseGoal.currentMonthlyRent)} rent!"
+                                }
+                                Text(
+                                    text = rentMsg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 4. Lifetime Loan Cost Summary
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "Loan Structure & Lifetime Interest",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    SummaryKv("Loan Principal Financed", MoneyFormat.wholeDollars(m.loanPrincipal))
-                    SummaryKv("Principal & Interest (Monthly)", MoneyFormat.exactCents(m.monthlyPrincipalAndInterest))
-                    SummaryKv("Property Taxes (${state.houseGoal.propertyTaxRatePercent}%/yr)", MoneyFormat.exactCents(m.monthlyPropertyTax))
-                    SummaryKv("Homeowners Insurance", MoneyFormat.exactCents(m.monthlyHomeInsurance))
-                    if (m.monthlyPmi > 0.5) {
-                        SummaryKv("Private Mortgage Insurance (PMI)", MoneyFormat.exactCents(m.monthlyPmi))
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Interactive Scenario Sliders",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = m.termYears == 30,
+                                    onClick = {
+                                        viewModel.updateMortgagePlayground {
+                                            it.copy(overrideTermYears = 30, overrideInterestRate = null)
+                                        }
+                                    },
+                                    label = { Text("30-Yr") },
+                                )
+                                FilterChip(
+                                    selected = m.termYears == 15,
+                                    onClick = {
+                                        viewModel.updateMortgagePlayground {
+                                            it.copy(overrideTermYears = 15, overrideInterestRate = null)
+                                        }
+                                    },
+                                    label = { Text("15-Yr") },
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        SliderHeader("Home Price", MoneyFormat.wholeDollars(m.homePrice))
+                        Slider(
+                            value = m.homePrice.toFloat().coerceIn(120_000f, 1_250_000f),
+                            onValueChange = { raw ->
+                                val snapped = ((raw / 5000f).roundToInt() * 5000).toDouble()
+                                viewModel.updateMortgagePlayground { it.copy(overrideHomePrice = snapped) }
+                            },
+                            valueRange = 120_000f..1_250_000f,
+                        )
+
+                        SliderHeader(
+                            "Down Payment",
+                            "${m.downPaymentPercent.toInt()}% (${MoneyFormat.wholeDollars(m.downPaymentDollars)})"
+                        )
+                        Slider(
+                            value = m.downPaymentPercent.toFloat().coerceIn(3f, 40f),
+                            onValueChange = { raw ->
+                                val snapped = raw.roundToInt().toDouble()
+                                viewModel.updateMortgagePlayground { it.copy(overrideDownPercent = snapped) }
+                            },
+                            valueRange = 3f..40f,
+                        )
+
+                        SliderHeader(
+                            "Mortgage Interest Rate",
+                            String.format(Locale.US, "%.2f%%", m.interestRatePercent)
+                        )
+                        Slider(
+                            value = m.interestRatePercent.toFloat().coerceIn(2.5f, 10.5f),
+                            onValueChange = { raw ->
+                                val snapped = ((raw * 20f).roundToInt() / 20.0)
+                                viewModel.updateMortgagePlayground { it.copy(overrideInterestRate = snapped) }
+                            },
+                            valueRange = 2.5f..10.5f,
+                        )
+
+                        SliderHeader("Monthly HOA", "${MoneyFormat.wholeDollars(m.monthlyHoa)}/mo")
+                        Slider(
+                            value = m.monthlyHoa.toFloat().coerceIn(0f, 800f),
+                            onValueChange = { raw ->
+                                val snapped = ((raw / 10f).roundToInt() * 10).toDouble()
+                                viewModel.updateMortgagePlayground { it.copy(overrideHoaMonthly = snapped) }
+                            },
+                            valueRange = 0f..800f,
+                        )
+
+                        val hasOverrides = play.overrideHomePrice != null ||
+                            play.overrideDownPercent != null ||
+                            play.overrideInterestRate != null ||
+                            play.overrideTermYears != null ||
+                            play.overrideHoaMonthly != null
+
+                        if (hasOverrides) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Button(
+                                    onClick = { viewModel.commitPlaygroundToHouseGoal() },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Save to My House Goal")
+                                }
+                                TextButton(
+                                    onClick = { viewModel.updateMortgagePlayground { com.geist.homekey.ui.MortgagePlaygroundState() } }
+                                ) {
+                                    Text("Reset")
+                                }
+                            }
+                        }
                     }
-                    SummaryKv("Total Interest Over ${m.termYears} Years", MoneyFormat.wholeDollars(m.totalInterestOverLife))
+                }
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "Loan Structure & Lifetime Interest",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SummaryKv("Loan Principal Financed", MoneyFormat.wholeDollars(m.loanPrincipal))
+                        SummaryKv("Principal & Interest (Monthly)", MoneyFormat.exactCents(m.monthlyPrincipalAndInterest))
+                        SummaryKv("Property Taxes (${state.houseGoal.propertyTaxRatePercent}%/yr)", MoneyFormat.exactCents(m.monthlyPropertyTax))
+                        SummaryKv("Homeowners Insurance", MoneyFormat.exactCents(m.monthlyHomeInsurance))
+                        if (m.monthlyPmi > 0.5) {
+                            SummaryKv("Private Mortgage Insurance (PMI)", MoneyFormat.exactCents(m.monthlyPmi))
+                        }
+                        SummaryKv("Total Interest Over ${m.termYears} Years", MoneyFormat.wholeDollars(m.totalInterestOverLife))
+                    }
                 }
             }
         }
 
-        // 5. FICO Mortgage-Tier Optimizer & Lender Underwriting Readiness Checklist
-        item {
-            com.geist.homekey.ui.components.FicoTierOptimizerAndUnderwritingCard(
-                state = state,
-                viewModel = viewModel,
-            )
+        // ====================================================================
+        // SECTION 2: LIFE AFTER KEYS (Real-Spending Homeowner Budget & Stress Test)
+        // ====================================================================
+        if (mortgageSection == "AFTER_KEYS") {
+            item {
+                com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
+            }
+            item {
+                com.geist.homekey.ui.components.NeverHousePoorStressTestAndCoBuyerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
         }
 
-        // 6. "Never House-Poor" Post-Closing Stress Test & Optional Co-Buyer Mode
-        item {
-            com.geist.homekey.ui.components.NeverHousePoorStressTestAndCoBuyerCard(
-                state = state,
-                viewModel = viewModel,
-            )
+        // ====================================================================
+        // SECTION 3: PA CLOSING & QUOTES (PA County Engine, Buydowns & Loan Estimate)
+        // ====================================================================
+        if (mortgageSection == "PA_CLOSING") {
+            item {
+                com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
+            }
+            item {
+                com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.LoanEstimateComparatorCard(
+                    state = state,
+                    onOpenScanner = onOpenLoanEstimateScanner,
+                )
+            }
         }
 
-        // 7. PA Closing Cost, 1% Transfer Tax & 2-1 Buydown / Seller-Assist Simulator
-        item {
-            com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
-        }
-
-        // 7a. FICO Tier Pricing & Exact 80%/78% LTV PMI Drop-Off Calendar
-        item {
-            com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 7a2. Bi-Weekly Payoff Hack & Interactive Year 1-30 Equity / Amortization Curve
-        item {
-            com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard(
-                state = state,
-            )
-        }
-
-        // 7a3. v4.0.0 Real-Life "After You Get the Keys" Homeowner Budget Preview
-        item {
-            com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
-        }
-
-        // 7a4. v4.0.0 PA County & School-District Transfer-Tax, Statutory Title & Escrow Engine
-        item {
-            com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 7b. PA Homebuyer Assistance (PHFA K-FIT / Keystone) & Tax Shield Estimator
-        item {
-            com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 7c. Smart Debt-to-DTI Buying-Power Unlocker
-        item {
-            com.geist.homekey.ui.components.DebtToDtiBuyingPowerCard(state = state)
-        }
-
-        // 8. Loan-Estimate / Lender Quote Side-by-Side Fee Checker
-        item {
-            com.geist.homekey.ui.components.LoanEstimateComparatorCard(
-                state = state,
-                onOpenScanner = onOpenLoanEstimateScanner,
-            )
+        // ====================================================================
+        // SECTION 4: CREDIT, PMI & PAYOFF (PMI Drop-Off, Bi-Weekly & FICO)
+        // ====================================================================
+        if (mortgageSection == "CREDIT_PAYOFF") {
+            item {
+                com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard(
+                    state = state,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.FicoTierOptimizerAndUnderwritingCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.DebtToDtiBuyingPowerCard(state = state)
+            }
         }
 
         item { Spacer(Modifier.height(84.dp)) }

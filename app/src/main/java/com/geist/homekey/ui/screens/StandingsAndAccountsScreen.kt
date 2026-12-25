@@ -110,6 +110,14 @@ fun StandingsAndAccountsScreen(
     var showImportStatementDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<FinancialAccountEntity?>(null) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
+    var overviewSection by remember { mutableStateOf("SNAPSHOT") }
+
+    val organizationSections = remember(state.financialAccounts, state.diamondScope.diamondOnlyMode) {
+        com.geist.homekey.domain.OrganizationSectionEngine.groupAccountsByOrganization(
+            accounts = state.financialAccounts,
+            diamondOnlyMode = state.diamondScope.diamondOnlyMode,
+        )
+    }
 
     var hasNotifPermission by remember {
         mutableStateOf(PixelBankAlertListenerService.isNotificationAccessGranted(context))
@@ -153,6 +161,8 @@ fun StandingsAndAccountsScreen(
             )
         }
     }
+
+    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -235,7 +245,6 @@ fun StandingsAndAccountsScreen(
 
                     Spacer(Modifier.height(18.dp))
 
-                    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
@@ -261,579 +270,134 @@ fun StandingsAndAccountsScreen(
             }
         }
 
-        // 1a0. Automatic Payday Detector & 15-Second Payday Routine Banner (only when real Diamond payday lands)
-        item {
-            com.geist.homekey.ui.components.PaydayRoutineBannerCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1a. Virtual Diamond Cash Buckets (partition real Diamond cash without separate bank accounts)
-        item {
-            com.geist.homekey.ui.components.VirtualBucketsCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1a1. Annual & Irregular "Ambush Expense" Sinking-Fund Shield
-        item {
-            com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1a2. 30-Day Forward Checking Forecast & Lowest-Balance Radar
-        item {
-            com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
-        }
-
-        // 1a2b. v4.0.0 "Can I Buy This?" Real-Time Purchase Guardrail & 72-Hr Cooling-Off Vault
-        item {
-            com.geist.homekey.ui.components.CanIBuyThisGuardrailAndCoolingOffCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1a3. Duplicate-Charge & Same-Day-of-Month Pace Watchdog
-        item {
-            com.geist.homekey.ui.components.SpendWatchdogAndPaceCard(state = state)
-        }
-
-        // 1b. AI Money & Home Coach + Camera OCR Scanner Hub
-        item {
-            com.geist.homekey.ui.components.AiCoachAndScannerHubCard(
-                onOpenCoachWithPrompt = onOpenCoachWithPrompt,
-                onOpenScanner = onOpenScanner,
-            )
-        }
-
-        // 1c. Scheduled "Set Money Aside" Notification Reminder Card
-        item {
-            com.geist.homekey.ui.components.SetAsideReminderCard(
-                state = state,
-                viewModel = viewModel,
-                onSetAsideNow = onOpenSetAside,
-            )
-        }
-
-        // 1d. Diamond-Only Filter Card
-        item {
-            com.geist.homekey.ui.components.DiamondGuardrailShieldCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1e. Pixel Face / Fingerprint Vault Lock & Pixel Watch 4 Companion Sync
-        item {
-            com.geist.homekey.ui.components.SecurityAndWatchCompanionCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1f. 1-Tap Offline PDF Pre-Approval Summary
-        item {
-            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
-            com.geist.homekey.ui.components.LenderPacketExportCard(
-                state = state,
-                privacyBlur = privacyBlur,
-                onResultMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
-            )
-        }
-
-        // 2. Linked Accounts Hub
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(18.dp),
-                ) {
-                    Text(
-                        text = "Linked Accounts",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = if (linkedPlaidItems.isNotEmpty()) {
-                            "Connected via Plaid: ${linkedPlaidItems.joinToString { it.institutionName }}"
-                        } else {
-                            "Connect your Diamond account to keep balances and your checkbook updated automatically."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Button(
-                            onClick = { showPlaidConnectDialog = true },
-                            enabled = !state.cloudState.isBankSyncing,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (linkedPlaidItems.isNotEmpty()) "Plaid (${linkedPlaidItems.size})" else "Connect Bank",
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = { showImportStatementDialog = true },
-                            enabled = !state.cloudState.isBankSyncing,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Import File")
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                PixelBankAlertListenerService.openNotificationAccessSettings(context)
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.NotificationsActive,
-                                contentDescription = null,
-                                tint = if (hasNotifPermission) Emerald500 else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(if (hasNotifPermission) "Wallet Capture ON" else "Wallet Capture")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                if (state.googleAccounts.isEmpty()) {
-                                    onOpenGoogleHub("accounts")
-                                } else {
-                                    viewModel.scanGmailForBankTransactions()
-                                }
-                            },
-                            enabled = !state.cloudState.isBankSyncing,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(if (state.googleAccounts.isEmpty()) "Connect Gmail" else "Scan Gmail (${state.googleAccounts.size})")
-                        }
-                    }
-                }
+        // Active Payday Routine Banner (renders only when a real Diamond paycheck just landed)
+        if (state.paydayRoutine.isActiveBanner) {
+            item {
+                com.geist.homekey.ui.components.PaydayRoutineBannerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
             }
         }
 
-        // 2b. Google & Calendar Card
+        // Clean Sub-Section Pill Switcher (keeps each view to 2-4 focused cards)
         item {
-            val gHub = state.googleHubState
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(18.dp),
+            com.geist.homekey.ui.components.ScreenSectionPillBar(
+                options = listOf(
+                    com.geist.homekey.ui.components.SectionPillOption("SNAPSHOT", "Snapshot"),
+                    com.geist.homekey.ui.components.SectionPillOption("GUARDRAILS", "Spend Check"),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "ORGANIZATIONS",
+                        label = "Banks & Accounts",
+                        badgeText = "${organizationSections.size}",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption("TOOLS", "Tools & Sync"),
+                ),
+                selectedKey = overviewSection,
+                onSelect = { overviewSection = it },
+            )
+        }
+
+        // ====================================================================
+        // SECTION 1: SNAPSHOT (Buckets, Spending Plan & 5-Pillar Readiness)
+        // ====================================================================
+        if (overviewSection == "SNAPSHOT") {
+            item {
+                com.geist.homekey.ui.components.VirtualBucketsCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarMonth,
-                            contentDescription = null,
-                            tint = Emerald500,
-                            modifier = Modifier.size(21.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoFixHigh,
+                                contentDescription = null,
+                                tint = Emerald500,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Suggested Spending Plan",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Google & Calendar",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = "Based on ${state.allTransactionsCount} transactions: ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo average in vs. ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo average spent.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
+                        Spacer(Modifier.height(12.dp))
 
-                    Text(
-                        text = if (state.googleAccounts.isNotEmpty() || gHub.pixelCalendars.isNotEmpty()) {
-                            "${state.googleAccounts.size} Google account(s) · ${gHub.calendarEvents.size} upcoming calendar event(s)"
-                        } else {
-                            "Scan Gmail for bill receipts and view upcoming open houses or due dates."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    val nextNotableEvent = remember(gHub.calendarEvents) {
-                        gHub.calendarEvents.firstOrNull { it.budgetTag != "GENERAL" }
-                            ?: gHub.calendarEvents.firstOrNull()
-                    }
-                    if (nextNotableEvent != null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenGoogleHub("calendar") },
+                            color = Emerald500.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                modifier = Modifier.padding(12.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column {
                                     Text(
-                                        text = "Upcoming · ${nextNotableEvent.dateIso}",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "Suggested Set-Aside",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "${MoneyFormat.wholeDollars(report.autoBudgetPlan.recommendedMonthlyHouseSavings)}/mo",
+                                        style = MaterialTheme.typography.titleLarge,
                                         color = Emerald500,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = nextNotableEvent.title,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                if (nextNotableEvent.estimatedAmount != null) {
-                                    Text(
-                                        text = MoneyFormat.wholeDollars(nextNotableEvent.estimatedAmount),
-                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.ExtraBold,
                                     )
                                 }
-                            }
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Button(
-                            onClick = { onOpenGoogleHub("accounts") },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(if (state.googleAccounts.isEmpty()) "Gmail" else "Gmail (${state.googleAccounts.size})")
-                        }
-                        FilledTonalButton(
-                            onClick = { onOpenGoogleHub("calendar") },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("Calendar")
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Smart Spending Plan Suggestion
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoFixHigh,
-                            contentDescription = null,
-                            tint = Emerald500,
-                            modifier = Modifier.size(21.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Suggested Spending Plan",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Based on ${state.allTransactionsCount} transactions: ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo average in vs. ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo average spent.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    Surface(
-                        color = Emerald500.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(12.dp),
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Suggested Set-Aside",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = "${MoneyFormat.wholeDollars(report.autoBudgetPlan.recommendedMonthlyHouseSavings)}/mo",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Emerald500,
-                                    fontWeight = FontWeight.ExtraBold,
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "Estimated Timeline",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = report.autoBudgetPlan.projectedNewKeysLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            viewModel.applyAutoGeneratedBudgetPlan()
-                            viewModel.selectTab(AppTab.BUDGET)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Emerald500,
-                            contentColor = Color.White,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Auto-Build & Apply My Budget Now",
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Linked Financial Accounts List
-        item {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Your Accounts (${state.financialAccounts.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                TextButton(onClick = { showAddAccountDialog = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add Account")
-                }
-            }
-        }
-
-        items(state.financialAccounts, key = { it.id }) { acct ->
-            val diamondOnly = state.diamondScope.diamondOnlyMode
-            val isCountedInVault = com.geist.homekey.domain.HomeBuyerPowerTools.isAccountEligibleForMoney(acct, diamondOnly)
-            val isDebt = acct.accountType == "CREDIT_CARD" || acct.accountType == "LOAN"
-            val isHouseVault = isCountedInVault && (acct.accountType == "HOUSE_HYSA" || acct.includeInHouseFund)
-            val badgeColor = when {
-                !isCountedInVault -> MaterialTheme.colorScheme.outline
-                isHouseVault -> Emerald500
-                isDebt -> CoralWarn
-                else -> MaterialTheme.colorScheme.primary
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isCountedInVault) {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
-                    }
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { editingAccount = acct },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(badgeColor.copy(alpha = 0.14f)),
-                            ) {
-                                Icon(
-                                    imageVector = when {
-                                        isHouseVault -> Icons.Outlined.Savings
-                                        isDebt -> Icons.Outlined.CreditCard
-                                        else -> Icons.Outlined.AccountBalance
-                                    },
-                                    contentDescription = null,
-                                    tint = badgeColor,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = buildString {
-                                        append(acct.institutionName)
-                                        append(" · ")
-                                        append(acct.accountName)
-                                        if (acct.maskLast4.isNotBlank()) append(" ••${acct.maskLast4}")
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(formatAccountTypeLabel(acct.accountType))
-                                        if (acct.aprPercent > 0.0) {
-                                            append(if (isDebt) " · ${acct.aprPercent}% APR" else " · ${acct.aprPercent}% APY")
-                                        }
-                                        append(" · ${acct.lastSyncedLabel}")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = (if (isDebt) "-" else "") + MoneyFormat.wholeDollars(acct.currentBalance),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (!isCountedInVault) MaterialTheme.colorScheme.outline
-                            else if (isDebt) CoralWarn
-                            else if (isHouseVault) Emerald500
-                            else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = when {
-                                isCountedInVault -> "💎 Counted in Diamond Budget & Vault"
-                                diamondOnly && !acct.isDiamondAccount() -> "🚫 Excluded (Non-Diamond Account)"
-                                else -> "🚫 Sub-Account Excluded from Money Totals"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isCountedInVault) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (!diamondOnly || acct.isDiamondAccount()) {
-                            FilterChip(
-                                selected = acct.includeInBudgetAndCash,
-                                onClick = {
-                                    viewModel.toggleAccountIncludeInBudget(acct.id, !acct.includeInBudgetAndCash)
-                                },
-                                label = {
+                                Column(horizontalAlignment = Alignment.End) {
                                     Text(
-                                        text = if (acct.includeInBudgetAndCash) "Included ✓" else "Include",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "Estimated Timeline",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. 5-Pillar Readiness Diagnostic Breakdown
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(18.dp),
-                ) {
-                    Text(
-                        text = "5-Pillar Homebuyer Readiness Diagnostic",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    for (p in report.pillars) {
-                        val frac = (p.score.toFloat() / p.maxScore.toFloat()).coerceIn(0f, 1f)
-                        val color = when {
-                            frac >= 0.75f -> Emerald500
-                            frac >= 0.45f -> Brass500
-                            else -> CoralWarn
-                        }
-                        Column {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(p.title, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    text = "${p.score}/${p.maxScore}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = color,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                    Text(
+                                        text = report.autoBudgetPlan.projectedNewKeysLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                viewModel.applyAutoGeneratedBudgetPlan()
+                                viewModel.selectTab(AppTab.BUDGET)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Emerald500,
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = p.statusText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { frac },
-                                color = color,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
+                                text = "Auto-Build & Apply My Budget Now",
+                                fontWeight = FontWeight.ExtraBold,
                             )
                         }
                     }
                 }
             }
-        }
 
-        // 6. Spotted Spending Leaks & Subscription Creep
-        if (report.spendingLeaks.isNotEmpty() || report.detectedSubscriptions.isNotEmpty()) {
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -843,85 +407,460 @@ fun StandingsAndAccountsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(18.dp),
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.TrendingDown,
-                                    contentDescription = null,
-                                    tint = AmberWarn,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = "Spotted Leaks & Subscriptions",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                        Text(
+                            text = "5-Pillar Homebuyer Readiness Diagnostic",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        for (p in report.pillars) {
+                            val frac = (p.score.toFloat() / p.maxScore.toFloat()).coerceIn(0f, 1f)
+                            val color = when {
+                                frac >= 0.75f -> Emerald500
+                                frac >= 0.45f -> Brass500
+                                else -> CoralWarn
                             }
-                            TextButton(onClick = { viewModel.selectTab(AppTab.SIMULATOR) }) {
-                                Text("Simulate Trims")
-                            }
-                        }
-
-                        for (leak in report.spendingLeaks) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(
-                                            text = leak.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = "Save +${MoneyFormat.wholeDollars(leak.potentialMonthlySavings)}/mo",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = Emerald500,
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(3.dp))
-                                    Text(
-                                        text = leak.detail + if (leak.monthsShavedOffHouseGoal > 0) " Moves keys up by ${leak.monthsShavedOffHouseGoal} mo!" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (report.detectedSubscriptions.isNotEmpty()) {
-                            Text(
-                                text = "Detected Recurring Subscriptions (${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions)}/mo · ${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions * 12)}/yr)",
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            for (sub in report.detectedSubscriptions.take(8)) {
+                            Column {
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(sub.merchantTitle, style = MaterialTheme.typography.bodyMedium)
+                                    Text(p.title, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        text = "${MoneyFormat.exactCents(sub.monthlyCost)}/mo (${MoneyFormat.wholeDollars(sub.annualCost)}/yr)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = "${p.score}/${p.maxScore}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = color,
+                                        fontWeight = FontWeight.Bold,
                                     )
+                                }
+                                Text(
+                                    text = p.statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    color = color,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ====================================================================
+        // SECTION 2: SPEND CHECK ("Can I Buy This?", 30-Day Radar & Watchdog)
+        // ====================================================================
+        if (overviewSection == "GUARDRAILS") {
+            item {
+                com.geist.homekey.ui.components.CanIBuyThisGuardrailAndCoolingOffCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
+            }
+
+            item {
+                com.geist.homekey.ui.components.SpendWatchdogAndPaceCard(state = state)
+            }
+
+            item {
+                com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            if (report.spendingLeaks.isNotEmpty() || report.detectedSubscriptions.isNotEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(18.dp),
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.TrendingDown,
+                                        contentDescription = null,
+                                        tint = AmberWarn,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Spotted Leaks & Subscriptions",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
+                                TextButton(onClick = { viewModel.selectTab(AppTab.SIMULATOR) }) {
+                                    Text("Simulate Trims")
+                                }
+                            }
+
+                            for (leak in report.spendingLeaks) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Text(
+                                                text = leak.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = "Save +${MoneyFormat.wholeDollars(leak.potentialMonthlySavings)}/mo",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = Emerald500,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            text = leak.detail + if (leak.monthsShavedOffHouseGoal > 0) " Moves keys up by ${leak.monthsShavedOffHouseGoal} mo!" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (report.detectedSubscriptions.isNotEmpty()) {
+                                Text(
+                                    text = "Detected Recurring Subscriptions (${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions)}/mo · ${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions * 12)}/yr)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                                for (sub in report.detectedSubscriptions.take(8)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(sub.merchantTitle, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = "${MoneyFormat.exactCents(sub.monthlyCost)}/mo (${MoneyFormat.wholeDollars(sub.annualCost)}/yr)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // ====================================================================
+        // SECTION 3: BANKS & ACCOUNTS (Each Financial Organization Separated!)
+        // ====================================================================
+        if (overviewSection == "ORGANIZATIONS") {
+            item {
+                com.geist.homekey.ui.components.DiamondGuardrailShieldCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(18.dp),
+                    ) {
+                        Text(
+                            text = "Connect & Sync Organizations",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (linkedPlaidItems.isNotEmpty()) {
+                                "Connected via Plaid: ${linkedPlaidItems.joinToString { it.institutionName }}"
+                            } else {
+                                "Connect your Diamond account to keep balances and your checkbook updated automatically."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Button(
+                                onClick = { showPlaidConnectDialog = true },
+                                enabled = !state.cloudState.isBankSyncing,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (linkedPlaidItems.isNotEmpty()) "Plaid (${linkedPlaidItems.size})" else "Connect Bank",
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { showImportStatementDialog = true },
+                                enabled = !state.cloudState.isBankSyncing,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Import File")
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    PixelBankAlertListenerService.openNotificationAccessSettings(context)
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = if (hasNotifPermission) Emerald500 else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (hasNotifPermission) "Wallet Capture ON" else "Wallet Capture")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (state.googleAccounts.isEmpty()) {
+                                        onOpenGoogleHub("accounts")
+                                    } else {
+                                        viewModel.scanGmailForBankTransactions()
+                                    }
+                                },
+                                enabled = !state.cloudState.isBankSyncing,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (state.googleAccounts.isEmpty()) "Connect Gmail" else "Scan Gmail (${state.googleAccounts.size})")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Text(
+                            text = "Financial Organizations (${organizationSections.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${state.financialAccounts.size} total account(s) separated by institution",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { showAddAccountDialog = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add Account")
+                    }
+                }
+            }
+
+            if (organizationSections.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "No financial organizations added yet. Tap Connect Bank above to link Diamond Credit Union via Plaid, or tap Add Account.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(18.dp),
+                        )
+                    }
+                }
+            } else {
+                items(organizationSections, key = { it.organizationKey }) { orgSection ->
+                    com.geist.homekey.ui.components.FinancialOrganizationSectionCard(
+                        section = orgSection,
+                        diamondOnlyMode = state.diamondScope.diamondOnlyMode,
+                        privacyBlur = privacyBlur,
+                        onEditAccount = { editingAccount = it },
+                        onToggleAccountInclude = { acctId, include ->
+                            viewModel.toggleAccountIncludeInBudget(acctId, include)
+                        },
+                    )
+                }
+            }
+        }
+
+        // ====================================================================
+        // SECTION 4: TOOLS & SYNC (Coach, Reminders, Google, Watch & PDF)
+        // ====================================================================
+        if (overviewSection == "TOOLS") {
+            item {
+                com.geist.homekey.ui.components.AiCoachAndScannerHubCard(
+                    onOpenCoachWithPrompt = onOpenCoachWithPrompt,
+                    onOpenScanner = onOpenScanner,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.SetAsideReminderCard(
+                    state = state,
+                    viewModel = viewModel,
+                    onSetAsideNow = onOpenSetAside,
+                )
+            }
+
+            item {
+                val gHub = state.googleHubState
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(18.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.CalendarMonth,
+                                contentDescription = null,
+                                tint = Emerald500,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Google & Calendar",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+
+                        Text(
+                            text = if (state.googleAccounts.isNotEmpty() || gHub.pixelCalendars.isNotEmpty()) {
+                                "${state.googleAccounts.size} Google account(s) · ${gHub.calendarEvents.size} upcoming calendar event(s)"
+                            } else {
+                                "Scan Gmail for bill receipts and view upcoming open houses or due dates."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        val nextNotableEvent = remember(gHub.calendarEvents) {
+                            gHub.calendarEvents.firstOrNull { it.budgetTag != "GENERAL" }
+                                ?: gHub.calendarEvents.firstOrNull()
+                        }
+                        if (nextNotableEvent != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenGoogleHub("calendar") },
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Upcoming · ${nextNotableEvent.dateIso}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Emerald500,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            text = nextNotableEvent.title,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    if (nextNotableEvent.estimatedAmount != null) {
+                                        Text(
+                                            text = MoneyFormat.wholeDollars(nextNotableEvent.estimatedAmount),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Button(
+                                onClick = { onOpenGoogleHub("accounts") },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (state.googleAccounts.isEmpty()) "Gmail" else "Gmail (${state.googleAccounts.size})")
+                            }
+                            FilledTonalButton(
+                                onClick = { onOpenGoogleHub("calendar") },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Calendar")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                com.geist.homekey.ui.components.SecurityAndWatchCompanionCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.LenderPacketExportCard(
+                    state = state,
+                    privacyBlur = privacyBlur,
+                    onResultMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
+                )
             }
         }
 

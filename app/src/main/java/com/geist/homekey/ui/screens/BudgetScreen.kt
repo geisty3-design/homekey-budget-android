@@ -74,6 +74,7 @@ fun BudgetScreen(
     var editingCategory by remember { mutableStateOf<BudgetCategoryEntity?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showAddBillDialog by remember { mutableStateOf(false) }
+    var budgetSection by remember { mutableStateOf("CATEGORIES") }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -90,6 +91,18 @@ fun BudgetScreen(
             else -> state.monthTransactions
         }
     }
+
+    val needsCategories = remember(summary.categoryStatuses) {
+        summary.categoryStatuses.filter { it.category.groupType == "NEED" }
+    }
+    val wantsCategories = remember(summary.categoryStatuses) {
+        summary.categoryStatuses.filter { it.category.groupType == "WANT" }
+    }
+    val debtCategories = remember(summary.categoryStatuses) {
+        summary.categoryStatuses.filter { it.category.groupType !in setOf("NEED", "WANT") }
+    }
+
+    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -126,7 +139,6 @@ fun BudgetScreen(
                 scrimBottomAlpha = 0.90f,
             ) {
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
-                    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -276,355 +288,373 @@ fun BudgetScreen(
             }
         }
 
-        // 2a0. Multi-Month Financial Wrapped & 6-Month Cash-Flow Trend
+        // Clean Sub-Section Pill Switcher
         item {
-            com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard(state = state)
-        }
-
-        // 2a0b. Annual & Irregular "Ambush Expense" Sinking-Fund Shield
-        item {
-            com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
-                state = state,
-                viewModel = viewModel,
+            com.geist.homekey.ui.components.ScreenSectionPillBar(
+                options = listOf(
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "CATEGORIES",
+                        label = "Categories",
+                        badgeText = "${summary.categoryStatuses.size}",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "BILLS",
+                        label = "Bills & Subs",
+                        badgeText = "${state.subscriptionCommandReport.items.size}",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "PAYDAY",
+                        label = "Payday & Funds",
+                    ),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "ACTIVITY",
+                        label = "Trends & Log",
+                        badgeText = "${filteredTxs.size}",
+                    ),
+                ),
+                selectedKey = budgetSection,
+                onSelect = { budgetSection = it },
             )
         }
 
-        // 2a0c. v4.0.0 Subscription & Recurring-Burn Command Center ("Swap for House Keys")
-        item {
-            com.geist.homekey.ui.components.SubscriptionCommandCenterCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 2a0d. v4.0.0 30-Day Daily Balance Heat-Map Calendar & Bill Due-Date Balancer
-        item {
-            com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
-        }
-
-        // 2a. Diamond Safe-to-Move Payday Transfer Planner
-        item {
-            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
-            com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard(
-                state = state,
-                privacyBlur = privacyBlur,
-                onLogHouseTransfer = { amt -> viewModel.sweepBudgetSurplusToHouseFund(amt) },
-            )
-        }
-
-        // 2a2. Auto-Detect Recurring Bills from Real Diamond Plaid History (All Months)
-        item {
-            val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
-            com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
-                candidates = state.detectedRecurringBills,
-                privacyBlur = privacyBlur,
-                onTrackCandidate = { cand ->
-                    viewModel.saveRecurringBill(
-                        existingId = null,
-                        title = cand.displayTitle,
-                        categoryId = cand.categoryId,
-                        amount = cand.averageAmount,
-                        dueDayOfMonth = cand.estimatedDueDay,
-                        autoPay = true,
+        // ====================================================================
+        // SECTION 1: CATEGORIES (Separated into Needs, Wants & Debt Sections!)
+        // ====================================================================
+        if (budgetSection == "CATEGORIES") {
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Spending Envelopes",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                     )
-                },
-            )
-        }
+                    TextButton(onClick = { showAddCategoryDialog = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Category")
+                    }
+                }
+            }
 
-        // 2b. YNAB-Style Diamond Paycheck Splitter & Unspent Envelope Sweep
-        item {
-            com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
+            if (needsCategories.isNotEmpty()) {
+                item {
+                    com.geist.homekey.ui.components.CategorySectionGroupHeader(
+                        title = "Essential Needs",
+                        subtitle = "${needsCategories.size} categories · Housing, groceries, utilities & transit",
+                        spentDollars = needsCategories.sumOf { it.spentThisMonth },
+                        limitDollars = needsCategories.sumOf { it.category.monthlyLimit },
+                        privacyBlur = privacyBlur,
+                    )
+                }
+                items(needsCategories, key = { "need_${it.category.id}" }) { status ->
+                    BudgetCategoryStatusCard(
+                        status = status,
+                        onClick = { editingCategory = status.category },
+                    )
+                }
+            }
 
-        // 2c. Rocket-Money-Style Visual Bill & Payday Calendar + Silent Price-Hike Detector
-        item {
-            com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
-                state = state,
-            )
-        }
+            if (wantsCategories.isNotEmpty()) {
+                item {
+                    com.geist.homekey.ui.components.CategorySectionGroupHeader(
+                        title = "Flexible Wants",
+                        subtitle = "${wantsCategories.size} categories · Dining, shopping, subscriptions & fun",
+                        spentDollars = wantsCategories.sumOf { it.spentThisMonth },
+                        limitDollars = wantsCategories.sumOf { it.category.monthlyLimit },
+                        privacyBlur = privacyBlur,
+                    )
+                }
+                items(wantsCategories, key = { "want_${it.category.id}" }) { status ->
+                    BudgetCategoryStatusCard(
+                        status = status,
+                        onClick = { editingCategory = status.category },
+                    )
+                }
+            }
 
-        // 2d. Custom Merchant Cleanup & Auto-Category Rules
-        item {
-            com.geist.homekey.ui.components.MerchantRulesCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
+            if (debtCategories.isNotEmpty()) {
+                item {
+                    com.geist.homekey.ui.components.CategorySectionGroupHeader(
+                        title = "Debt & Minimum Payments",
+                        subtitle = "${debtCategories.size} categories · Credit cards & installment loans",
+                        spentDollars = debtCategories.sumOf { it.spentThisMonth },
+                        limitDollars = debtCategories.sumOf { it.category.monthlyLimit },
+                        privacyBlur = privacyBlur,
+                    )
+                }
+                items(debtCategories, key = { "debt_${it.category.id}" }) { status ->
+                    BudgetCategoryStatusCard(
+                        status = status,
+                        onClick = { editingCategory = status.category },
+                    )
+                }
+            }
 
-        // 3. Spending Categories
-        item {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Spending Categories",
-                    style = MaterialTheme.typography.titleMedium,
+            item {
+                com.geist.homekey.ui.components.MerchantRulesCard(
+                    state = state,
+                    viewModel = viewModel,
                 )
-                TextButton(onClick = { showAddCategoryDialog = true }) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New")
+            }
+        }
+
+        // ====================================================================
+        // SECTION 2: BILLS & SUBSCRIPTIONS
+        // ====================================================================
+        if (budgetSection == "BILLS") {
+            item {
+                com.geist.homekey.ui.components.SubscriptionCommandCenterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
+                    state = state,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
+                    candidates = state.detectedRecurringBills,
+                    privacyBlur = privacyBlur,
+                    onTrackCandidate = { cand ->
+                        viewModel.saveRecurringBill(
+                            existingId = null,
+                            title = cand.displayTitle,
+                            categoryId = cand.categoryId,
+                            amount = cand.averageAmount,
+                            dueDayOfMonth = cand.estimatedDueDay,
+                            autoPay = true,
+                        )
+                    },
+                )
+            }
+
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.EventRepeat,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Saved Monthly Bills (${state.recurringBills.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    TextButton(onClick = { showAddBillDialog = true }) {
+                        Text("+ Add Bill")
+                    }
+                }
+            }
+
+            items(state.recurringBills, key = { it.id }) { bill ->
+                val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = bill.title,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = "Day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
+                                    if (bill.autoPay) " · Auto-pay" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isPaid) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CheckCircle,
+                                    contentDescription = "Paid",
+                                    tint = Emerald500,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "Paid",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Emerald500,
+                                )
+                            }
+                        } else {
+                            TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
+                                Text("Mark Paid")
+                            }
+                        }
+                        IconButton(onClick = { viewModel.deleteRecurringBill(bill.id) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Delete Bill",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        items(summary.categoryStatuses, key = { it.category.id }) { status ->
-            val barColor = when {
-                status.isOverBudget -> CoralWarn
-                status.usageFraction >= 0.78f -> AmberWarn
-                else -> Emerald500
+        // ====================================================================
+        // SECTION 3: PAYDAY & SINKING FUNDS
+        // ====================================================================
+        if (budgetSection == "PAYDAY") {
+            item {
+                com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard(
+                    state = state,
+                    privacyBlur = privacyBlur,
+                    onLogHouseTransfer = { amt -> viewModel.sweepBudgetSurplusToHouseFund(amt) },
+                )
             }
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { editingCategory = status.category },
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+
+            item {
+                com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        // ====================================================================
+        // SECTION 4: TRENDS & ACTIVITY LOG
+        // ====================================================================
+        if (budgetSection == "ACTIVITY") {
+            item {
+                com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard(state = state)
+            }
+
+            item {
+                Column(modifier = Modifier.padding(top = 6.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = status.category.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                        Text(
+                            text = "Recent Activity (${filteredTxs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        TextButton(onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.CHECKBOOK) }) {
+                            Text("Open Checkbook →")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "ALL" to "All",
+                            "EXPENSE" to "Spent",
+                            "HOUSE_DEPOSIT" to "Set Aside",
+                            "INCOME" to "Income",
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = txFilter == key,
+                                onClick = { txFilter = key },
+                                label = { Text(label) },
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(999.dp),
-                            ) {
+                        }
+                    }
+                }
+            }
+
+            if (filteredTxs.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "No activity in $formattedMonth yet. Sync your bank or tap + Add below.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
+            } else {
+                items(filteredTxs, key = { it.id }) { tx ->
+                    val amountColor = when (tx.type) {
+                        "INCOME", "HOUSE_DEPOSIT" -> Emerald500
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val prefix = when (tx.type) {
+                        "INCOME" -> "+"
+                        "HOUSE_DEPOSIT" -> "Home +"
+                        else -> "-"
+                    }
+                    val catName = when (tx.type) {
+                        "INCOME" -> "Income"
+                        "HOUSE_DEPOSIT" -> "House HYSA"
+                        else -> catMap[tx.categoryId]?.name ?: "Expense"
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = status.category.groupType,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = tx.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = "${tx.dateIso} · $catName" + if (tx.note.isNotBlank()) " · ${tx.note}" else "",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
-                        }
-                        Text(
-                            text = "${MoneyFormat.wholeDollars(status.spentThisMonth)} / ${MoneyFormat.wholeDollars(status.category.monthlyLimit)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (status.isOverBudget) CoralWarn else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { status.usageFraction.coerceIn(0f, 1f) },
-                        color = barColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = if (status.remainingThisMonth >= 0) {
-                            "${MoneyFormat.wholeDollars(status.remainingThisMonth)} left · Tap to edit"
-                        } else {
-                            "${MoneyFormat.wholeDollars(-status.remainingThisMonth)} over · Tap to edit"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (status.isOverBudget) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        // 4. Monthly Bills
-        item {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.EventRepeat,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Monthly Bills",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                TextButton(onClick = { showAddBillDialog = true }) {
-                    Text("+ Add Bill")
-                }
-            }
-        }
-
-        items(state.recurringBills, key = { it.id }) { bill ->
-            val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = bill.title,
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            text = "Day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
-                                if (bill.autoPay) " · Auto-pay" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (isPaid) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.CheckCircle,
-                                contentDescription = "Paid",
-                                tint = Emerald500,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "Paid",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Emerald500,
-                            )
-                        }
-                    } else {
-                        TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
-                            Text("Mark Paid")
-                        }
-                    }
-                    IconButton(onClick = { viewModel.deleteRecurringBill(bill.id) }) {
-                        Icon(
-                            imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "Delete Bill",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Recent Activity + Open Checkbook
-        item {
-            Column(modifier = Modifier.padding(top = 6.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Recent Activity (${filteredTxs.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    TextButton(onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.CHECKBOOK) }) {
-                        Text("Open Checkbook →")
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "ALL" to "All",
-                        "EXPENSE" to "Spent",
-                        "HOUSE_DEPOSIT" to "Set Aside",
-                        "INCOME" to "Income",
-                    ).forEach { (key, label) ->
-                        FilterChip(
-                            selected = txFilter == key,
-                            onClick = { txFilter = key },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (filteredTxs.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "No activity in $formattedMonth yet. Sync your bank or tap + Add below.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-        } else {
-            items(filteredTxs, key = { it.id }) { tx ->
-                val amountColor = when (tx.type) {
-                    "INCOME", "HOUSE_DEPOSIT" -> Emerald500
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
-                val prefix = when (tx.type) {
-                    "INCOME" -> "+"
-                    "HOUSE_DEPOSIT" -> "Home +"
-                    else -> "-"
-                }
-                val catName = when (tx.type) {
-                    "INCOME" -> "Income"
-                    "HOUSE_DEPOSIT" -> "House HYSA"
-                    else -> catMap[tx.categoryId]?.name ?: "Expense"
-                }
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tx.title,
+                                text = "$prefix${MoneyFormat.exactCents(tx.amount)}",
                                 style = MaterialTheme.typography.titleSmall,
+                                color = amountColor,
+                                fontWeight = FontWeight.Bold,
                             )
-                            Text(
-                                text = "${tx.dateIso} · $catName" + if (tx.note.isNotBlank()) " · ${tx.note}" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = "$prefix${MoneyFormat.exactCents(tx.amount)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = amountColor,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        IconButton(onClick = { viewModel.deleteTransaction(tx) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            IconButton(onClick = { viewModel.deleteTransaction(tx) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Delete",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -665,6 +695,64 @@ fun BudgetScreen(
                 showAddBillDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun BudgetCategoryStatusCard(
+    status: com.geist.homekey.domain.CategoryBudgetStatus,
+    onClick: () -> Unit,
+) {
+    val barColor = when {
+        status.isOverBudget -> CoralWarn
+        status.usageFraction >= 0.78f -> AmberWarn
+        else -> Emerald500
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = status.category.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "${MoneyFormat.wholeDollars(status.spentThisMonth)} / ${MoneyFormat.wholeDollars(status.category.monthlyLimit)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (status.isOverBudget) CoralWarn else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { status.usageFraction.coerceIn(0f, 1f) },
+                color = barColor,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = if (status.remainingThisMonth >= 0) {
+                    "${MoneyFormat.wholeDollars(status.remainingThisMonth)} left · Tap to edit"
+                } else {
+                    "${MoneyFormat.wholeDollars(-status.remainingThisMonth)} over · Tap to edit"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (status.isOverBudget) CoralWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
