@@ -301,12 +301,16 @@ object PhoneWatchSyncServer {
             today = today,
         )
 
+        val upcomingTop3Arr = org.json.JSONArray()
+        findTopUpcomingBillLabels(bills, today, limit = 3).forEach { upcomingTop3Arr.put(it) }
+
         return JSONObject()
             .put("ok", true)
             .put("checkingBalance", checkbook.currentCheckingBalance)
             .put("totalDiamondCash", buckets.totalRealDiamondCash)
             .put("spendableCash", buckets.spendableUnallocatedCash)
             .put("leftToSpendPerDay", budgetSummary.dailySafeAllowance)
+            .put("monthSafeToSpendLeft", budgetSummary.safeToSpendRemaining)
             .put("monthSpent", checkbook.monthMoneyOut)
             .put("homeSaved", effectiveSaved)
             .put("homeTarget", cashToClose.totalCashNeeded)
@@ -316,6 +320,7 @@ object PhoneWatchSyncServer {
             .put("lowestBalanceDateLabel", forecast.lowestBalanceShortLabel)
             .put("duplicateAlertCount", watchdog.duplicateAlerts.size)
             .put("nextBillLabel", nextBillLabel)
+            .put("upcomingBillsLines", upcomingTop3Arr)
             .put("updatedAtEpochMs", System.currentTimeMillis())
     }
 
@@ -437,5 +442,36 @@ object PhoneWatchSyncServer {
             date.month.name.take(3).lowercase(Locale.US).replaceFirstChar { it.uppercase() },
             date.dayOfMonth,
         )
+    }
+
+    fun findTopUpcomingBillLabels(
+        bills: List<com.geist.homekey.data.RecurringBillEntity>,
+        today: LocalDate = LocalDate.now(),
+        limit: Int = 3,
+    ): List<String> {
+        if (bills.isEmpty()) return emptyList()
+        val ym = YearMonth.from(today)
+        return bills.map { bill ->
+            val dueThis = ym.atDay(bill.dueDayOfMonth.coerceIn(1, ym.lengthOfMonth()))
+            val nextDate = if (dueThis.isBefore(today) || bill.lastPaidMonthKey == ym.toString()) {
+                val nYm = ym.plusMonths(1)
+                nYm.atDay(bill.dueDayOfMonth.coerceIn(1, nYm.lengthOfMonth()))
+            } else {
+                dueThis
+            }
+            bill to nextDate
+        }
+            .sortedBy { it.second }
+            .take(limit)
+            .map { (bill, date) ->
+                String.format(
+                    Locale.US,
+                    "%s · $%,.0f (%s %d)",
+                    bill.title.take(15),
+                    bill.amount,
+                    date.month.name.take(3).lowercase(Locale.US).replaceFirstChar { it.uppercase() },
+                    date.dayOfMonth,
+                )
+            }
     }
 }

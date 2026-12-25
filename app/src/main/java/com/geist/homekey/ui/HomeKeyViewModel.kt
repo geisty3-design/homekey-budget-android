@@ -292,6 +292,49 @@ data class HomeKeyUiState(
             rate15YrBenchmarkPercent = 5.72,
         ),
     val allTimeCheckbookEntries: List<com.geist.homekey.domain.CheckbookLedgerEntry> = emptyList(),
+    val coolingOffVaultSummary: com.geist.homekey.domain.CoolingOffVaultSummary =
+        com.geist.homekey.domain.FlagshipV40Engine.summarizeCoolingOffVault(
+            items = emptyList(),
+            plannedMonthlyHouseContribution = 1_000.0,
+        ),
+    val afterKeysHomeownerReport: com.geist.homekey.domain.AfterKeysHomeownerBudgetReport =
+        com.geist.homekey.domain.FlagshipV40Engine.evaluateRealLifeAfterKeysBudget(
+            goal = SeedData.zeroSlateHouseGoal(),
+            mortgageBreakdown = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
+    val paCountyClosingReport: com.geist.homekey.domain.PaCountyClosingBreakdownReport =
+        com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+            profileKey = "MONTGOMERY_BERKS_STD",
+            customBuyerTransferTaxPercent = 1.0,
+            homePrice = 425_000.0,
+            downPaymentPercent = 20.0,
+            annualInterestRatePercent = 6.38,
+            goal = SeedData.zeroSlateHouseGoal(),
+            verifiedDiamondHomeCash = 0.0,
+        ),
+    val subscriptionCommandReport: com.geist.homekey.domain.SubscriptionCommandCenterReport =
+        com.geist.homekey.domain.FlagshipV40Engine.evaluateSubscriptionCommandCenter(
+            recurringBills = emptyList(),
+            detectedRecurringBills = emptyList(),
+            priceHikeAlerts = emptyList(),
+            trimmedKeysCsv = "",
+            goal = SeedData.zeroSlateHouseGoal(),
+            remainingCashToCloseGap = 0.0,
+        ),
+    val heatMapAndBalancerReport: com.geist.homekey.domain.HeatMapAndBillBalancerReport =
+        com.geist.homekey.domain.FlagshipV40Engine.evaluateHeatMapAndBillBalancer(
+            thirtyDayForecast = com.geist.homekey.domain.CashFlowIntelligenceV3Engine.buildThirtyDayCheckingForecast(
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                eligibleTransactions = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+            ),
+            recurringBills = emptyList(),
+            detectedRecurringBills = emptyList(),
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -591,6 +634,42 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             merchantRules = merchantRules,
         )
 
+        val coolingOffItems = com.geist.homekey.domain.FlagshipV40Engine.parseCoolingOffItems(
+            meta.settings["coolingOffVaultJson"]
+        )
+        val coolingOffSummary = com.geist.homekey.domain.FlagshipV40Engine.summarizeCoolingOffVault(
+            items = coolingOffItems,
+            plannedMonthlyHouseContribution = effectiveGoal.plannedMonthlyContribution,
+        )
+        val afterKeysReport = com.geist.homekey.domain.FlagshipV40Engine.evaluateRealLifeAfterKeysBudget(
+            goal = effectiveGoal,
+            mortgageBreakdown = mortgage,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+        )
+        val paCountyClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+            profileKey = meta.settings["paLocalityProfileKey"],
+            customBuyerTransferTaxPercent = meta.settings["paCustomBuyerTransferTaxPct"]?.toDoubleOrNull() ?: 1.0,
+            homePrice = activeMortgagePrice,
+            downPaymentPercent = activeDownPct,
+            annualInterestRatePercent = mortgage.interestRatePercent,
+            goal = effectiveGoal,
+            verifiedDiamondHomeCash = effectiveHouseSaved,
+        )
+        val subscriptionCommandReport = com.geist.homekey.domain.FlagshipV40Engine.evaluateSubscriptionCommandCenter(
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+            priceHikeAlerts = billCalReport.priceHikeAlerts,
+            trimmedKeysCsv = meta.settings["trimmedRecurringKeysCsv"],
+            goal = effectiveGoal,
+            remainingCashToCloseGap = cash.remainingNeeded,
+        )
+        val heatMapAndBalancerReport = com.geist.homekey.domain.FlagshipV40Engine.evaluateHeatMapAndBillBalancer(
+            thirtyDayForecast = thirtyDayForecast,
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -643,6 +722,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             pmiDropOffReport = pmiDropOffReport,
             biWeeklyAmortizationReport = biWeeklyAmortizationReport,
             allTimeCheckbookEntries = allTimeCheckbookReport.entries,
+            coolingOffVaultSummary = coolingOffSummary,
+            afterKeysHomeownerReport = afterKeysReport,
+            paCountyClosingReport = paCountyClosingReport,
+            subscriptionCommandReport = subscriptionCommandReport,
+            heatMapAndBalancerReport = heatMapAndBalancerReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -3390,5 +3474,108 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             }
         }
     }
+
+    // ========================================================================
+    // v4.0.0 ACTIONS: 72-HR COOLING-OFF VAULT, PA LOCALITY CLOSING, & SUB TRIM
+    // ========================================================================
+
+    fun parkImpulseInCoolingOffVault(title: String, amount: Double) {
+        val cleanTitle = title.trim().ifBlank { "Planned Purchase" }
+        if (amount <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV40Engine.parseCoolingOffItems(
+                dao.getSettingValue("coolingOffVaultJson")
+            ).toMutableList()
+            current.add(
+                0,
+                com.geist.homekey.domain.CoolingOffImpulseItem(
+                    id = "cool_${UUID.randomUUID().toString().take(8)}",
+                    title = cleanTitle,
+                    amount = amount,
+                    createdAtEpochMs = System.currentTimeMillis(),
+                    status = "COOLING",
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "coolingOffVaultJson",
+                    com.geist.homekey.domain.FlagshipV40Engine.serializeCoolingOffItems(current),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Parked '$cleanTitle' (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(amount)}) in your 72-Hour Cooling-Off Vault!")
+        }
+    }
+
+    fun markCoolingOffItemSkippedForHome(itemId: String, alsoSetAsideToHouseNow: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV40Engine.parseCoolingOffItems(
+                dao.getSettingValue("coolingOffVaultJson")
+            )
+            val target = current.firstOrNull { it.id == itemId } ?: return@launch
+            val updated = current.map {
+                if (it.id == itemId) it.copy(status = "SKIPPED_FOR_HOME") else it
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "coolingOffVaultJson",
+                    com.geist.homekey.domain.FlagshipV40Engine.serializeCoolingOffItems(updated),
+                )
+            )
+            markDirtyAndSync()
+            if (alsoSetAsideToHouseNow && target.amount > 0.0) {
+                sweepAmountToDiamondHouseFund(target.amount, "Skipped Impulse: ${target.title}")
+            } else {
+                postBanner("Skipped '${target.title}' — ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(target.amount)} kept toward your future home!")
+            }
+        }
+    }
+
+    fun deleteCoolingOffItem(itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = com.geist.homekey.domain.FlagshipV40Engine.parseCoolingOffItems(
+                dao.getSettingValue("coolingOffVaultJson")
+            ).filterNot { it.id == itemId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "coolingOffVaultJson",
+                    com.geist.homekey.domain.FlagshipV40Engine.serializeCoolingOffItems(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun selectPaLocalityProfile(profileKey: String, customBuyerTransferTaxPct: Double? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf(AppSettingEntity("paLocalityProfileKey", profileKey))
+            if (customBuyerTransferTaxPct != null) {
+                updates.add(
+                    AppSettingEntity(
+                        "paCustomBuyerTransferTaxPct",
+                        customBuyerTransferTaxPct.coerceIn(0.0, 6.0).toString(),
+                    )
+                )
+            }
+            dao.upsertSettings(updates)
+            markDirtyAndSync()
+        }
+    }
+
+    fun toggleRecurringTrimSelection(recurringKey: String) {
+        if (recurringKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("trimmedRecurringKeysCsv")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (recurringKey in current) current.remove(recurringKey) else current.add(recurringKey)
+            dao.upsertSetting(AppSettingEntity("trimmedRecurringKeysCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
 }
+
 

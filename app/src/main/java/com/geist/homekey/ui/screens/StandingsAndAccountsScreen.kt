@@ -290,6 +290,14 @@ fun StandingsAndAccountsScreen(
             com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
         }
 
+        // 1a2b. v4.0.0 "Can I Buy This?" Real-Time Purchase Guardrail & 72-Hr Cooling-Off Vault
+        item {
+            com.geist.homekey.ui.components.CanIBuyThisGuardrailAndCoolingOffCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 1a3. Duplicate-Charge & Same-Day-of-Month Pace Watchdog
         item {
             com.geist.homekey.ui.components.SpendWatchdogAndPaceCard(state = state)

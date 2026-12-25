@@ -280,9 +280,12 @@ fun CheckbookScreen(
             }
         }
 
-        // 2c. 30-Day Checking Forecast & Duplicate Watchdog
+        // 2c. 30-Day Checking Forecast, Interactive Balance Heat-Map & Duplicate Watchdog
         item {
             ThirtyDayForecastAndRadarCard(state = state)
+        }
+        item {
+            com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
         }
         item {
             SpendWatchdogAndPaceCard(state = state)

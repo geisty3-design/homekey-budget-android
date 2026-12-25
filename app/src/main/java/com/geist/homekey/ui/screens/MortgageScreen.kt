@@ -453,6 +453,19 @@ fun MortgageScreen(
             )
         }
 
+        // 7a3. v4.0.0 Real-Life "After You Get the Keys" Homeowner Budget Preview
+        item {
+            com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
+        }
+
+        // 7a4. v4.0.0 PA County & School-District Transfer-Tax, Statutory Title & Escrow Engine
+        item {
+            com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 7b. PA Homebuyer Assistance (PHFA K-FIT / Keystone) & Tax Shield Estimator
         item {
             com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(

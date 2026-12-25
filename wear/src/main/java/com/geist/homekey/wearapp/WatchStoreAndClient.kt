@@ -22,11 +22,18 @@ import java.net.NetworkInterface
 import java.net.URL
 import java.util.Locale
 
+data class WristPurchaseSafetyVerdict(
+    val level: String, // SAFE | CAUTION | HOLD
+    val badgeLabel: String,
+    val detailLabel: String,
+)
+
 data class WatchDiamondSnapshot(
     val checkingBalance: Double = 0.0,
     val totalDiamondCash: Double = 0.0,
     val spendableCash: Double = 0.0,
     val leftToSpendPerDay: Double = 0.0,
+    val monthSafeToSpendLeft: Double = 0.0,
     val monthSpent: Double = 0.0,
     val homeSaved: Double = 0.0,
     val homeTarget: Double = 109_875.0,
@@ -36,10 +43,45 @@ data class WatchDiamondSnapshot(
     val lowestBalanceDateLabel: String = "30d",
     val duplicateAlertCount: Int = 0,
     val nextBillLabel: String = "Sync with Pixel phone",
+    val upcomingBillsLines: List<String> = emptyList(),
     val phoneHostIp: String = "",
     val updatedAtEpochMs: Long = 0L,
 ) {
     val hasSyncedOnce: Boolean get() = updatedAtEpochMs > 0L
+
+    fun evaluateWristPurchaseCheck(candidateAmount: Double): WristPurchaseSafetyVerdict {
+        if (!hasSyncedOnce) {
+            return WristPurchaseSafetyVerdict(
+                level = "CAUTION",
+                badgeLabel = "SYNC PIXEL FIRST",
+                detailLabel = "Tap top badge to sync live Diamond Checking",
+            )
+        }
+        val lowAfter = lowestBalance30d - candidateAmount
+        val safeLeftAfter = monthSafeToSpendLeft - candidateAmount
+        return when {
+            lowAfter < 0.0 -> WristPurchaseSafetyVerdict(
+                level = "HOLD",
+                badgeLabel = "⛔ HOLD · OVERDRAFT",
+                detailLabel = "Drops 30d low to -${fmtWhole(-lowAfter)} (${lowestBalanceDateLabel})",
+            )
+            lowAfter < 250.0 -> WristPurchaseSafetyVerdict(
+                level = "HOLD",
+                badgeLabel = "⛔ HOLD · <$250 LOW",
+                detailLabel = "30d low hits ${fmtWhole(lowAfter)} on $lowestBalanceDateLabel",
+            )
+            safeLeftAfter < 0.0 || candidateAmount > spendableCash + 0.5 -> WristPurchaseSafetyVerdict(
+                level = "CAUTION",
+                badgeLabel = "⚠ OVER SAFE ROOM",
+                detailLabel = "30d low ${fmtWhole(lowAfter)}, over month room by ${fmtWhole(-safeLeftAfter.coerceAtMost(0.0))}",
+            )
+            else -> WristPurchaseSafetyVerdict(
+                level = "SAFE",
+                badgeLabel = "✓ SAFE TO BUY",
+                detailLabel = "30d low stays ${fmtWhole(lowAfter)} · ${fmtWhole(safeLeftAfter)} left",
+            )
+        }
+    }
 
     companion object {
         fun fmtWhole(v: Double): String = String.format(Locale.US, "$%,.0f", v)
@@ -173,11 +215,14 @@ object WatchStoreAndClient {
 
     private fun persistAndBroadcast(context: Context, snap: WatchDiamondSnapshot, ip: String) {
         val appCtx = context.applicationContext
+        val billsArr = org.json.JSONArray()
+        snap.upcomingBillsLines.forEach { billsArr.put(it) }
         val json = JSONObject()
             .put("checkingBalance", snap.checkingBalance)
             .put("totalDiamondCash", snap.totalDiamondCash)
             .put("spendableCash", snap.spendableCash)
             .put("leftToSpendPerDay", snap.leftToSpendPerDay)
+            .put("monthSafeToSpendLeft", snap.monthSafeToSpendLeft)
             .put("monthSpent", snap.monthSpent)
             .put("homeSaved", snap.homeSaved)
             .put("homeTarget", snap.homeTarget)
@@ -187,6 +232,7 @@ object WatchStoreAndClient {
             .put("lowestBalanceDateLabel", snap.lowestBalanceDateLabel)
             .put("duplicateAlertCount", snap.duplicateAlertCount)
             .put("nextBillLabel", snap.nextBillLabel)
+            .put("upcomingBillsLines", billsArr)
             .put("updatedAtEpochMs", snap.updatedAtEpochMs)
             .toString()
 
@@ -218,11 +264,22 @@ object WatchStoreAndClient {
     private fun parseSnapshot(rawJson: String, ip: String): WatchDiamondSnapshot {
         val obj = JSONObject(rawJson)
         val chk = obj.optDouble("checkingBalance", 0.0)
+        val spendable = obj.optDouble("spendableCash", 0.0)
+        val billsArr = obj.optJSONArray("upcomingBillsLines")
+        val billLines = buildList {
+            if (billsArr != null) {
+                for (i in 0 until billsArr.length()) {
+                    val line = billsArr.optString(i).trim()
+                    if (line.isNotBlank()) add(line)
+                }
+            }
+        }
         return WatchDiamondSnapshot(
             checkingBalance = chk,
             totalDiamondCash = obj.optDouble("totalDiamondCash", 0.0),
-            spendableCash = obj.optDouble("spendableCash", 0.0),
+            spendableCash = spendable,
             leftToSpendPerDay = obj.optDouble("leftToSpendPerDay", 0.0),
+            monthSafeToSpendLeft = obj.optDouble("monthSafeToSpendLeft", spendable),
             monthSpent = obj.optDouble("monthSpent", 0.0),
             homeSaved = obj.optDouble("homeSaved", 0.0),
             homeTarget = obj.optDouble("homeTarget", 109_875.0),
@@ -232,6 +289,7 @@ object WatchStoreAndClient {
             lowestBalanceDateLabel = obj.optString("lowestBalanceDateLabel", "30d"),
             duplicateAlertCount = obj.optInt("duplicateAlertCount", 0),
             nextBillLabel = obj.optString("nextBillLabel", "Synced"),
+            upcomingBillsLines = billLines,
             phoneHostIp = ip,
             updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis()),
         )

@@ -452,5 +452,9 @@ object SeedData {
         AppSettingEntity("acknowledgedPaydayTxId", ""),
         AppSettingEntity("guardrailDuplicateAlertEnabled", "true"),
         AppSettingEntity("guardrailLowCushionAlertEnabled", "true"),
+        AppSettingEntity("coolingOffVaultJson", "[]"),
+        AppSettingEntity("paLocalityProfileKey", "MONTGOMERY_BERKS_STD"),
+        AppSettingEntity("paCustomBuyerTransferTaxPct", "1.0"),
+        AppSettingEntity("trimmedRecurringKeysCsv", ""),
     )
 }

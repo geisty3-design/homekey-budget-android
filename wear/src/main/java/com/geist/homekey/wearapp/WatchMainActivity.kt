@@ -320,7 +320,64 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
             }
         }
 
-        // 3. Home Goal Progress & Next Bill Card
+        // 2c. v4.0.0 Wrist "Can I Buy This?" Live Safety Check Card ($50 / $100 / $250)
+        item {
+            var testAmt by remember { mutableStateOf(100.0) }
+            val verdict = remember(snap, testAmt) { snap.evaluateWristPurchaseCheck(testAmt) }
+            val badgeCol = when (verdict.level) {
+                "SAFE" -> Color(0xFF52B788)
+                "CAUTION" -> Color(0xFFE9BC62)
+                else -> Color(0xFFF87171)
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF13221B),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = "CAN I BUY THIS? (WRIST CHECK)",
+                        color = Color(0xFFA6B8AE),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        listOf(50.0, 100.0, 250.0).forEach { candidate ->
+                            val sel = testAmt == candidate
+                            WatchActionPill(
+                                label = WatchDiamondSnapshot.fmtWhole(candidate),
+                                bg = if (sel) Color(0xFFE9BC62) else Color(0xFF1F3128),
+                                fg = if (sel) Color(0xFF071913) else Color.White,
+                                modifier = Modifier.weight(1f),
+                                onClick = { testAmt = candidate },
+                            )
+                        }
+                    }
+                    Text(
+                        text = verdict.badgeLabel,
+                        color = badgeCol,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = verdict.detailLabel,
+                        color = Color(0xFFD8F3E5),
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 3. Home Goal Progress & Upcoming 3 Bills Countdown Card
         item {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -357,13 +414,25 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                             .height(5.dp)
                             .clip(CircleShape),
                     )
-                    Text(
-                        text = snap.nextBillLabel,
-                        color = Color(0xFFA6B8AE),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (snap.upcomingBillsLines.isNotEmpty()) {
+                        snap.upcomingBillsLines.take(3).forEach { billLine ->
+                            Text(
+                                text = "• $billLine",
+                                color = Color(0xFFD1E2D9),
+                                fontSize = 9.8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = snap.nextBillLabel,
+                            color = Color(0xFFA6B8AE),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

@@ -289,6 +289,19 @@ fun BudgetScreen(
             )
         }
 
+        // 2a0c. v4.0.0 Subscription & Recurring-Burn Command Center ("Swap for House Keys")
+        item {
+            com.geist.homekey.ui.components.SubscriptionCommandCenterCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
+        // 2a0d. v4.0.0 30-Day Daily Balance Heat-Map Calendar & Bill Due-Date Balancer
+        item {
+            com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
+        }
+
         // 2a. Diamond Safe-to-Move Payday Transfer Planner
         item {
             val privacyBlur = state.settings["privacyBlurEnabled"] == "true"

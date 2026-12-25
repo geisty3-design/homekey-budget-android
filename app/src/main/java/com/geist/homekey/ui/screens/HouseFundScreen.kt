@@ -177,6 +177,15 @@ fun HouseFundScreen(
                     viewModel = viewModel,
                 )
             }
+            item {
+                com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
+            }
         }
 
         if (homeSection == "shortlist") {
