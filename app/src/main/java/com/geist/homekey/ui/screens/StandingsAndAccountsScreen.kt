@@ -271,7 +271,7 @@ fun StandingsAndAccountsScreen(
         }
 
         // Active Payday Routine Banner (renders only when a real Diamond paycheck just landed)
-        if (state.paydayRoutine.isActiveBanner) {
+        if (state.paydayRoutineReport.isActiveBanner) {
             item {
                 com.geist.homekey.ui.components.PaydayRoutineBannerCard(
                     state = state,
