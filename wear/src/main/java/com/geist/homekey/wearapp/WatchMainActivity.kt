@@ -76,12 +76,82 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snap by WatchStoreAndClient.snapshot.collectAsStateWithLifecycle()
+    val installerCallbackNote by WatchOtaUpdater.lastInstallerStatus.collectAsStateWithLifecycle()
 
     var statusNote by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
     var showPairEditor by remember { mutableStateOf(false) }
     var ipInput by remember(snap.phoneHostIp) { mutableStateOf(snap.phoneHostIp) }
     var customAmount by remember { mutableStateOf(25.0) }
+
+    var latestWatchRelease by remember { mutableStateOf<WatchReleaseUpdateInfo?>(null) }
+    var watchUpdateChecking by remember { mutableStateOf(false) }
+    var watchDownloadProgress by remember { mutableStateOf<Int?>(null) }
+    var watchUpdateNote by remember { mutableStateOf("") }
+    var pendingDownloadedApk by remember { mutableStateOf<java.io.File?>(null) }
+
+    fun checkWatchUpdate(silent: Boolean = false) {
+        if (watchUpdateChecking) return
+        watchUpdateChecking = true
+        if (!silent) watchUpdateNote = "Checking for Watch update…"
+        scope.launch {
+            WatchOtaUpdater.checkLatestWatchRelease(
+                currentVersion = BuildConfig.VERSION_NAME,
+                phoneHostIp = snap.phoneHostIp,
+            ).fold(
+                onSuccess = { info ->
+                    watchUpdateChecking = false
+                    latestWatchRelease = info
+                    if (!silent) {
+                        watchUpdateNote = if (info.isNewer) {
+                            "Update ${info.tagName} ready (${info.sourceLabel})!"
+                        } else {
+                            "Up to date (v${BuildConfig.VERSION_NAME})"
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    watchUpdateChecking = false
+                    if (!silent) {
+                        watchUpdateNote = err.message ?: "Update check failed"
+                    }
+                }
+            )
+        }
+    }
+
+    fun downloadAndInstallWatchUpdate(info: WatchReleaseUpdateInfo) {
+        if (watchDownloadProgress != null) return
+        watchDownloadProgress = 0
+        watchUpdateNote = "Downloading ${info.tagName}…"
+        scope.launch {
+            WatchOtaUpdater.downloadWatchApkToCache(
+                context = context,
+                info = info,
+                onProgress = { pct -> watchDownloadProgress = pct },
+            ).fold(
+                onSuccess = { apkFile ->
+                    watchDownloadProgress = null
+                    pendingDownloadedApk = apkFile
+                    when (WatchOtaUpdater.promptInstallWatchApk(context, apkFile)) {
+                        WatchInstallLaunchResult.INSTALLER_PROMPT_LAUNCHED -> {
+                            watchUpdateNote = "Installer launched for ${info.tagName}"
+                        }
+                        WatchInstallLaunchResult.OPENED_UNKNOWN_SOURCES_SETTINGS -> {
+                            watchUpdateNote = "Allow Unknown Apps, then tap Resume Install"
+                        }
+                        WatchInstallLaunchResult.FAILED -> {
+                            watchUpdateNote = "Wear OS blocked install — use Phone Push Watch APK"
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    watchDownloadProgress = null
+                    watchUpdateNote = "Download error: ${err.message}"
+                }
+            )
+        }
+    }
 
     fun triggerSync() {
         isBusy = true
@@ -123,6 +193,7 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
         } else {
             triggerSync()
         }
+        checkWatchUpdate(silent = true)
     }
 
     LazyColumn(
@@ -133,7 +204,7 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        // 1. Top Brand Capsule
+        // 1. Top Brand Capsule (dynamic version from BuildConfig)
         item {
             Surface(
                 shape = CircleShape,
@@ -143,11 +214,29 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     .clickable { triggerSync() },
             ) {
                 Text(
-                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY v3.1 · DIAMOND",
+                    text = if (isBusy) "HOMEKEY · SYNCING…" else "HOMEKEY v${BuildConfig.VERSION_NAME} · DIAMOND",
                     color = Color(0xFFE9BC62),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        // 1b. Auto-Detected Newer Watch Update Pill (lights up automatically when a new release ships)
+        val availUpdate = latestWatchRelease
+        if (availUpdate != null && availUpdate.isNewer) {
+            item {
+                WatchActionPill(
+                    label = if (watchDownloadProgress != null) {
+                        "Downloading ${availUpdate.tagName} (${watchDownloadProgress}%)…"
+                    } else {
+                        "⬆ Update Watch → ${availUpdate.tagName}"
+                    },
+                    bg = Color(0xFFE9BC62),
+                    fg = Color(0xFF071913),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { downloadAndInstallWatchUpdate(availUpdate) },
                 )
             }
         }
@@ -457,6 +546,84 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                         ),
                     ) {
                         Text("Save & Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // 6. Built-In Pixel Watch 4 OTA Auto-Updater Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF13221B),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = "WATCH OTA UPDATER · v${BuildConfig.VERSION_NAME}",
+                        color = Color(0xFFE9BC62),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+
+                    val dlPct = watchDownloadProgress
+                    if (dlPct != null) {
+                        LinearProgressIndicator(
+                            progress = { (dlPct / 100f).coerceIn(0f, 1f) },
+                            color = Color(0xFF52B788),
+                            trackColor = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+
+                    val rel = latestWatchRelease
+                    if (rel != null && rel.isNewer) {
+                        WatchActionPill(
+                            label = if (dlPct != null) "Downloading ${dlPct}%…" else "Install ${rel.tagName} Now",
+                            bg = Color(0xFF52B788),
+                            fg = Color(0xFF071913),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { downloadAndInstallWatchUpdate(rel) },
+                        )
+                    } else {
+                        WatchActionPill(
+                            label = if (watchUpdateChecking) "Checking…" else "Check Watch Update",
+                            bg = Color(0xFF1F332A),
+                            fg = Color.White,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { checkWatchUpdate(silent = false) },
+                        )
+                    }
+
+                    val readyApk = pendingDownloadedApk
+                    if (readyApk != null && readyApk.exists()) {
+                        WatchActionPill(
+                            label = "Resume Install",
+                            bg = Color(0xFFE9BC62),
+                            fg = Color(0xFF071913),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { WatchOtaUpdater.promptInstallWatchApk(context, readyApk) },
+                        )
+                    }
+
+                    val combinedWatchMsg = listOf(watchUpdateNote, installerCallbackNote)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .joinToString(" · ")
+                    if (combinedWatchMsg.isNotBlank()) {
+                        Text(
+                            text = combinedWatchMsg,
+                            color = Color(0xFFA7F3D0),
+                            fontSize = 9.5.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }

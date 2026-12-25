@@ -729,7 +729,12 @@ fun SecurityAndWatchCompanionCard(
 
             HorizontalDivider()
 
-            // Pixel Watch 4 Companion Sync Row
+            // Pixel Watch 4 Companion Sync & Dual Watch OTA Row
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var watchOtaBusy by remember { mutableStateOf(false) }
+            var watchOtaStatus by remember { mutableStateOf("") }
+
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -748,7 +753,7 @@ fun SecurityAndWatchCompanionCard(
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = "Pixel Watch 4 Companion",
+                            text = "Pixel Watch 4 Companion & OTA Relay",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -759,6 +764,89 @@ fun SecurityAndWatchCompanionCard(
                         )
                     }
                 }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        if (watchOtaBusy) return@FilledTonalButton
+                        watchOtaBusy = true
+                        watchOtaStatus = "Checking GitHub Releases for latest Pixel Watch 4 APK…"
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val repo = state.settings["githubRepoSlug"]
+                                ?.ifBlank { com.geist.homekey.network.AppUpdater.DEFAULT_REPO }
+                                ?: com.geist.homekey.network.AppUpdater.DEFAULT_REPO
+                            com.geist.homekey.network.AppUpdater.checkLatestWatchRelease(repo).fold(
+                                onSuccess = { info ->
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        watchOtaStatus = "Downloading Watch ${info.tagName} APK…"
+                                    }
+                                    val fileName = "Watch-HomeKeyBudget-PixelWatch4-${info.tagName}.apk"
+                                    com.geist.homekey.network.AppUpdater.downloadApkToCache(
+                                        context = context,
+                                        downloadUrl = info.apkDownloadUrl,
+                                        targetFilename = fileName,
+                                        onProgress = { pct ->
+                                            scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                                                watchOtaStatus = "Downloading Watch ${info.tagName} APK ($pct%)…"
+                                            }
+                                        },
+                                    ).fold(
+                                        onSuccess = { apkFile ->
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                watchOtaBusy = false
+                                                watchOtaStatus = "Ready: ${info.tagName} Watch APK cached for Wi-Fi OTA & shared!"
+                                                com.geist.homekey.network.AppUpdater.shareDownloadedWatchApkToWearInstaller(
+                                                    context = context,
+                                                    apkFile = apkFile,
+                                                    tagName = info.tagName,
+                                                )
+                                            }
+                                        },
+                                        onFailure = { dlErr ->
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                                watchOtaBusy = false
+                                                watchOtaStatus = "Watch APK download failed: ${dlErr.message}"
+                                            }
+                                        }
+                                    )
+                                },
+                                onFailure = { err ->
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                        watchOtaBusy = false
+                                        watchOtaStatus = "Watch release check error: ${err.message}"
+                                    }
+                                }
+                            )
+                        }
+                    },
+                    enabled = !watchOtaBusy,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (watchOtaBusy) {
+                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = if (watchOtaBusy) "Fetching Watch Update…" else "Download & Push Watch APK (Wear Installer / Wi-Fi)",
+                        maxLines = 1,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            if (watchOtaStatus.isNotBlank()) {
+                Text(
+                    text = watchOtaStatus,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Emerald500,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

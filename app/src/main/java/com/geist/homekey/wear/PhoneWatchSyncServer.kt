@@ -135,6 +135,49 @@ object PhoneWatchSyncServer {
 
             lastWatchPingAtMs = System.currentTimeMillis()
 
+            if (method == "GET" && path == "/homekey/watch-apk") {
+                client.soTimeout = 30_000
+                val apkFile = runBlocking(Dispatchers.IO) {
+                    val dao = HomeKeyDatabase.getInstance(context).dao()
+                    val repo = dao.getSettingValue("githubRepoSlug")
+                        ?.ifBlank { com.geist.homekey.network.AppUpdater.DEFAULT_REPO }
+                        ?: com.geist.homekey.network.AppUpdater.DEFAULT_REPO
+                    val release = com.geist.homekey.network.AppUpdater.checkLatestWatchRelease(repo).getOrNull()
+                        ?: return@runBlocking null
+                    val targetName = "Watch-HomeKeyBudget-PixelWatch4-${release.tagName}.apk"
+                    val cached = java.io.File(java.io.File(context.cacheDir, "updates"), targetName)
+                    if (cached.exists() && cached.length() > 50_000L) {
+                        cached
+                    } else {
+                        com.geist.homekey.network.AppUpdater.downloadApkToCache(
+                            context = context,
+                            downloadUrl = release.apkDownloadUrl,
+                            targetFilename = targetName,
+                            onProgress = {},
+                        ).getOrNull()
+                    }
+                }
+                val rawOut = client.getOutputStream()
+                if (apkFile != null && apkFile.exists() && apkFile.length() > 50_000L) {
+                    val header = buildString {
+                        append("HTTP/1.1 200 OK\r\n")
+                        append("Content-Type: application/vnd.android.package-archive\r\n")
+                        append("Content-Length: ${apkFile.length()}\r\n")
+                        append("Connection: close\r\n\r\n")
+                    }
+                    rawOut.write(header.toByteArray(Charsets.UTF_8))
+                    java.io.FileInputStream(apkFile).use { fis -> fis.copyTo(rawOut) }
+                    rawOut.flush()
+                } else {
+                    val errBytes = """{"ok":false,"error":"Watch APK unavailable"}""".toByteArray(Charsets.UTF_8)
+                    val header = "HTTP/1.1 502 Bad Gateway\r\nContent-Type: application/json\r\nContent-Length: ${errBytes.size}\r\nConnection: close\r\n\r\n"
+                    rawOut.write(header.toByteArray(Charsets.UTF_8))
+                    rawOut.write(errBytes)
+                    rawOut.flush()
+                }
+                return
+            }
+
             val responseJson: String = when {
                 method == "GET" && path == "/homekey/ping" -> {
                     JSONObject()
@@ -142,6 +185,31 @@ object PhoneWatchSyncServer {
                         .put("app", "homekey")
                         .put("port", LAN_PORT)
                         .toString()
+                }
+                method == "GET" && path == "/homekey/watch-release" -> {
+                    runBlocking(Dispatchers.IO) {
+                        val dao = HomeKeyDatabase.getInstance(context).dao()
+                        val repo = dao.getSettingValue("githubRepoSlug")
+                            ?.ifBlank { com.geist.homekey.network.AppUpdater.DEFAULT_REPO }
+                            ?: com.geist.homekey.network.AppUpdater.DEFAULT_REPO
+                        com.geist.homekey.network.AppUpdater.checkLatestWatchRelease(repo).fold(
+                            onSuccess = { info ->
+                                JSONObject()
+                                    .put("ok", true)
+                                    .put("tagName", info.tagName)
+                                    .put("versionClean", info.versionClean)
+                                    .put("watchApkUrl", info.apkDownloadUrl)
+                                    .put("releaseNotes", info.releaseNotes)
+                                    .toString()
+                            },
+                            onFailure = { err ->
+                                JSONObject()
+                                    .put("ok", false)
+                                    .put("error", err.message ?: "GitHub release check failed")
+                                    .toString()
+                            }
+                        )
+                    }
                 }
                 method == "GET" && path == "/homekey/snapshot" -> {
                     runBlocking(Dispatchers.IO) { buildSnapshotJson(context).toString() }

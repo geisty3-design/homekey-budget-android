@@ -289,4 +289,27 @@ class FlagshipV31FeaturesTest {
         assertFalse(htmlMasked.contains("1,289.00"))
         assertTrue(htmlMasked.contains("••••••"))
     }
+
+    @Test
+    fun appUpdaterWatchExtractor_picksWatchApkAndNeverPicksPhoneApk() {
+        val releaseObj = org.json.JSONObject(
+            """
+            {
+              "tag_name": "v3.1.1",
+              "assets": [
+                {"name": "HomeKeyBudget.apk", "browser_download_url": "https://example.com/HomeKeyBudget.apk"},
+                {"name": "Watch-HomeKeyBudget-PixelWatch4.apk", "browser_download_url": "https://example.com/Watch-HomeKeyBudget-PixelWatch4.apk"}
+              ]
+            }
+            """.trimIndent()
+        )
+        val watchUrl = com.geist.homekey.network.AppUpdater.extractWatchApkAssetUrl(
+            json = releaseObj,
+            cleanedRepo = "geisty3-design/homekey-budget-android",
+            tagName = "v3.1.1",
+        )
+        assertEquals("https://example.com/Watch-HomeKeyBudget-PixelWatch4.apk", watchUrl)
+        assertFalse(com.geist.homekey.network.AppUpdater.isWatchApkAssetName("HomeKeyBudget.apk"))
+        assertTrue(com.geist.homekey.network.AppUpdater.isWatchApkAssetName("Watch-HomeKeyBudget-PixelWatch4.apk"))
+    }
 }

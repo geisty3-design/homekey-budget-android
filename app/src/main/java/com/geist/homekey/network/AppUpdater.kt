@@ -181,4 +181,101 @@ object AppUpdater {
         context.startActivity(installIntent)
         return true
     }
+
+    fun isWatchApkAssetName(name: String): Boolean {
+        if (!name.endsWith(".apk", ignoreCase = true)) return false
+        return name.startsWith("Watch-", ignoreCase = true) ||
+            name.contains("PixelWatch", ignoreCase = true) ||
+            name.contains("-watch", ignoreCase = true)
+    }
+
+    fun extractWatchApkAssetUrl(
+        json: JSONObject,
+        cleanedRepo: String,
+        tagName: String,
+    ): String {
+        var preferredWatchUrl = ""
+        var fallbackWatchUrl = ""
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                if (!isWatchApkAssetName(name)) continue
+                val url = asset.optString("browser_download_url", "")
+                if (name.equals("Watch-HomeKeyBudget-PixelWatch4.apk", ignoreCase = true)) {
+                    preferredWatchUrl = url
+                } else if (fallbackWatchUrl.isBlank()) {
+                    fallbackWatchUrl = url
+                }
+            }
+        }
+        return preferredWatchUrl.ifBlank {
+            fallbackWatchUrl.ifBlank {
+                "https://github.com/$cleanedRepo/releases/download/$tagName/Watch-HomeKeyBudget-PixelWatch4.apk"
+            }
+        }
+    }
+
+    fun checkLatestWatchRelease(
+        repoSlug: String,
+        currentWatchVersion: String = "0.0.0",
+    ): Result<ReleaseUpdateInfo> = runCatching {
+        val cleanedRepo = repoSlug.trim().removePrefix("https://github.com/").trim('/').ifBlank { DEFAULT_REPO }
+        val apiUrl = "https://api.github.com/repos/$cleanedRepo/releases/latest"
+        val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "HomeKeyBudget-WatchRelay/$currentWatchVersion")
+        }
+        val body = try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("GitHub API returned HTTP ${conn.responseCode}.")
+            }
+            BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+
+        val json = JSONObject(body)
+        val tagName = json.optString("tag_name", "v1.0.0")
+        val remoteVer = tagName.removePrefix("v").removePrefix("V").trim()
+        val notes = json.optString("body", "").trim().take(360)
+        val htmlUrl = json.optString("html_url", "https://github.com/$cleanedRepo/releases")
+        val watchUrl = extractWatchApkAssetUrl(json, cleanedRepo, tagName)
+
+        ReleaseUpdateInfo(
+            tagName = tagName,
+            versionClean = remoteVer,
+            releaseNotes = notes,
+            apkDownloadUrl = watchUrl,
+            htmlUrl = htmlUrl,
+            isNewer = isRemoteVersionNewer(remoteVer, currentWatchVersion),
+        )
+    }
+
+    fun shareDownloadedWatchApkToWearInstaller(
+        context: Context,
+        apkFile: File,
+        tagName: String,
+    ) {
+        val apkUri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile,
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/vnd.android.package-archive"
+            putExtra(Intent.EXTRA_STREAM, apkUri)
+            putExtra(Intent.EXTRA_SUBJECT, "HomeKey Pixel Watch 4 Update ($tagName)")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(
+            Intent.createChooser(shareIntent, "Send Watch Update ($tagName) to Wear Installer 2 / Bugjaeger")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 }

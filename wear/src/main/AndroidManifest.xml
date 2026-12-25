@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -31,6 +32,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Built-in Pixel Watch 4 OTA PackageInstaller Callback Receiver -->
+        <receiver
+            android:name=".WatchInstallStatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.geist.homekey.watch.ACTION_INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- FileProvider for Built-in Watch OTA APK Updates -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/watch_file_paths" />
+        </provider>
 
         <!-- Pixel Watch 4 Tile: Checking Balance + Left to Spend + Home Goal % + Quick Log -->
         <service
