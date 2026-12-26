@@ -1,0 +1,161 @@
+WARNING: We recommend using a newer Android Gradle plugin to use compileSdk = 35
+
+This Android Gradle plugin (8.5.2) was tested up to compileSdk = 34.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compileSdk = 35.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compileSdk = 35 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=35
+to this project's gradle.properties.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:buildKotlinToolingMetadata
+> Task :app:mergeReleaseNativeLibs
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateReleaseBuildConfig
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:checkReleaseAarMetadata
+> Task :app:generateReleaseResValues
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libmlkit_google_ocr_pipeline.so.
+
+> Task :app:packageReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:processReleaseMainManifest
+> Task :app:parseReleaseLocalResources
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:processReleaseManifest
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
+> Task :app:mergeReleaseResources
+> Task :app:mergeReleaseArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:processApplicationManifestReleaseForBundle
+> Task :app:collectReleaseDependencies
+> Task :app:processReleaseResources
+> Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :wear:preBuild UP-TO-DATE
+> Task :wear:preReleaseBuild UP-TO-DATE
+> Task :wear:mergeReleaseJniLibFolders
+> Task :wear:buildKotlinToolingMetadata
+> Task :wear:mergeReleaseNativeLibs
+
+> Task :wear:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
+
+> Task :wear:extractReleaseNativeSymbolTables
+> Task :wear:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :wear:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :wear:generateReleaseBuildConfig
+> Task :wear:checkReleaseDuplicateClasses
+> Task :wear:generateReleaseResValues
+> Task :wear:checkReleaseAarMetadata
+> Task :wear:mapReleaseSourceSetPaths
+> Task :wear:generateReleaseResources
+> Task :app:bundleReleaseResources
+> Task :wear:packageReleaseResources
+> Task :wear:createReleaseCompatibleScreenManifests
+> Task :wear:extractDeepLinksRelease
+> Task :wear:processReleaseMainManifest
+> Task :wear:processReleaseManifest
+> Task :wear:processReleaseManifestForPackage
+> Task :wear:parseReleaseLocalResources
+> Task :wear:javaPreCompileRelease
+> Task :wear:mergeReleaseArtProfile
+> Task :wear:extractProguardFiles
+> Task :wear:mergeReleaseStartupProfile
+> Task :wear:mergeReleaseShaders
+> Task :wear:compileReleaseShaders NO-SOURCE
+> Task :wear:generateReleaseAssets UP-TO-DATE
+> Task :wear:mergeReleaseAssets
+> Task :wear:compressReleaseAssets
+> Task :wear:extractReleaseVersionControlInfo
+> Task :wear:processApplicationManifestReleaseForBundle
+> Task :wear:mergeReleaseResources
+> Task :wear:collectReleaseDependencies
+> Task :wear:sdkReleaseDependencyData
+> Task :wear:validateSigningRelease
+> Task :wear:writeReleaseAppMetadata
+> Task :wear:writeReleaseSigningConfigVersions
+> Task :app:generateReleaseFeatureMetadata
+> Task :app:configureReleaseDependencies
+> Task :app:parseReleaseIntegrityConfig
+> Task :wear:processReleaseResources
+> Task :wear:bundleReleaseResources
+> Task :app:kspReleaseKotlin
+> Task :wear:compileReleaseKotlin
+> Task :wear:compileReleaseJavaWithJavac
+> Task :wear:mergeReleaseGeneratedProguardFiles
+> Task :wear:processReleaseJavaRes
+> Task :wear:expandReleaseArtProfileWildcards
+> Task :wear:mergeReleaseJavaResource
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/HomeKeyApp.kt:341:50 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:136:46 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:271:61 'val Icons.Outlined.CallSplit: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CallSplit.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:748:57 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV21Cards.kt:657:54 'val Icons.Outlined.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.Send.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV30Cards.kt:424:37 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV30Cards.kt:1004:37 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV44Cards.kt:298:54 'val Icons.Outlined.AssignmentReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.AssignmentReturn.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV45Cards.kt:527:54 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/PowerPlusCards.kt:366:37 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/PowerUpgradeCards.kt:1142:37 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/CheckbookScreen.kt:302:49 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/CheckbookScreen.kt:736:66 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/StandingsAndAccountsScreen.kt:538:70 'val Icons.Outlined.TrendingDown: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingDown.
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:processReleaseJavaRes
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseJavaResource
+> Task :wear:minifyReleaseWithR8
+> Task :wear:compileReleaseArtProfile
+> Task :wear:shrinkReleaseRes
+> Task :wear:optimizeReleaseResources
+> Task :wear:packageRelease
+> Task :wear:createReleaseApkListingFileRedirect
+> Task :wear:assembleRelease
+> Task :app:minifyReleaseWithR8
+> Task :app:compileReleaseArtProfile
+> Task :app:buildReleasePreBundle
+> Task :app:shrinkReleaseRes
+> Task :app:optimizeReleaseResources
+> Task :app:packageReleaseBundle
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+> Task :app:shrinkBundleReleaseResources
+> Task :app:signReleaseBundle
+> Task :app:produceReleaseBundleIdeListingFile
+> Task :app:createReleaseBundleListingFileRedirect
+> Task :app:bundleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798299786848.json
+
+BUILD SUCCESSFUL in 1m 50s
+104 actionable tasks: 104 executed
