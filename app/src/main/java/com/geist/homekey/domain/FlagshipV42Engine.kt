@@ -351,7 +351,7 @@ object FlagshipV42Engine {
             appendLine("Date: $today")
             appendLine("Target Property: Pennsylvania Primary Residence")
             appendLine()
-            appendLine("I/We hereby certify that I/we have made (or will make) a bona fide gift of $__________ to the Borrower(s) toward the purchase of their primary residence.")
+            appendLine("I/We hereby certify that I/we have made (or will make) a bona fide gift of \$__________ to the Borrower(s) toward the purchase of their primary residence.")
             appendLine("1. Relationship to Borrower: ______________________")
             appendLine("2. Source Institution & Account: __________________")
             appendLine("3. No repayment of this gift is expected or implied, either in the form of cash or future services, and no lien will be filed against the property.")
@@ -550,7 +550,7 @@ object FlagshipV42Engine {
         for ((d, amt) in paydayTxs) {
             byDate[d] = (byDate[d] ?: 0.0) + amt
         }
-        val distinctPaydays = byDate.entries.toList()
+        val distinctPaydays: List<Pair<LocalDate, Double>> = byDate.map { it.key to it.value }
 
         var isBiWeekly = false
         var avgPaycheck = 0.0
