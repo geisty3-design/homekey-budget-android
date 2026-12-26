@@ -53,6 +53,7 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
                     }
                 }
                 HomeKeyCheckbookWidgetProvider.refreshCheckbookWidgetsInternal(context)
+                HomeKeyBillsAndPulseWidgetProvider.refreshBillsPulseWidgetsInternal(context)
                 com.geist.homekey.tile.HomeKeyQuickSettingsTileService.requestRefresh(context)
             }
         }

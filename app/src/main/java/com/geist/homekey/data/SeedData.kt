@@ -464,5 +464,13 @@ object SeedData {
         AppSettingEntity("windfallCandidateAmount", "1500"),
         AppSettingEntity("windfallHomeSweepPct", "80"),
         AppSettingEntity("targetWatchRate30Yr", "5.85"),
+        AppSettingEntity("leaseEndDateIso", ""),
+        AppSettingEntity("leaseNoticeDaysRequired", "60"),
+        AppSettingEntity("leaseEarlyBreakFeeMonths", "2.0"),
+        AppSettingEntity("plannedHomeCloseDateIso", ""),
+        AppSettingEntity("refiFutureTargetRatePct", "5.25"),
+        AppSettingEntity("refiEstimatedClosingCosts", "3800"),
+        AppSettingEntity("inspectionSelectedKeysCsv", ""),
+        AppSettingEntity("paHomesteadExclusionTaxDollars", "340"),
     )
 }

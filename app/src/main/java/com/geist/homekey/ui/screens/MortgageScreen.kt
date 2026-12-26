@@ -463,6 +463,12 @@ fun MortgageScreen(
                 )
             }
             item {
+                com.geist.homekey.ui.components.PaHomesteadAndEscrowGuardCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
                 com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
             }
             item {
@@ -480,9 +486,15 @@ fun MortgageScreen(
         }
 
         // ====================================================================
-        // SECTION 4: CREDIT, PMI & PAYOFF (PMI Drop-Off, Bi-Weekly & FICO)
+        // SECTION 4: CREDIT, PMI & PAYOFF (Refi Break-Even, PMI Drop & Bi-Weekly)
         // ====================================================================
         if (mortgageSection == "CREDIT_PAYOFF") {
+            item {
+                com.geist.homekey.ui.components.RefinanceBreakEvenCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
             item {
                 com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard(
                     state = state,

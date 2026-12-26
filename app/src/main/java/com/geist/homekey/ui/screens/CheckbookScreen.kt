@@ -95,6 +95,14 @@ fun CheckbookScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     var checkbookSection by remember { mutableStateOf("LEDGER") }
 
+    androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
+        val req = state.requestedSectionKey
+        if (req in setOf("LEDGER", "ORGANIZATIONS", "RADAR")) {
+            checkbookSection = req!!
+            viewModel.consumeRequestedSection()
+        }
+    }
+
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
             YearMonth.parse(state.selectedMonthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))

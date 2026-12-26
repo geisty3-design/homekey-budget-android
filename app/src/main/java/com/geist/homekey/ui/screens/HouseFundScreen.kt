@@ -135,11 +135,23 @@ fun HouseFundScreen(
         }
 
         // ====================================================================
-        // SECTION: OFFER & MOVE-IN (PA Seller Assist, Appraisal Gap & Day-1 Gear)
+        // SECTION: OFFER & MOVE-IN (Offer, Inspection Credits, Lease Timing & Gear)
         // ====================================================================
         if (homeSection == "offer") {
             item {
                 com.geist.homekey.ui.components.PaOfferStrategyAndAppraisalGapCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.InspectionNegotiationBuilderCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.LeaseVsClosingTimingPlannerCard(
                     state = state,
                     viewModel = viewModel,
                 )

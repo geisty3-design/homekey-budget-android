@@ -396,6 +396,50 @@ data class HomeKeyUiState(
             activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
             targetWatchRate30Yr = 5.85,
         ),
+    val requestedSectionKey: String? = null,
+    val leaseVsClosingReport: com.geist.homekey.domain.LeaseVsClosingTimingReport =
+        com.geist.homekey.domain.FlagshipV43Engine.evaluateLeaseVsClosingTiming(
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
+            leaseEndDateIso = "",
+            noticeDaysRequired = 60,
+            earlyBreakFeeMonths = 2.0,
+            plannedCloseDateIso = "",
+        ),
+    val refinanceBreakEvenReport: com.geist.homekey.domain.RefinanceBreakEvenReport =
+        com.geist.homekey.domain.FlagshipV43Engine.evaluateRefinanceBreakEven(
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
+            futureRefiRatePercent = 5.25,
+            estimatedPaRefiClosingCosts = 3_800.0,
+        ),
+    val inspectionNegotiationReport: com.geist.homekey.domain.InspectionNegotiationReport =
+        com.geist.homekey.domain.FlagshipV43Engine.evaluateInspectionNegotiationBuilder(
+            selectedKeysCsv = "",
+            goal = SeedData.zeroSlateHouseGoal(),
+            paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                profileKey = "MONTGOMERY_BERKS_STD",
+                customBuyerTransferTaxPercent = 1.0,
+                homePrice = 425_000.0,
+                downPaymentPercent = 20.0,
+                annualInterestRatePercent = 6.38,
+                goal = SeedData.zeroSlateHouseGoal(),
+                verifiedDiamondHomeCash = 0.0,
+            ),
+            existingSellerAssistDollars = 0.0,
+            activeInterestRatePercent = 6.38,
+        ),
+    val noSpendStreakReport: com.geist.homekey.domain.NoSpendStreakReport =
+        com.geist.homekey.domain.FlagshipV43Engine.evaluateNoSpendStreakAndChallenge(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
+    val paHomesteadAndEscrowReport: com.geist.homekey.domain.PaHomesteadAndEscrowGuardReport =
+        com.geist.homekey.domain.FlagshipV43Engine.evaluatePaHomesteadAndEscrowGuard(
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
+            annualHomesteadReductionDollars = 340.0,
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -420,6 +464,7 @@ private data class MetaDbSnapshot(
 
 private data class LocalSessionState(
     val activeTab: AppTab = AppTab.STANDINGS,
+    val requestedSectionKey: String? = null,
     val quickLogRequestedType: String? = null,
     val quickScannerRequestedMode: String? = null,
     val selectedMonthKey: String = YearMonth.now().toString(),
@@ -771,6 +816,37 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             targetWatchRate30Yr = meta.settings["targetWatchRate30Yr"]?.toDoubleOrNull() ?: 5.85,
         )
 
+        val leaseVsClosingReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateLeaseVsClosingTiming(
+            goal = effectiveGoal,
+            activeMortgage = mortgage,
+            leaseEndDateIso = meta.settings["leaseEndDateIso"],
+            noticeDaysRequired = meta.settings["leaseNoticeDaysRequired"]?.toIntOrNull() ?: 60,
+            earlyBreakFeeMonths = meta.settings["leaseEarlyBreakFeeMonths"]?.toDoubleOrNull() ?: 2.0,
+            plannedCloseDateIso = meta.settings["plannedHomeCloseDateIso"],
+        )
+        val refinanceBreakEvenReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateRefinanceBreakEven(
+            goal = effectiveGoal,
+            activeMortgage = mortgage,
+            futureRefiRatePercent = meta.settings["refiFutureTargetRatePct"]?.toDoubleOrNull() ?: 5.25,
+            estimatedPaRefiClosingCosts = meta.settings["refiEstimatedClosingCosts"]?.toDoubleOrNull() ?: 3_800.0,
+        )
+        val inspectionNegotiationReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateInspectionNegotiationBuilder(
+            selectedKeysCsv = meta.settings["inspectionSelectedKeysCsv"],
+            goal = effectiveGoal,
+            paClosingReport = paCountyClosingReport,
+            existingSellerAssistDollars = paOfferAndGapReport.effectiveSellerAssistDollars,
+            activeInterestRatePercent = mortgage.interestRatePercent,
+        )
+        val noSpendStreakReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateNoSpendStreakAndChallenge(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+        )
+        val paHomesteadAndEscrowReport = com.geist.homekey.domain.FlagshipV43Engine.evaluatePaHomesteadAndEscrowGuard(
+            goal = effectiveGoal,
+            activeMortgage = mortgage,
+            annualHomesteadReductionDollars = meta.settings["paHomesteadExclusionTaxDollars"]?.toDoubleOrNull() ?: 340.0,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -834,6 +910,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             organizationTrendsAndCapsReport = organizationTrendsAndCapsReport,
             dayOneMoveInReport = dayOneMoveInReport,
             weeklyPulseAndRateWatchReport = weeklyPulseAndRateWatchReport,
+            requestedSectionKey = session.requestedSectionKey,
+            leaseVsClosingReport = leaseVsClosingReport,
+            refinanceBreakEvenReport = refinanceBreakEvenReport,
+            inspectionNegotiationReport = inspectionNegotiationReport,
+            noSpendStreakReport = noSpendStreakReport,
+            paHomesteadAndEscrowReport = paHomesteadAndEscrowReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -933,11 +1015,39 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                         requestQuickScanner(mode)
                     }
                 }
+                "section" -> {
+                    when (uri.lastPathSegment.orEmpty().uppercase()) {
+                        "GUARDRAILS" -> {
+                            _session.value = _session.value.copy(
+                                activeTab = AppTab.STANDINGS,
+                                requestedSectionKey = "GUARDRAILS",
+                            )
+                        }
+                        "CHECKBOOK_ORGS" -> {
+                            _session.value = _session.value.copy(
+                                activeTab = AppTab.CHECKBOOK,
+                                requestedSectionKey = "ORGANIZATIONS",
+                            )
+                        }
+                        "BILLS" -> {
+                            _session.value = _session.value.copy(
+                                activeTab = AppTab.BUDGET,
+                                requestedSectionKey = "BILLS",
+                            )
+                        }
+                    }
+                }
             }
             return
         }
         if (uri.scheme?.startsWith("com.googleusercontent.apps.") == true) {
             handleOAuthCallback(uri)
+        }
+    }
+
+    fun consumeRequestedSection() {
+        if (_session.value.requestedSectionKey != null) {
+            _session.value = _session.value.copy(requestedSectionKey = null)
         }
     }
 
@@ -3786,6 +3896,80 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             dao.upsertSetting(
                 AppSettingEntity("targetWatchRate30Yr", targetRate30Yr.coerceIn(2.5, 10.5).toString())
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.3.0 ACTIONS
+    // ========================================================================
+
+    fun updateLeaseTimingParams(
+        leaseEndDateIso: String? = null,
+        noticeDays: Int? = null,
+        breakFeeMonths: Double? = null,
+        plannedCloseDateIso: String? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (leaseEndDateIso != null) {
+                updates.add(AppSettingEntity("leaseEndDateIso", leaseEndDateIso.trim()))
+            }
+            if (noticeDays != null) {
+                updates.add(AppSettingEntity("leaseNoticeDaysRequired", noticeDays.coerceIn(15, 120).toString()))
+            }
+            if (breakFeeMonths != null) {
+                updates.add(AppSettingEntity("leaseEarlyBreakFeeMonths", breakFeeMonths.coerceIn(0.0, 6.0).toString()))
+            }
+            if (plannedCloseDateIso != null) {
+                updates.add(AppSettingEntity("plannedHomeCloseDateIso", plannedCloseDateIso.trim()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun updateRefinanceBreakEvenParams(
+        futureRatePct: Double? = null,
+        refiCostsDollars: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (futureRatePct != null) {
+                updates.add(AppSettingEntity("refiFutureTargetRatePct", futureRatePct.coerceIn(2.0, 10.5).toString()))
+            }
+            if (refiCostsDollars != null) {
+                updates.add(AppSettingEntity("refiEstimatedClosingCosts", refiCostsDollars.coerceIn(500.0, 25_000.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun toggleInspectionRepairItem(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("inspectionSelectedKeysCsv")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (itemKey in current) current.remove(itemKey) else current.add(itemKey)
+            dao.upsertSetting(AppSettingEntity("inspectionSelectedKeysCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setPaHomesteadExclusionDollars(annualDollars: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity("paHomesteadExclusionTaxDollars", annualDollars.coerceIn(0.0, 1_500.0).toString())
             )
             markDirtyAndSync()
         }

@@ -76,6 +76,14 @@ fun BudgetScreen(
     var showAddBillDialog by remember { mutableStateOf(false) }
     var budgetSection by remember { mutableStateOf("CATEGORIES") }
 
+    androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
+        val req = state.requestedSectionKey
+        if (req in setOf("CATEGORIES", "BILLS", "PAYDAY", "ACTIVITY")) {
+            budgetSection = req!!
+            viewModel.consumeRequestedSection()
+        }
+    }
+
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
             YearMonth.parse(state.selectedMonthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))

@@ -5,6 +5,8 @@
     <string name="widget_description">Track your Cash-to-Close house savings progress, projected keys date, and monthly safe-to-spend balance with 1-tap logging.</string>
     <string name="widget_checkbook_title">HomeKey Checkbook &amp; 30-Day Radar</string>
     <string name="widget_checkbook_description">Live Diamond Checking balance, 30-day lowest projected balance, next bill due, and 1-tap Scan Receipt &amp; Phrase Log.</string>
+    <string name="widget_pulse_title">HomeKey Bills, Orgs &amp; Can I Buy?</string>
+    <string name="widget_pulse_description">Upcoming bills countdown, 7-day weekly pulse &amp; zero-Wants streak, top organization spend, and 1-tap Can I Buy This? guardrail.</string>
     <string name="qs_tile_label">HomeKey Quick Log</string>
     <string name="shortcut_expense_short">Log Expense</string>
     <string name="shortcut_expense_long">Quick Log Expense</string>

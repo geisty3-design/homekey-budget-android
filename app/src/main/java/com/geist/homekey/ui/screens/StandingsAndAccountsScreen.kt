@@ -112,6 +112,14 @@ fun StandingsAndAccountsScreen(
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var overviewSection by remember { mutableStateOf("SNAPSHOT") }
 
+    androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
+        val req = state.requestedSectionKey
+        if (req in setOf("SNAPSHOT", "GUARDRAILS", "ORGANIZATIONS", "UNDERWRITING", "TOOLS")) {
+            overviewSection = req!!
+            viewModel.consumeRequestedSection()
+        }
+    }
+
     val organizationSections = remember(state.financialAccounts, state.diamondScope.diamondOnlyMode) {
         com.geist.homekey.domain.OrganizationSectionEngine.groupAccountsByOrganization(
             accounts = state.financialAccounts,
@@ -471,6 +479,13 @@ fun StandingsAndAccountsScreen(
 
             item {
                 com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
+            }
+
+            item {
+                com.geist.homekey.ui.components.NoSpendStreakChallengeCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
             }
 
             item {

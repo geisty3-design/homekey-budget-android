@@ -95,6 +95,19 @@
                 android:resource="@xml/homekey_checkbook_widget_info" />
         </receiver>
 
+        <!-- Pixel 10 Pro XL Home Screen Widget 3: Upcoming Bills, Organizations & Can I Buy? -->
+        <receiver
+            android:name=".widget.HomeKeyBillsAndPulseWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_pulse_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homekey_bills_pulse_widget_info" />
+        </receiver>
+
         <!-- Pixel 10 Pro XL Swipe-Down Quick Settings Tile -->
         <service
             android:name=".tile.HomeKeyQuickSettingsTileService"
