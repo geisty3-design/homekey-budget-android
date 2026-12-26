@@ -526,6 +526,13 @@ fun BudgetScreen(
         // ====================================================================
         if (budgetSection == "PAYDAY") {
             item {
+                com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard(
                     state = state,
                     privacyBlur = privacyBlur,

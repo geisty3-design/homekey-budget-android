@@ -492,6 +492,13 @@ fun CheckbookScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.OrganizationTrendsAndSpendCapsCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Organizations & Merchants (${checkbookOrgSections.size})",

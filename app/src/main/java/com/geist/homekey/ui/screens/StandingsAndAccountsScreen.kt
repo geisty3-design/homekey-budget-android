@@ -291,6 +291,7 @@ fun StandingsAndAccountsScreen(
                         label = "Banks & Accounts",
                         badgeText = "${organizationSections.size}",
                     ),
+                    com.geist.homekey.ui.components.SectionPillOption("UNDERWRITING", "Underwriting"),
                     com.geist.homekey.ui.components.SectionPillOption("TOOLS", "Tools & Sync"),
                 ),
                 selectedKey = overviewSection,
@@ -299,9 +300,13 @@ fun StandingsAndAccountsScreen(
         }
 
         // ====================================================================
-        // SECTION 1: SNAPSHOT (Buckets, Spending Plan & 5-Pillar Readiness)
+        // SECTION 1: SNAPSHOT (7-Day Pulse, Buckets, Plan & 5-Pillar Readiness)
         // ====================================================================
         if (overviewSection == "SNAPSHOT") {
+            item {
+                com.geist.homekey.ui.components.WeeklyMoneyPulseCard(state = state)
+            }
+
             item {
                 com.geist.homekey.ui.components.VirtualBucketsCard(
                     state = state,
@@ -850,6 +855,18 @@ fun StandingsAndAccountsScreen(
 
             item {
                 com.geist.homekey.ui.components.SecurityAndWatchCompanionCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        // ====================================================================
+        // SECTION 5: UNDERWRITING (60-Day Seasoned Funds & Pre-Approval Packet)
+        // ====================================================================
+        if (overviewSection == "UNDERWRITING") {
+            item {
+                com.geist.homekey.ui.components.UnderwritingSeasonedFundsShieldCard(
                     state = state,
                     viewModel = viewModel,
                 )

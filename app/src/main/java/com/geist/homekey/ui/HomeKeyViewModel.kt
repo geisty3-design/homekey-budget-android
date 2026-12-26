@@ -335,6 +335,67 @@ data class HomeKeyUiState(
             recurringBills = emptyList(),
             detectedRecurringBills = emptyList(),
         ),
+    val underwritingSeasonedReport: com.geist.homekey.domain.UnderwritingSeasonedFundsReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluateUnderwritingSeasonedFunds(
+            allEligibleTransactions = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            depositTagsJson = "{}",
+        ),
+    val paOfferAndGapReport: com.geist.homekey.domain.PaOfferAndAppraisalGapReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluatePaOfferAndAppraisalGap(
+            goal = SeedData.zeroSlateHouseGoal(),
+            paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                profileKey = "MONTGOMERY_BERKS_STD",
+                customBuyerTransferTaxPercent = 1.0,
+                homePrice = 425_000.0,
+                downPaymentPercent = 20.0,
+                annualInterestRatePercent = 6.38,
+                goal = SeedData.zeroSlateHouseGoal(),
+                verifiedDiamondHomeCash = 0.0,
+            ),
+            verifiedDiamondTotalLiquidCash = 0.0,
+            requestedSellerAssistPercent = 3.0,
+            underAskDiscountPercent = 2.0,
+            activeInterestRatePercent = 6.38,
+        ),
+    val threePaycheckAndWindfallReport: com.geist.homekey.domain.ThreePaycheckAndWindfallReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluateThreePaycheckAndWindfall(
+            allEligibleTransactions = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            remainingCashToCloseGap = 0.0,
+            windfallCandidateAmount = 1_500.0,
+            homeSweepPercent = 80,
+        ),
+    val organizationTrendsAndCapsReport: com.geist.homekey.domain.OrganizationTrendsAndCapsReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluateOrganizationTrendsAndCaps(
+            allTimeEntries = emptyList(),
+            selectedMonthKey = "",
+            organizationCapsJson = "{}",
+        ),
+    val dayOneMoveInReport: com.geist.homekey.domain.DayOneMoveInPlannerReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluateDayOneMoveInPlanner(
+            selectedKeysCsv = "",
+            goal = SeedData.zeroSlateHouseGoal(),
+            paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                profileKey = "MONTGOMERY_BERKS_STD",
+                customBuyerTransferTaxPercent = 1.0,
+                homePrice = 425_000.0,
+                downPaymentPercent = 20.0,
+                annualInterestRatePercent = 6.38,
+                goal = SeedData.zeroSlateHouseGoal(),
+                verifiedDiamondHomeCash = 0.0,
+            ),
+            verifiedDiamondTotalLiquidCash = 0.0,
+        ),
+    val weeklyPulseAndRateWatchReport: com.geist.homekey.domain.WeeklyPulseAndRateWatchReport =
+        com.geist.homekey.domain.FlagshipV42Engine.evaluateWeeklyPulseAndTargetRateWatch(
+            allEligibleTransactions = emptyList(),
+            recurringBills = emptyList(),
+            dailySafeSpendAllowance = 0.0,
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
+            targetWatchRate30Yr = 5.85,
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -670,6 +731,46 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             detectedRecurringBills = detectedBills,
         )
 
+        val underwritingSeasonedReport = com.geist.homekey.domain.FlagshipV42Engine.evaluateUnderwritingSeasonedFunds(
+            allEligibleTransactions = eligibleTxs,
+            goal = effectiveGoal,
+            depositTagsJson = meta.settings["underwritingDepositTagsJson"],
+        )
+        val paOfferAndGapReport = com.geist.homekey.domain.FlagshipV42Engine.evaluatePaOfferAndAppraisalGap(
+            goal = effectiveGoal,
+            paClosingReport = paCountyClosingReport,
+            verifiedDiamondTotalLiquidCash = diamondScope.eligibleDiamondCashTotal,
+            requestedSellerAssistPercent = meta.settings["offerSellerAssistPct"]?.toDoubleOrNull() ?: 3.0,
+            underAskDiscountPercent = meta.settings["offerUnderAskDiscountPct"]?.toDoubleOrNull() ?: 2.0,
+            activeInterestRatePercent = mortgage.interestRatePercent,
+        )
+        val threePaycheckAndWindfallReport = com.geist.homekey.domain.FlagshipV42Engine.evaluateThreePaycheckAndWindfall(
+            allEligibleTransactions = eligibleTxs,
+            goal = effectiveGoal,
+            remainingCashToCloseGap = cash.remainingNeeded,
+            windfallCandidateAmount = meta.settings["windfallCandidateAmount"]?.toDoubleOrNull() ?: 1_500.0,
+            homeSweepPercent = meta.settings["windfallHomeSweepPct"]?.toIntOrNull() ?: 80,
+        )
+        val organizationTrendsAndCapsReport = com.geist.homekey.domain.FlagshipV42Engine.evaluateOrganizationTrendsAndCaps(
+            allTimeEntries = allTimeCheckbookReport.entries,
+            selectedMonthKey = session.selectedMonthKey,
+            organizationCapsJson = meta.settings["organizationMonthlyCapsJson"],
+        )
+        val dayOneMoveInReport = com.geist.homekey.domain.FlagshipV42Engine.evaluateDayOneMoveInPlanner(
+            selectedKeysCsv = meta.settings["moveInSelectedItemKeysCsv"],
+            goal = effectiveGoal,
+            paClosingReport = paCountyClosingReport,
+            verifiedDiamondTotalLiquidCash = diamondScope.eligibleDiamondCashTotal,
+        )
+        val weeklyPulseAndRateWatchReport = com.geist.homekey.domain.FlagshipV42Engine.evaluateWeeklyPulseAndTargetRateWatch(
+            allEligibleTransactions = eligibleTxs,
+            recurringBills = core.bills,
+            dailySafeSpendAllowance = budgetSummary.dailySafeAllowance,
+            goal = effectiveGoal,
+            activeMortgage = mortgage,
+            targetWatchRate30Yr = meta.settings["targetWatchRate30Yr"]?.toDoubleOrNull() ?: 5.85,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -727,6 +828,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             paCountyClosingReport = paCountyClosingReport,
             subscriptionCommandReport = subscriptionCommandReport,
             heatMapAndBalancerReport = heatMapAndBalancerReport,
+            underwritingSeasonedReport = underwritingSeasonedReport,
+            paOfferAndGapReport = paOfferAndGapReport,
+            threePaycheckAndWindfallReport = threePaycheckAndWindfallReport,
+            organizationTrendsAndCapsReport = organizationTrendsAndCapsReport,
+            dayOneMoveInReport = dayOneMoveInReport,
+            weeklyPulseAndRateWatchReport = weeklyPulseAndRateWatchReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -3573,6 +3680,113 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 .toMutableSet()
             if (recurringKey in current) current.remove(recurringKey) else current.add(recurringKey)
             dao.upsertSetting(AppSettingEntity("trimmedRecurringKeysCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.2.0 ACTIONS
+    // ========================================================================
+
+    fun setUnderwritingDepositTag(transactionId: String, tagKey: String) {
+        if (transactionId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV42Engine
+                .parseDepositTagsMap(dao.getSettingValue("underwritingDepositTagsJson"))
+                .toMutableMap()
+            current[transactionId] = tagKey
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "underwritingDepositTagsJson",
+                    com.geist.homekey.domain.FlagshipV42Engine.serializeDepositTagsMap(current),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateOfferStrategyParams(
+        sellerAssistPct: Double? = null,
+        underAskDiscountPct: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (sellerAssistPct != null) {
+                updates.add(AppSettingEntity("offerSellerAssistPct", sellerAssistPct.coerceIn(0.0, 9.0).toString()))
+            }
+            if (underAskDiscountPct != null) {
+                updates.add(AppSettingEntity("offerUnderAskDiscountPct", underAskDiscountPct.coerceIn(0.5, 15.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun toggleMoveInEquipmentItem(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("moveInSelectedItemKeysCsv")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (itemKey in current) current.remove(itemKey) else current.add(itemKey)
+            dao.upsertSetting(AppSettingEntity("moveInSelectedItemKeysCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setOrganizationMonthlyCap(organizationKey: String, capDollars: Double?) {
+        val cleanKey = organizationKey.trim().lowercase(java.util.Locale.US)
+        if (cleanKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV42Engine
+                .parseOrganizationCaps(dao.getSettingValue("organizationMonthlyCapsJson"))
+                .toMutableMap()
+            if (capDollars == null || capDollars <= 0.0) {
+                current.remove(cleanKey)
+                postBanner("Cleared monthly cap for ${organizationKey.trim()}.")
+            } else {
+                current[cleanKey] = capDollars
+                postBanner("Set ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(capDollars)}/mo cap for ${organizationKey.trim()}.")
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "organizationMonthlyCapsJson",
+                    com.geist.homekey.domain.FlagshipV42Engine.serializeOrganizationCaps(current),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateWindfallSplitter(
+        windfallAmount: Double? = null,
+        homeSweepPct: Int? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (windfallAmount != null) {
+                updates.add(AppSettingEntity("windfallCandidateAmount", windfallAmount.coerceAtLeast(0.0).toString()))
+            }
+            if (homeSweepPct != null) {
+                updates.add(AppSettingEntity("windfallHomeSweepPct", homeSweepPct.coerceIn(0, 100).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun setTargetWatchMortgageRate(targetRate30Yr: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity("targetWatchRate30Yr", targetRate30Yr.coerceIn(2.5, 10.5).toString())
+            )
             markDirtyAndSync()
         }
     }

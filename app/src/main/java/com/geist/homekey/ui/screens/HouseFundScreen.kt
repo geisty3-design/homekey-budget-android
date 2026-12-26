@@ -97,6 +97,7 @@ fun HouseFundScreen(
                 label = "Saved Homes",
                 badgeText = "${state.evaluatedProperties.size}",
             ),
+            com.geist.homekey.ui.components.SectionPillOption("offer", "Offer & Move-In"),
             com.geist.homekey.ui.components.SectionPillOption(
                 key = "closing",
                 label = "Closing Plan",
@@ -134,11 +135,35 @@ fun HouseFundScreen(
         }
 
         // ====================================================================
-        // SECTION: CLOSING PLAN (PA County Closing, PHFA Assistance & Checklist)
+        // SECTION: OFFER & MOVE-IN (PA Seller Assist, Appraisal Gap & Day-1 Gear)
+        // ====================================================================
+        if (homeSection == "offer") {
+            item {
+                com.geist.homekey.ui.components.PaOfferStrategyAndAppraisalGapCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.DayOneMoveInEquipmentPlannerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        // ====================================================================
+        // SECTION: CLOSING PLAN (PA County Closing, Seasoned Funds & Checklist)
         // ====================================================================
         if (homeSection == "closing") {
             item {
                 com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.UnderwritingSeasonedFundsShieldCard(
                     state = state,
                     viewModel = viewModel,
                 )
@@ -154,9 +179,6 @@ fun HouseFundScreen(
                     state = state,
                     viewModel = viewModel,
                 )
-            }
-            item {
-                com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
             }
         }
 

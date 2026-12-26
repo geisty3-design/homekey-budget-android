@@ -456,5 +456,13 @@ object SeedData {
         AppSettingEntity("paLocalityProfileKey", "MONTGOMERY_BERKS_STD"),
         AppSettingEntity("paCustomBuyerTransferTaxPct", "1.0"),
         AppSettingEntity("trimmedRecurringKeysCsv", ""),
+        AppSettingEntity("underwritingDepositTagsJson", "{}"),
+        AppSettingEntity("offerSellerAssistPct", "3.0"),
+        AppSettingEntity("offerUnderAskDiscountPct", "2.0"),
+        AppSettingEntity("moveInSelectedItemKeysCsv", ""),
+        AppSettingEntity("organizationMonthlyCapsJson", "{}"),
+        AppSettingEntity("windfallCandidateAmount", "1500"),
+        AppSettingEntity("windfallHomeSweepPct", "80"),
+        AppSettingEntity("targetWatchRate30Yr", "5.85"),
     )
 }

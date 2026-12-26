@@ -194,9 +194,16 @@ fun MortgageScreen(
         }
 
         // ====================================================================
-        // SECTION 1: CALCULATOR (28/36 DTI, Scenario Sliders & Loan Structure)
+        // SECTION 1: CALCULATOR (Rate Watch, 28/36 DTI, Sliders & Loan Summary)
         // ====================================================================
         if (mortgageSection == "CALCULATOR") {
+            item {
+                com.geist.homekey.ui.components.TargetMortgageRateWatchCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
