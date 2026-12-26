@@ -169,6 +169,12 @@ fun HouseFundScreen(
                 )
             }
             item {
+                com.geist.homekey.ui.components.EarnestMoneyAndWireShieldCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
                 com.geist.homekey.ui.components.InspectionNegotiationBuilderCard(
                     state = state,
                     viewModel = viewModel,

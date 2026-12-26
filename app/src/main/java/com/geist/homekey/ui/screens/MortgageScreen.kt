@@ -223,6 +223,12 @@ fun MortgageScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.LoanProgramShowdownCard(
+                    state = state,
+                )
+            }
+
+            item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth(),
@@ -471,11 +477,23 @@ fun MortgageScreen(
         }
 
         // ====================================================================
-        // SECTION 3: PA CLOSING & QUOTES (PA County Engine, Buydowns & Loan Estimate)
+        // SECTION 3: PA CLOSING & QUOTES (PA County, ROI, Rate-Lock & Quotes)
         // ====================================================================
         if (mortgageSection == "PA_CLOSING") {
             item {
                 com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.PointsVsDownVsHysaRoiCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.RateLockAndFloatDownPlannerCard(
                     state = state,
                     viewModel = viewModel,
                 )

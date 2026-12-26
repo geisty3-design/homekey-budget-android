@@ -475,6 +475,53 @@ data class HomeKeyUiState(
             allEligibleTransactions = emptyList(),
             goal = SeedData.zeroSlateHouseGoal(),
         ),
+    val loanProgramShowdownReport: com.geist.homekey.domain.LoanProgramShowdownReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluateLoanProgramShowdown(
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeHomePrice = 425_000.0,
+            activeDownPercent = 20.0,
+            activeRatePercent = 6.38,
+            activeTermYears = 30,
+            paClosingCostsDollars = 14_875.0,
+            verifiedDiamondHouseCash = 0.0,
+        ),
+    val underwritingRedFlagReport: com.geist.homekey.domain.UnderwritingRedFlagMonitorReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluateUnderwriting90DayRedFlagMonitor(
+            allAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+        ),
+    val earnestMoneyWireReport: com.geist.homekey.domain.EarnestMoneyAndWireShieldReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluateEarnestMoneyAndWireShield(
+            homePrice = 425_000.0,
+            emdPercent = 1.5,
+            totalCashToCloseNeeded = 109_875.0,
+            eligibleAccounts = emptyList(),
+            verifiedDiamondHouseCash = 0.0,
+            checkedWireKeysCsv = "",
+        ),
+    val marginalCapitalRoiReport: com.geist.homekey.domain.MarginalCapitalRoiReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluatePointsVsDownVsHysaRoi(
+            extraCapitalDollars = 5_000.0,
+            homePrice = 425_000.0,
+            currentDownPercent = 20.0,
+            baseInterestRatePercent = 6.38,
+            termYears = 30,
+            hysaApyPercent = 4.35,
+            pmiRatePercent = 0.55,
+        ),
+    val rateLockPlannerReport: com.geist.homekey.domain.RateLockPlannerReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluateRateLockAndFloatDownPlanner(
+            loanPrincipal = 340_000.0,
+            activeRatePercent = 6.38,
+            termYears = 30,
+            selectedWindowDays = 45,
+            lockStartDateIso = "",
+            plannedCloseDateIso = "",
+        ),
+    val underwritingDocTrackerReport: com.geist.homekey.domain.UnderwritingDocTrackerReport =
+        com.geist.homekey.domain.FlagshipV45Engine.evaluateUnderwritingDocStalenessTracker(
+            docStampsJson = "{}",
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -911,6 +958,53 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             goal = effectiveGoal,
         )
 
+        val loanProgramShowdownReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateLoanProgramShowdown(
+            goal = effectiveGoal,
+            activeHomePrice = mortgage.homePrice,
+            activeDownPercent = mortgage.downPaymentPercent,
+            activeRatePercent = mortgage.interestRatePercent,
+            activeTermYears = mortgage.termYears,
+            paClosingCostsDollars = paCountyClosingReport.totalPaClosingCostsAndPrepaids,
+            verifiedDiamondHouseCash = effectiveGoal.currentSavedAmount,
+        )
+        val accountsForRedFlags = if (diamondOnlyMode) {
+            meta.financialAccounts.filter { it.isDiamondAccount() || it.accountType == "CREDIT_CARD" || it.accountType == "LOAN" }
+        } else {
+            meta.financialAccounts
+        }
+        val underwritingRedFlagReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateUnderwriting90DayRedFlagMonitor(
+            allAccounts = accountsForRedFlags,
+            allEligibleTransactions = eligibleTxs,
+        )
+        val earnestMoneyWireReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateEarnestMoneyAndWireShield(
+            homePrice = mortgage.homePrice,
+            emdPercent = meta.settings["emdDepositPercent"]?.toDoubleOrNull() ?: 1.5,
+            totalCashToCloseNeeded = paCountyClosingReport.totalAllInPaCashToClose,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            verifiedDiamondHouseCash = effectiveGoal.currentSavedAmount,
+            checkedWireKeysCsv = meta.settings["emdWireShieldCheckedCsv"],
+        )
+        val marginalCapitalRoiReport = com.geist.homekey.domain.FlagshipV45Engine.evaluatePointsVsDownVsHysaRoi(
+            extraCapitalDollars = meta.settings["marginalRoiCapitalDollars"]?.toDoubleOrNull() ?: 5_000.0,
+            homePrice = mortgage.homePrice,
+            currentDownPercent = mortgage.downPaymentPercent,
+            baseInterestRatePercent = mortgage.interestRatePercent,
+            termYears = mortgage.termYears,
+            hysaApyPercent = hysaDailyInterestReport.effectiveApyPercent,
+            pmiRatePercent = effectiveGoal.pmiRatePercent,
+        )
+        val rateLockPlannerReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateRateLockAndFloatDownPlanner(
+            loanPrincipal = mortgage.loanPrincipal,
+            activeRatePercent = mortgage.interestRatePercent,
+            termYears = mortgage.termYears,
+            selectedWindowDays = meta.settings["rateLockWindowDays"]?.toIntOrNull() ?: 45,
+            lockStartDateIso = meta.settings["rateLockStartDateIso"],
+            plannedCloseDateIso = meta.settings["plannedHomeCloseDateIso"],
+        )
+        val underwritingDocTrackerReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateUnderwritingDocStalenessTracker(
+            docStampsJson = meta.settings["underwritingDocStampsJson"],
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -985,6 +1079,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             recurringBillAutoMatchReport = recurringBillAutoMatchReport,
             smartRefundReport = smartRefundReport,
             hysaDailyInterestReport = hysaDailyInterestReport,
+            loanProgramShowdownReport = loanProgramShowdownReport,
+            underwritingRedFlagReport = underwritingRedFlagReport,
+            earnestMoneyWireReport = earnestMoneyWireReport,
+            marginalCapitalRoiReport = marginalCapitalRoiReport,
+            rateLockPlannerReport = rateLockPlannerReport,
+            underwritingDocTrackerReport = underwritingDocTrackerReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -4174,6 +4274,88 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 AppSettingEntity(
                     "pendingRefundsJson",
                     com.geist.homekey.domain.FlagshipV44Engine.serializePendingRefunds(current),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.5.0 ACTIONS
+    // ========================================================================
+
+    fun setEmdDepositPercent(percent: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity("emdDepositPercent", percent.coerceIn(0.5, 10.0).toString())
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun toggleEmdWireShieldStep(stepKey: String) {
+        if (stepKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = dao.getSettingValue("emdWireShieldCheckedCsv")
+                .orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (stepKey in current) current.remove(stepKey) else current.add(stepKey)
+            dao.upsertSetting(AppSettingEntity("emdWireShieldCheckedCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setMarginalRoiCapitalDollars(dollars: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity("marginalRoiCapitalDollars", dollars.coerceIn(1_000.0, 100_000.0).toString())
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateRateLockPlannerParams(
+        windowDays: Int? = null,
+        lockStartDateIso: String? = null,
+        plannedCloseDateIso: String? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (windowDays != null && windowDays in listOf(30, 45, 60)) {
+                updates.add(AppSettingEntity("rateLockWindowDays", windowDays.toString()))
+            }
+            if (lockStartDateIso != null) {
+                updates.add(AppSettingEntity("rateLockStartDateIso", lockStartDateIso.trim()))
+            }
+            if (plannedCloseDateIso != null) {
+                updates.add(AppSettingEntity("plannedHomeCloseDateIso", plannedCloseDateIso.trim()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun toggleOrRefreshUnderwritingDoc(docKey: String, forceRefreshToday: Boolean = false) {
+        if (docKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV45Engine.parseUnderwritingDocStamps(
+                dao.getSettingValue("underwritingDocStampsJson")
+            ).toMutableMap()
+            val todayIso = LocalDate.now().toString()
+            if (forceRefreshToday || docKey !in current) {
+                current[docKey] = todayIso
+            } else {
+                current.remove(docKey)
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "underwritingDocStampsJson",
+                    com.geist.homekey.domain.FlagshipV45Engine.serializeUnderwritingDocStamps(current),
                 )
             )
             markDirtyAndSync()

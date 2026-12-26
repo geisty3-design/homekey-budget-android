@@ -896,9 +896,22 @@ fun StandingsAndAccountsScreen(
         }
 
         // ====================================================================
-        // SECTION 5: UNDERWRITING (60-Day Seasoned Funds & Pre-Approval Packet)
+        // SECTION 5: UNDERWRITING (90d Red Flags, Docs, Seasoned Funds & Packet)
         // ====================================================================
         if (overviewSection == "UNDERWRITING") {
+            item {
+                com.geist.homekey.ui.components.UnderwritingRedFlagMonitorCard(
+                    state = state,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.UnderwritingDocChecklistCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
             item {
                 com.geist.homekey.ui.components.UnderwritingSeasonedFundsShieldCard(
                     state = state,

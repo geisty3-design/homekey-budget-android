@@ -478,5 +478,11 @@ object SeedData {
         AppSettingEntity("pinnedBudgetSection", "CATEGORIES"),
         AppSettingEntity("pinnedHomeSection", "vault"),
         AppSettingEntity("pinnedMortgageSection", "CALCULATOR"),
+        AppSettingEntity("emdDepositPercent", "1.5"),
+        AppSettingEntity("emdWireShieldCheckedCsv", ""),
+        AppSettingEntity("marginalRoiCapitalDollars", "5000"),
+        AppSettingEntity("rateLockWindowDays", "45"),
+        AppSettingEntity("rateLockStartDateIso", ""),
+        AppSettingEntity("underwritingDocStampsJson", "{}"),
     )
 }
