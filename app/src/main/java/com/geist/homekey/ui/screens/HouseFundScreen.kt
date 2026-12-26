@@ -75,13 +75,27 @@ fun HouseFundScreen(
     onOpenQuickDeposit: () -> Unit,
 ) {
     var showEditGoalDialog by remember { mutableStateOf(false) }
-    var homeSection by remember { mutableStateOf("vault") }
+    val pinnedHome = state.settings["pinnedHomeSection"]
+    var homeSection by remember {
+        mutableStateOf(pinnedHome?.takeIf { it.isNotBlank() } ?: "vault")
+    }
+    var appliedInitialHomePin by remember { mutableStateOf(!pinnedHome.isNullOrBlank()) }
     val cash = state.cashToClose
     val timeline = state.baselineTimeline
+
+    androidx.compose.runtime.LaunchedEffect(pinnedHome) {
+        if (!appliedInitialHomePin && !pinnedHome.isNullOrBlank()) {
+            if (pinnedHome in setOf("vault", "shortlist", "offer", "closing", "faster")) {
+                homeSection = pinnedHome
+            }
+            appliedInitialHomePin = true
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(state.sharedListingDraft) {
         if (state.sharedListingDraft != null) {
             homeSection = "shortlist"
+            appliedInitialHomePin = true
         }
     }
 
@@ -107,6 +121,8 @@ fun HouseFundScreen(
         )
     }
 
+    val effectivePinnedHome = pinnedHome?.takeIf { it.isNotBlank() } ?: "vault"
+
     if (homeSection == "faster") {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -114,6 +130,10 @@ fun HouseFundScreen(
                     options = sectionOptions,
                     selectedKey = homeSection,
                     onSelect = { homeSection = it },
+                    pinnedKey = effectivePinnedHome,
+                    onPinDefault = { opt ->
+                        viewModel.pinDefaultSubSection("pinnedHomeSection", opt.key, "Home -> ${opt.label}")
+                    },
                 )
             }
             SimulatorScreen(state = state, viewModel = viewModel)
@@ -131,6 +151,10 @@ fun HouseFundScreen(
                 options = sectionOptions,
                 selectedKey = homeSection,
                 onSelect = { homeSection = it },
+                pinnedKey = effectivePinnedHome,
+                onPinDefault = { opt ->
+                    viewModel.pinDefaultSubSection("pinnedHomeSection", opt.key, "Home -> ${opt.label}")
+                },
             )
         }
 
@@ -376,6 +400,13 @@ fun HouseFundScreen(
                 com.geist.homekey.ui.components.VirtualBucketsCard(
                     state = state,
                     viewModel = viewModel,
+                )
+            }
+
+            // 1c. Diamond HYSA Daily Interest Accrual & Passive-Yield Meter
+            item {
+                com.geist.homekey.ui.components.HysaDailyInterestAccrualCard(
+                    state = state,
                 )
             }
 

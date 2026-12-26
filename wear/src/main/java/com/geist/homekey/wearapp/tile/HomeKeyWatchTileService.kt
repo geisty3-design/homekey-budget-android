@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 class HomeKeyWatchTileService : TileService() {
 
-    private val resourcesVersion = "homekey_tile_v210"
+    private val resourcesVersion = "homekey_tile_v440"
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<Tile> {
         WatchStoreAndClient.ensureLoaded(applicationContext)
@@ -94,12 +94,25 @@ class HomeKeyWatchTileService : TileService() {
         val forestCard = 0xFF132C21.toInt()
         val slateCard = 0xFF1D2B24.toInt()
         val emerald = 0xFF52B788.toInt()
+        val coral = 0xFFF87171.toInt()
         val white = 0xFFF4F7F5.toInt()
         val muted = 0xFFA6B8AE.toInt()
 
         val homePct = snap.homeProgressPct.roundToInt().coerceIn(0, 100)
-        val checkingLabel = "CHK ${WatchDiamondSnapshot.fmtWhole(snap.checkingBalance)}"
-        val subLine = "Left ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/d · Home $homePct%"
+        val effChecking = if (snap.hasSyncedOnce) snap.trueAvailableChecking else snap.checkingBalance
+        val topCapsuleText = if (snap.noSpendStreakDays >= 2) {
+            "HOMEKEY · ${snap.noSpendStreakDays}d STREAK"
+        } else {
+            "HOMEKEY · DIAMOND"
+        }
+        val checkingLabel = "CHK ${WatchDiamondSnapshot.fmtWhole(effChecking)} · 30d ${WatchDiamondSnapshot.fmtWhole(snap.lowestBalance30d)}"
+        val pulseLine = "7d ${WatchDiamondSnapshot.fmtWhole(snap.sevenDaySpent)} · ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/d · Home $homePct%"
+        val billLine = if (snap.nextBillLabel.isNotBlank()) {
+            "Next: ${snap.nextBillLabel.take(24)}"
+        } else {
+            "Tap to sync Pixel"
+        }
+        val lowIsTight = snap.hasSyncedOnce && snap.lowestBalance30d < 250.0
 
         return Box.Builder()
             .setModifiers(
@@ -107,10 +120,10 @@ class HomeKeyWatchTileService : TileService() {
                     .setBackground(Background.Builder().setColor(argb(0xFF000000.toInt())).build())
                     .setPadding(
                         Padding.Builder()
-                            .setStart(dp(16f))
-                            .setEnd(dp(16f))
-                            .setTop(dp(18f))
-                            .setBottom(dp(18f))
+                            .setStart(dp(14f))
+                            .setEnd(dp(14f))
+                            .setTop(dp(15f))
+                            .setBottom(dp(15f))
                             .build()
                     )
                     .build()
@@ -143,7 +156,7 @@ class HomeKeyWatchTileService : TileService() {
                             )
                             .addContent(
                                 Text.Builder()
-                                    .setText("HOMEKEY · DIAMOND")
+                                    .setText(topCapsuleText)
                                     .setFontStyle(
                                         FontStyle.Builder()
                                             .setSize(sp(10f))
@@ -155,7 +168,7 @@ class HomeKeyWatchTileService : TileService() {
                             )
                             .build()
                     )
-                    .addContent(Spacer.Builder().setHeight(dp(8f)).build())
+                    .addContent(Spacer.Builder().setHeight(dp(6f)).build())
                     .addContent(
                         Box.Builder()
                             .setModifiers(
@@ -164,15 +177,15 @@ class HomeKeyWatchTileService : TileService() {
                                     .setBackground(
                                         Background.Builder()
                                             .setColor(argb(forestCard))
-                                            .setCorner(Corner.Builder().setRadius(dp(20f)).build())
+                                            .setCorner(Corner.Builder().setRadius(dp(18f)).build())
                                             .build()
                                     )
                                     .setPadding(
                                         Padding.Builder()
-                                            .setStart(dp(14f))
-                                            .setEnd(dp(14f))
-                                            .setTop(dp(9f))
-                                            .setBottom(dp(9f))
+                                            .setStart(dp(12f))
+                                            .setEnd(dp(12f))
+                                            .setTop(dp(8f))
+                                            .setBottom(dp(8f))
                                             .build()
                                     )
                                     .build()
@@ -186,9 +199,9 @@ class HomeKeyWatchTileService : TileService() {
                                             .setMaxLines(1)
                                             .setFontStyle(
                                                 FontStyle.Builder()
-                                                    .setSize(sp(15f))
+                                                    .setSize(sp(13.5f))
                                                     .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD)
-                                                    .setColor(argb(white))
+                                                    .setColor(argb(if (lowIsTight) coral else white))
                                                     .build()
                                             )
                                             .build()
@@ -196,12 +209,25 @@ class HomeKeyWatchTileService : TileService() {
                                     .addContent(Spacer.Builder().setHeight(dp(2f)).build())
                                     .addContent(
                                         Text.Builder()
-                                            .setText(subLine)
+                                            .setText(pulseLine)
                                             .setMaxLines(1)
                                             .setFontStyle(
                                                 FontStyle.Builder()
-                                                    .setSize(sp(11f))
+                                                    .setSize(sp(10.5f))
                                                     .setColor(argb(if (snap.leftToSpendPerDay >= 0) emerald else muted))
+                                                    .build()
+                                            )
+                                            .build()
+                                    )
+                                    .addContent(Spacer.Builder().setHeight(dp(2f)).build())
+                                    .addContent(
+                                        Text.Builder()
+                                            .setText(billLine)
+                                            .setMaxLines(1)
+                                            .setFontStyle(
+                                                FontStyle.Builder()
+                                                    .setSize(sp(10f))
+                                                    .setColor(argb(gold))
                                                     .build()
                                             )
                                             .build()
@@ -210,10 +236,46 @@ class HomeKeyWatchTileService : TileService() {
                             )
                             .build()
                     )
-                    .addContent(Spacer.Builder().setHeight(dp(8f)).build())
+                    .addContent(Spacer.Builder().setHeight(dp(6f)).build())
                     .addContent(
                         Row.Builder()
                             .setWidth(wrap())
+                            .addContent(
+                                Box.Builder()
+                                    .setModifiers(
+                                        Modifiers.Builder()
+                                            .setClickable(launchAppClickable("tile_spend_check", "open_spend_check"))
+                                            .setBackground(
+                                                Background.Builder()
+                                                    .setColor(argb(slateCard))
+                                                    .setCorner(Corner.Builder().setRadius(dp(99f)).build())
+                                                    .build()
+                                            )
+                                            .setPadding(
+                                                Padding.Builder()
+                                                    .setStart(dp(10f))
+                                                    .setEnd(dp(10f))
+                                                    .setTop(dp(5f))
+                                                    .setBottom(dp(5f))
+                                                    .build()
+                                            )
+                                            .build()
+                                    )
+                                    .addContent(
+                                        Text.Builder()
+                                            .setText("Can I Buy?")
+                                            .setFontStyle(
+                                                FontStyle.Builder()
+                                                    .setSize(sp(10.5f))
+                                                    .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD)
+                                                    .setColor(argb(white))
+                                                    .build()
+                                            )
+                                            .build()
+                                    )
+                                    .build()
+                            )
+                            .addContent(Spacer.Builder().setWidth(dp(6f)).build())
                             .addContent(
                                 Box.Builder()
                                     .setModifiers(
@@ -227,10 +289,10 @@ class HomeKeyWatchTileService : TileService() {
                                             )
                                             .setPadding(
                                                 Padding.Builder()
-                                                    .setStart(dp(11f))
-                                                    .setEnd(dp(11f))
-                                                    .setTop(dp(6f))
-                                                    .setBottom(dp(6f))
+                                                    .setStart(dp(10f))
+                                                    .setEnd(dp(10f))
+                                                    .setTop(dp(5f))
+                                                    .setBottom(dp(5f))
                                                     .build()
                                             )
                                             .build()
@@ -240,45 +302,9 @@ class HomeKeyWatchTileService : TileService() {
                                             .setText("+$100 Home")
                                             .setFontStyle(
                                                 FontStyle.Builder()
-                                                    .setSize(sp(11f))
+                                                    .setSize(sp(10.5f))
                                                     .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD)
                                                     .setColor(argb(darkInk))
-                                                    .build()
-                                            )
-                                            .build()
-                                    )
-                                    .build()
-                            )
-                            .addContent(Spacer.Builder().setWidth(dp(6f)).build())
-                            .addContent(
-                                Box.Builder()
-                                    .setModifiers(
-                                        Modifiers.Builder()
-                                            .setClickable(launchAppClickable("tile_open_log"))
-                                            .setBackground(
-                                                Background.Builder()
-                                                    .setColor(argb(slateCard))
-                                                    .setCorner(Corner.Builder().setRadius(dp(99f)).build())
-                                                    .build()
-                                            )
-                                            .setPadding(
-                                                Padding.Builder()
-                                                    .setStart(dp(11f))
-                                                    .setEnd(dp(11f))
-                                                    .setTop(dp(6f))
-                                                    .setBottom(dp(6f))
-                                                    .build()
-                                            )
-                                            .build()
-                                    )
-                                    .addContent(
-                                        Text.Builder()
-                                            .setText("+ Spend")
-                                            .setFontStyle(
-                                                FontStyle.Builder()
-                                                    .setSize(sp(11f))
-                                                    .setWeight(LayoutElementBuilders.FONT_WEIGHT_BOLD)
-                                                    .setColor(argb(white))
                                                     .build()
                                             )
                                             .build()

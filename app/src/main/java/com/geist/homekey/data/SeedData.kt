@@ -472,5 +472,11 @@ object SeedData {
         AppSettingEntity("refiEstimatedClosingCosts", "3800"),
         AppSettingEntity("inspectionSelectedKeysCsv", ""),
         AppSettingEntity("paHomesteadExclusionTaxDollars", "340"),
+        AppSettingEntity("pendingRefundsJson", "[]"),
+        AppSettingEntity("pinnedOverviewSection", "SNAPSHOT"),
+        AppSettingEntity("pinnedCheckbookSection", "LEDGER"),
+        AppSettingEntity("pinnedBudgetSection", "CATEGORIES"),
+        AppSettingEntity("pinnedHomeSection", "vault"),
+        AppSettingEntity("pinnedMortgageSection", "CALCULATOR"),
     )
 }

@@ -1,9 +1,11 @@
 package com.geist.homekey.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Card
@@ -70,12 +73,16 @@ data class SectionPillOption(
 /**
  * Clean, modern capsule sub-section switcher used across all 5 tabs so each screen
  * shows only 2-4 focused cards per view instead of a cluttered long vertical wall.
+ * Supports long-pressing any sub-section pill to pin it as that tab's default opening view.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ScreenSectionPillBar(
     options: List<SectionPillOption>,
     selectedKey: String,
     onSelect: (String) -> Unit,
+    pinnedKey: String? = null,
+    onPinDefault: ((SectionPillOption) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -93,6 +100,7 @@ fun ScreenSectionPillBar(
         ) {
             options.forEach { opt ->
                 val isSelected = opt.key == selectedKey
+                val isPinned = pinnedKey != null && opt.key == pinnedKey
                 val shape = RoundedCornerShape(13.dp)
                 Box(
                     modifier = Modifier
@@ -106,13 +114,29 @@ fun ScreenSectionPillBar(
                                 Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
                             }
                         )
-                        .clickable { onSelect(opt.key) }
+                        .combinedClickable(
+                            onClick = { onSelect(opt.key) },
+                            onLongClick = if (onPinDefault != null) {
+                                {
+                                    onSelect(opt.key)
+                                    onPinDefault(opt)
+                                }
+                            } else null,
+                        )
                         .padding(horizontal = 13.dp, vertical = 8.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
+                        if (isPinned) {
+                            Icon(
+                                imageVector = Icons.Outlined.PushPin,
+                                contentDescription = "Pinned default view",
+                                tint = if (isSelected) Brass400 else Emerald500,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                         Text(
                             text = opt.label,
                             style = MaterialTheme.typography.labelLarge,

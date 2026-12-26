@@ -110,12 +110,26 @@ fun StandingsAndAccountsScreen(
     var showImportStatementDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<FinancialAccountEntity?>(null) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
-    var overviewSection by remember { mutableStateOf("SNAPSHOT") }
+    val pinnedOverview = state.settings["pinnedOverviewSection"]
+    var overviewSection by remember {
+        mutableStateOf(pinnedOverview?.takeIf { it.isNotBlank() } ?: "SNAPSHOT")
+    }
+    var appliedInitialOverviewPin by remember { mutableStateOf(!pinnedOverview.isNullOrBlank()) }
+
+    androidx.compose.runtime.LaunchedEffect(pinnedOverview) {
+        if (!appliedInitialOverviewPin && !pinnedOverview.isNullOrBlank()) {
+            if (pinnedOverview in setOf("SNAPSHOT", "GUARDRAILS", "ORGANIZATIONS", "UNDERWRITING", "TOOLS")) {
+                overviewSection = pinnedOverview
+            }
+            appliedInitialOverviewPin = true
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
         if (req in setOf("SNAPSHOT", "GUARDRAILS", "ORGANIZATIONS", "UNDERWRITING", "TOOLS")) {
             overviewSection = req!!
+            appliedInitialOverviewPin = true
             viewModel.consumeRequestedSection()
         }
     }
@@ -290,6 +304,7 @@ fun StandingsAndAccountsScreen(
 
         // Clean Sub-Section Pill Switcher (keeps each view to 2-4 focused cards)
         item {
+            val effectivePinnedOverview = pinnedOverview?.takeIf { it.isNotBlank() } ?: "SNAPSHOT"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption("SNAPSHOT", "Snapshot"),
@@ -304,6 +319,10 @@ fun StandingsAndAccountsScreen(
                 ),
                 selectedKey = overviewSection,
                 onSelect = { overviewSection = it },
+                pinnedKey = effectivePinnedOverview,
+                onPinDefault = { opt ->
+                    viewModel.pinDefaultSubSection("pinnedOverviewSection", opt.key, "Overview -> ${opt.label}")
+                },
             )
         }
 

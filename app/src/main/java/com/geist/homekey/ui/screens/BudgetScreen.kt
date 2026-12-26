@@ -74,12 +74,26 @@ fun BudgetScreen(
     var editingCategory by remember { mutableStateOf<BudgetCategoryEntity?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showAddBillDialog by remember { mutableStateOf(false) }
-    var budgetSection by remember { mutableStateOf("CATEGORIES") }
+    val pinnedBudget = state.settings["pinnedBudgetSection"]
+    var budgetSection by remember {
+        mutableStateOf(pinnedBudget?.takeIf { it.isNotBlank() } ?: "CATEGORIES")
+    }
+    var appliedInitialBudgetPin by remember { mutableStateOf(!pinnedBudget.isNullOrBlank()) }
+
+    androidx.compose.runtime.LaunchedEffect(pinnedBudget) {
+        if (!appliedInitialBudgetPin && !pinnedBudget.isNullOrBlank()) {
+            if (pinnedBudget in setOf("CATEGORIES", "BILLS", "PAYDAY", "ACTIVITY")) {
+                budgetSection = pinnedBudget
+            }
+            appliedInitialBudgetPin = true
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
         if (req in setOf("CATEGORIES", "BILLS", "PAYDAY", "ACTIVITY")) {
             budgetSection = req!!
+            appliedInitialBudgetPin = true
             viewModel.consumeRequestedSection()
         }
     }
@@ -298,6 +312,7 @@ fun BudgetScreen(
 
         // Clean Sub-Section Pill Switcher
         item {
+            val effectivePinnedBudget = pinnedBudget?.takeIf { it.isNotBlank() } ?: "CATEGORIES"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption(
@@ -322,6 +337,10 @@ fun BudgetScreen(
                 ),
                 selectedKey = budgetSection,
                 onSelect = { budgetSection = it },
+                pinnedKey = effectivePinnedBudget,
+                onPinDefault = { opt ->
+                    viewModel.pinDefaultSubSection("pinnedBudgetSection", opt.key, "Budget -> ${opt.label}")
+                },
             )
         }
 
@@ -414,6 +433,13 @@ fun BudgetScreen(
         // SECTION 2: BILLS & SUBSCRIPTIONS
         // ====================================================================
         if (budgetSection == "BILLS") {
+            item {
+                com.geist.homekey.ui.components.RecurringBillAutoMatcherCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
             item {
                 com.geist.homekey.ui.components.SubscriptionCommandCenterCard(
                     state = state,
@@ -533,6 +559,12 @@ fun BudgetScreen(
         // SECTION 3: PAYDAY & SINKING FUNDS
         // ====================================================================
         if (budgetSection == "PAYDAY") {
+            item {
+                com.geist.homekey.ui.components.PayPeriodEnvelopeSlicerCard(
+                    state = state,
+                )
+            }
+
             item {
                 com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard(
                     state = state,

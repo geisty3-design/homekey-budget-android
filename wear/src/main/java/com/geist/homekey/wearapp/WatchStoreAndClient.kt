@@ -30,6 +30,9 @@ data class WristPurchaseSafetyVerdict(
 
 data class WatchDiamondSnapshot(
     val checkingBalance: Double = 0.0,
+    val trueAvailableChecking: Double = 0.0,
+    val sevenDaySpent: Double = 0.0,
+    val noSpendStreakDays: Int = 0,
     val totalDiamondCash: Double = 0.0,
     val spendableCash: Double = 0.0,
     val leftToSpendPerDay: Double = 0.0,
@@ -219,6 +222,9 @@ object WatchStoreAndClient {
         snap.upcomingBillsLines.forEach { billsArr.put(it) }
         val json = JSONObject()
             .put("checkingBalance", snap.checkingBalance)
+            .put("trueAvailableChecking", snap.trueAvailableChecking)
+            .put("sevenDaySpent", snap.sevenDaySpent)
+            .put("noSpendStreakDays", snap.noSpendStreakDays)
             .put("totalDiamondCash", snap.totalDiamondCash)
             .put("spendableCash", snap.spendableCash)
             .put("leftToSpendPerDay", snap.leftToSpendPerDay)
@@ -276,6 +282,9 @@ object WatchStoreAndClient {
         }
         return WatchDiamondSnapshot(
             checkingBalance = chk,
+            trueAvailableChecking = obj.optDouble("trueAvailableChecking", chk),
+            sevenDaySpent = obj.optDouble("sevenDaySpent", 0.0),
+            noSpendStreakDays = obj.optInt("noSpendStreakDays", 0),
             totalDiamondCash = obj.optDouble("totalDiamondCash", 0.0),
             spendableCash = spendable,
             leftToSpendPerDay = obj.optDouble("leftToSpendPerDay", 0.0),

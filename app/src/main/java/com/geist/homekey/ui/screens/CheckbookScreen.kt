@@ -93,12 +93,26 @@ fun CheckbookScreen(
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
-    var checkbookSection by remember { mutableStateOf("LEDGER") }
+    val pinnedCheckbook = state.settings["pinnedCheckbookSection"]
+    var checkbookSection by remember {
+        mutableStateOf(pinnedCheckbook?.takeIf { it.isNotBlank() } ?: "LEDGER")
+    }
+    var appliedInitialCheckbookPin by remember { mutableStateOf(!pinnedCheckbook.isNullOrBlank()) }
+
+    androidx.compose.runtime.LaunchedEffect(pinnedCheckbook) {
+        if (!appliedInitialCheckbookPin && !pinnedCheckbook.isNullOrBlank()) {
+            if (pinnedCheckbook in setOf("LEDGER", "ORGANIZATIONS", "RADAR")) {
+                checkbookSection = pinnedCheckbook
+            }
+            appliedInitialCheckbookPin = true
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
         if (req in setOf("LEDGER", "ORGANIZATIONS", "RADAR")) {
             checkbookSection = req!!
+            appliedInitialCheckbookPin = true
             viewModel.consumeRequestedSection()
         }
     }
@@ -220,6 +234,7 @@ fun CheckbookScreen(
 
         // Clean Sub-Section Pill Switcher
         item {
+            val effectivePinnedCheckbook = pinnedCheckbook?.takeIf { it.isNotBlank() } ?: "LEDGER"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption(
@@ -239,13 +254,31 @@ fun CheckbookScreen(
                 ),
                 selectedKey = checkbookSection,
                 onSelect = { checkbookSection = it },
+                pinnedKey = effectivePinnedCheckbook,
+                onPinDefault = { opt ->
+                    viewModel.pinDefaultSubSection("pinnedCheckbookSection", opt.key, "Checkbook -> ${opt.label}")
+                },
             )
         }
 
         // ====================================================================
-        // SECTION 1: LEDGER (Quick Actions + Search/Filter + Running Balance)
+        // SECTION 1: LEDGER (Float Shield, Refunds, Quick Actions & Register)
         // ====================================================================
         if (checkbookSection == "LEDGER") {
+            item {
+                com.geist.homekey.ui.components.PendingFloatShieldCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.SmartRefundAndReimbursementCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(

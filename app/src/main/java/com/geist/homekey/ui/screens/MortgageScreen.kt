@@ -66,7 +66,20 @@ fun MortgageScreen(
     val m = state.mortgageBreakdown
     val play = state.mortgagePlayground
     var showFinancialProfileDialog by remember { mutableStateOf(false) }
-    var mortgageSection by remember { mutableStateOf("CALCULATOR") }
+    val pinnedMortgage = state.settings["pinnedMortgageSection"]
+    var mortgageSection by remember {
+        mutableStateOf(pinnedMortgage?.takeIf { it.isNotBlank() } ?: "CALCULATOR")
+    }
+    var appliedInitialMortgagePin by remember { mutableStateOf(!pinnedMortgage.isNullOrBlank()) }
+
+    androidx.compose.runtime.LaunchedEffect(pinnedMortgage) {
+        if (!appliedInitialMortgagePin && !pinnedMortgage.isNullOrBlank()) {
+            if (pinnedMortgage in setOf("CALCULATOR", "AFTER_KEYS", "PA_CLOSING", "CREDIT_PAYOFF")) {
+                mortgageSection = pinnedMortgage
+            }
+            appliedInitialMortgagePin = true
+        }
+    }
 
     val verdictColor = when (m.verdict) {
         AffordabilityVerdict.COMFORTABLE -> Emerald500
@@ -181,6 +194,7 @@ fun MortgageScreen(
 
         // Clean Sub-Section Pill Switcher
         item {
+            val effectivePinnedMortgage = pinnedMortgage?.takeIf { it.isNotBlank() } ?: "CALCULATOR"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption("CALCULATOR", "Calculator"),
@@ -190,6 +204,10 @@ fun MortgageScreen(
                 ),
                 selectedKey = mortgageSection,
                 onSelect = { mortgageSection = it },
+                pinnedKey = effectivePinnedMortgage,
+                onPinDefault = { opt ->
+                    viewModel.pinDefaultSubSection("pinnedMortgageSection", opt.key, "Mortgage -> ${opt.label}")
+                },
             )
         }
 

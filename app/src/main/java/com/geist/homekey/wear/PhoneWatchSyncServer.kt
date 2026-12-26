@@ -304,9 +304,27 @@ object PhoneWatchSyncServer {
         val upcomingTop3Arr = org.json.JSONArray()
         findTopUpcomingBillLabels(bills, today, limit = 3).forEach { upcomingTop3Arr.put(it) }
 
+        val sevenDayFloor = today.minusDays(6).toString()
+        val sevenDaySpent = allEligibleTxs
+            .filter { it.type == "EXPENSE" && it.dateIso >= sevenDayFloor && it.dateIso <= today.toString() }
+            .sumOf { it.amount }
+        val streakReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateNoSpendStreakAndChallenge(
+            allEligibleTransactions = allEligibleTxs,
+            categories = categories,
+            today = today,
+        )
+        val floatReport = com.geist.homekey.domain.FlagshipV44Engine.evaluatePendingFloatShield(
+            eligibleAccounts = scope.eligibleAccounts,
+            allEligibleTransactions = allEligibleTxs,
+            today = today,
+        )
+
         return JSONObject()
             .put("ok", true)
             .put("checkingBalance", checkbook.currentCheckingBalance)
+            .put("trueAvailableChecking", floatReport.trueAvailableCheckingAfterFloat)
+            .put("sevenDaySpent", sevenDaySpent)
+            .put("noSpendStreakDays", streakReport.currentStreakDays)
             .put("totalDiamondCash", buckets.totalRealDiamondCash)
             .put("spendableCash", buckets.spendableUnallocatedCash)
             .put("leftToSpendPerDay", budgetSummary.dailySafeAllowance)

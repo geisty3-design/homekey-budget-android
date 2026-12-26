@@ -440,6 +440,41 @@ data class HomeKeyUiState(
             activeMortgage = HomeSavingsCalculator.computeMortgageAndAffordability(SeedData.zeroSlateHouseGoal()),
             annualHomesteadReductionDollars = 340.0,
         ),
+    val pendingFloatReport: com.geist.homekey.domain.PendingFloatShieldReport =
+        com.geist.homekey.domain.FlagshipV44Engine.evaluatePendingFloatShield(
+            eligibleAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+        ),
+    val payPeriodSlicerReport: com.geist.homekey.domain.PayPeriodEnvelopeSlicerReport =
+        com.geist.homekey.domain.FlagshipV44Engine.evaluatePayPeriodEnvelopeSlicer(
+            monthlyBudget = HomeSavingsCalculator.computeMonthlyBudgetSummary(
+                monthKey = YearMonth.now().toString(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                categories = emptyList(),
+                monthTransactions = emptyList(),
+            ),
+            allEligibleTransactions = emptyList(),
+        ),
+    val recurringBillAutoMatchReport: com.geist.homekey.domain.RecurringBillAutoMatchReport =
+        com.geist.homekey.domain.FlagshipV44Engine.evaluateRecurringBillAutoMatcher(
+            selectedMonthKey = YearMonth.now().toString(),
+            recurringBills = emptyList(),
+            monthTransactions = emptyList(),
+        ),
+    val smartRefundReport: com.geist.homekey.domain.SmartRefundTrackerReport =
+        com.geist.homekey.domain.FlagshipV44Engine.evaluateSmartRefundTracker(
+            items = emptyList(),
+            allEligibleTransactions = emptyList(),
+            rawMonthSpentDollars = 0.0,
+        ),
+    val hysaDailyInterestReport: com.geist.homekey.domain.HysaDailyInterestReport =
+        com.geist.homekey.domain.FlagshipV44Engine.evaluateHysaDailyInterestMeter(
+            verifiedDiamondHouseCash = 0.0,
+            eligibleAccounts = emptyList(),
+            houseDeposits = emptyList(),
+            allEligibleTransactions = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -847,6 +882,35 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             annualHomesteadReductionDollars = meta.settings["paHomesteadExclusionTaxDollars"]?.toDoubleOrNull() ?: 340.0,
         )
 
+        val pendingFloatReport = com.geist.homekey.domain.FlagshipV44Engine.evaluatePendingFloatShield(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            allEligibleTransactions = eligibleTxs,
+        )
+        val payPeriodSlicerReport = com.geist.homekey.domain.FlagshipV44Engine.evaluatePayPeriodEnvelopeSlicer(
+            monthlyBudget = budgetSummary,
+            allEligibleTransactions = eligibleTxs,
+        )
+        val recurringBillAutoMatchReport = com.geist.homekey.domain.FlagshipV44Engine.evaluateRecurringBillAutoMatcher(
+            selectedMonthKey = session.selectedMonthKey,
+            recurringBills = core.bills,
+            monthTransactions = monthTxs,
+        )
+        val pendingRefundItems = com.geist.homekey.domain.FlagshipV44Engine.parsePendingRefunds(
+            meta.settings["pendingRefundsJson"]
+        )
+        val smartRefundReport = com.geist.homekey.domain.FlagshipV44Engine.evaluateSmartRefundTracker(
+            items = pendingRefundItems,
+            allEligibleTransactions = eligibleTxs,
+            rawMonthSpentDollars = budgetSummary.totalSpentExpenses,
+        )
+        val hysaDailyInterestReport = com.geist.homekey.domain.FlagshipV44Engine.evaluateHysaDailyInterestMeter(
+            verifiedDiamondHouseCash = effectiveGoal.currentSavedAmount,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            houseDeposits = core.deposits,
+            allEligibleTransactions = eligibleTxs,
+            goal = effectiveGoal,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -916,6 +980,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             inspectionNegotiationReport = inspectionNegotiationReport,
             noSpendStreakReport = noSpendStreakReport,
             paHomesteadAndEscrowReport = paHomesteadAndEscrowReport,
+            pendingFloatReport = pendingFloatReport,
+            payPeriodSlicerReport = payPeriodSlicerReport,
+            recurringBillAutoMatchReport = recurringBillAutoMatchReport,
+            smartRefundReport = smartRefundReport,
+            hysaDailyInterestReport = hysaDailyInterestReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -3970,6 +4039,142 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             dao.upsertSetting(
                 AppSettingEntity("paHomesteadExclusionTaxDollars", annualDollars.coerceIn(0.0, 1_500.0).toString())
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.4.0 ACTIONS
+    // ========================================================================
+
+    fun pinDefaultSubSection(settingKey: String, sectionKey: String, displayLabel: String) {
+        if (settingKey.isBlank() || sectionKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity(settingKey, sectionKey))
+            markDirtyAndSync()
+            postBanner("Pinned '$displayLabel' as default opening view.")
+        }
+    }
+
+    fun markTransactionClearedNow(transactionId: String) {
+        if (transactionId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = dao.getAllTransactions().firstOrNull { it.id == transactionId } ?: return@launch
+            dao.upsertTransaction(
+                existing.copy(
+                    isCleared = true,
+                    pendingCloudSync = true,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Marked '${existing.title}' as cleared.")
+        }
+    }
+
+    fun markAllPendingFloatCleared() {
+        val ids = uiState.value.pendingFloatReport.unclearedItems.map { it.transactionId }.toSet()
+        if (ids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val toUpdate = dao.getAllTransactions()
+                .filter { it.id in ids && !it.isCleared }
+                .map { it.copy(isCleared = true, pendingCloudSync = true, updatedAt = now) }
+            if (toUpdate.isNotEmpty()) {
+                dao.upsertTransactions(toUpdate)
+                markDirtyAndSync()
+                postBanner("Marked ${toUpdate.size} pending item(s) as cleared.")
+            }
+        }
+    }
+
+    fun autoMarkMatchedBillsPaidForSelectedMonth() {
+        val report = uiState.value.recurringBillAutoMatchReport
+        val monthKey = report.selectedMonthKey
+        val billIds = report.matchedBills
+            .filter { !it.alreadyMarkedPaid }
+            .map { it.billId }
+            .toSet()
+        if (billIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val toUpdate = dao.getAllRecurringBills()
+                .filter { it.id in billIds }
+                .map { it.copy(lastPaidMonthKey = monthKey, updatedAt = now) }
+            if (toUpdate.isNotEmpty()) {
+                dao.upsertRecurringBills(toUpdate)
+                markDirtyAndSync()
+                postBanner("Auto-marked ${toUpdate.size} matched bill(s) paid for $monthKey.")
+            }
+        }
+    }
+
+    fun addPendingRefundItem(
+        title: String,
+        expectedAmount: Double,
+        kind: String,
+        linkedTransactionId: String = "",
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || expectedAmount <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV44Engine.parsePendingRefunds(
+                dao.getSettingValue("pendingRefundsJson")
+            ).toMutableList()
+            current.add(
+                0,
+                com.geist.homekey.domain.PendingRefundItem(
+                    id = "ref_${UUID.randomUUID().toString().take(8)}",
+                    linkedTransactionId = linkedTransactionId,
+                    title = cleanTitle,
+                    expectedAmount = expectedAmount,
+                    taggedDateIso = LocalDate.now().toString(),
+                    kind = kind.ifBlank { "STORE_RETURN" },
+                    status = "AWAITING",
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "pendingRefundsJson",
+                    com.geist.homekey.domain.FlagshipV44Engine.serializePendingRefunds(current),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Tracking expected $${expectedAmount.toInt()} refund/reimbursement for '$cleanTitle'.")
+        }
+    }
+
+    fun markPendingRefundCredited(refundId: String) {
+        if (refundId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV44Engine.parsePendingRefunds(
+                dao.getSettingValue("pendingRefundsJson")
+            ).map { item ->
+                if (item.id == refundId) item.copy(status = "CREDITED") else item
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "pendingRefundsJson",
+                    com.geist.homekey.domain.FlagshipV44Engine.serializePendingRefunds(current),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Marked refund/reimbursement as credited!")
+        }
+    }
+
+    fun deletePendingRefundItem(refundId: String) {
+        if (refundId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV44Engine.parsePendingRefunds(
+                dao.getSettingValue("pendingRefundsJson")
+            ).filterNot { it.id == refundId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "pendingRefundsJson",
+                    com.geist.homekey.domain.FlagshipV44Engine.serializePendingRefunds(current),
+                )
             )
             markDirtyAndSync()
         }

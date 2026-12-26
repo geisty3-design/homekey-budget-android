@@ -187,16 +187,22 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
         }
     }
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
     LaunchedEffect(Unit) {
         if (initialTileAction == "quick_set_aside") {
             triggerQuickCommand("LOG_SET_ASIDE", "Watch Home Set-Aside", 100.0, "house_fund")
         } else {
             triggerSync()
+            if (initialTileAction == "open_spend_check") {
+                runCatching { listState.scrollToItem(3) }
+            }
         }
         checkWatchUpdate(silent = true)
     }
 
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 26.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
