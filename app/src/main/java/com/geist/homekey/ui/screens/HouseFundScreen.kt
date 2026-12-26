@@ -195,11 +195,17 @@ fun HouseFundScreen(
         }
 
         // ====================================================================
-        // SECTION: CLOSING PLAN (PA County Closing, Seasoned Funds & Checklist)
+        // SECTION: CLOSING PLAN (PA County Closing, CLR Appeal, Seasoned & Checklist)
         // ====================================================================
         if (homeSection == "closing") {
             item {
                 com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.PaClrSchoolTaxAppealCard(
                     state = state,
                     viewModel = viewModel,
                 )
@@ -225,9 +231,20 @@ fun HouseFundScreen(
         }
 
         // ====================================================================
-        // SECTION: SAVED HOMES (Zillow / Redfin / Realtor / Trulia Shortlist)
+        // SECTION: SAVED HOMES (True Address Cost, PA Location Studio & Shortlist)
         // ====================================================================
         if (homeSection == "shortlist") {
+            item {
+                com.geist.homekey.ui.components.TrueMonthlyCostByAddressCard(
+                    state = state,
+                )
+            }
+            item {
+                com.geist.homekey.ui.components.PaLocationIntelligenceStudioCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
             item {
                 val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
                 com.geist.homekey.ui.components.SideBySidePropertyComparisonCard(

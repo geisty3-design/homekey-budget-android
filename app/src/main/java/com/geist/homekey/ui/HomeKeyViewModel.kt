@@ -522,6 +522,69 @@ data class HomeKeyUiState(
         com.geist.homekey.domain.FlagshipV45Engine.evaluateUnderwritingDocStalenessTracker(
             docStampsJson = "{}",
         ),
+    val paClrAppealReport: com.geist.homekey.domain.PaClrSchoolTaxAppealReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluatePaClrSchoolTaxAppealRisk(
+            countyKey = "MONTGOMERY",
+            customClrPercent = 35.5,
+            combinedMillageOverride = 44.5,
+            purchasePrice = 425_000.0,
+            sellerListedAnnualTax = 0.0,
+            fallbackTaxRatePercent = 1.35,
+        ),
+    val paLocalEitReport: com.geist.homekey.domain.PaLocalEitDeltaReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluatePaLocalEitTakeHomeDelta(
+            grossAnnualIncome = 0.0,
+            currentLocalEitPercent = 1.0,
+            targetLocalEitPercent = 1.0,
+            activeMortgageRatePercent = 6.38,
+        ),
+    val paHeatingWaterReport: com.geist.homekey.domain.PaHeatingAndWaterCostReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluatePaHeatingAndWellSepticProfile(
+            sqft = 1_950,
+            heatingProfileKey = "NATURAL_GAS",
+            waterSewerProfileKey = "PUBLIC_WATER_SEWER",
+        ),
+    val paCommuteReport: com.geist.homekey.domain.PaCommuteCostReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluatePaCommuteAndTurnpikeCalculator(
+            currentRoundTripMiles = 20.0,
+            targetRoundTripMiles = 24.0,
+            commuteDaysPerWeek = 5,
+            dailyEzPassDollars = 0.0,
+            vehicleMpg = 28.0,
+            allEligibleTransactions = emptyList(),
+        ),
+    val listingDomLeverageReport: com.geist.homekey.domain.ListingDomLeverageReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluateListingDomAndPriceCutLeverage(
+            savedProperties = emptyList(),
+            domMetaJson = "{}",
+            fallbackHomePrice = 425_000.0,
+        ),
+    val unifiedTrueLocationCostReport: com.geist.homekey.domain.UnifiedTrueLocationCostReport =
+        com.geist.homekey.domain.FlagshipV46Engine.evaluateUnifiedTrueMonthlyCostByAddress(
+            savedProperties = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeDownPercent = 20.0,
+            activeRatePercent = 6.38,
+            activeTermYears = 30,
+            paClrReport = com.geist.homekey.domain.FlagshipV46Engine.evaluatePaClrSchoolTaxAppealRisk(
+                countyKey = "MONTGOMERY",
+                customClrPercent = 35.5,
+                combinedMillageOverride = 44.5,
+                purchasePrice = 425_000.0,
+                sellerListedAnnualTax = 0.0,
+                fallbackTaxRatePercent = 1.35,
+            ),
+            currentLocalEitPercent = 1.0,
+            defaultTargetLocalEitPercent = 1.0,
+            defaultHeatingProfileKey = "NATURAL_GAS",
+            defaultWaterSewerProfileKey = "PUBLIC_WATER_SEWER",
+            currentRoundTripMiles = 20.0,
+            defaultTargetRoundTripMiles = 24.0,
+            defaultCommuteDaysPerWeek = 5,
+            dailyEzPassDollars = 0.0,
+            vehicleMpg = 28.0,
+            domMetaJson = "{}",
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -1005,6 +1068,67 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             docStampsJson = meta.settings["underwritingDocStampsJson"],
         )
 
+        val paClrAppealReport = com.geist.homekey.domain.FlagshipV46Engine.evaluatePaClrSchoolTaxAppealRisk(
+            countyKey = meta.settings["paClrCountyKey"],
+            customClrPercent = meta.settings["paCustomClrPercent"]?.toDoubleOrNull() ?: 35.5,
+            combinedMillageOverride = meta.settings["paCombinedMillage"]?.toDoubleOrNull() ?: 44.5,
+            purchasePrice = mortgage.homePrice,
+            sellerListedAnnualTax = meta.settings["paSellerCurrentAnnualTax"]?.toDoubleOrNull() ?: 0.0,
+            fallbackTaxRatePercent = effectiveGoal.propertyTaxRatePercent,
+        )
+        val curLocalEit = meta.settings["paCurrentLocalEitPct"]?.toDoubleOrNull() ?: 1.0
+        val tgtLocalEit = meta.settings["paTargetLocalEitPct"]?.toDoubleOrNull() ?: 1.0
+        val paLocalEitReport = com.geist.homekey.domain.FlagshipV46Engine.evaluatePaLocalEitTakeHomeDelta(
+            grossAnnualIncome = effectiveGoal.grossAnnualIncome,
+            currentLocalEitPercent = curLocalEit,
+            targetLocalEitPercent = tgtLocalEit,
+            activeMortgageRatePercent = mortgage.interestRatePercent,
+        )
+        val heatProfileKey = meta.settings["paHeatingFuelProfile"] ?: "NATURAL_GAS"
+        val waterProfileKey = meta.settings["paWaterSewerProfile"] ?: "PUBLIC_WATER_SEWER"
+        val paHeatingWaterReport = com.geist.homekey.domain.FlagshipV46Engine.evaluatePaHeatingAndWellSepticProfile(
+            sqft = savedProps.firstOrNull()?.sqft ?: 1_950,
+            heatingProfileKey = heatProfileKey,
+            waterSewerProfileKey = waterProfileKey,
+        )
+        val curRtMiles = meta.settings["commuteCurrentRoundTripMiles"]?.toDoubleOrNull() ?: 20.0
+        val tgtRtMiles = meta.settings["commuteTargetRoundTripMiles"]?.toDoubleOrNull() ?: 24.0
+        val commuteDaysWk = meta.settings["commuteDaysPerWeek"]?.toIntOrNull() ?: 5
+        val dailyEzPass = meta.settings["commuteDailyEzPassDollars"]?.toDoubleOrNull() ?: 0.0
+        val vehicleMpg = meta.settings["commuteVehicleMpg"]?.toDoubleOrNull() ?: 28.0
+        val paCommuteReport = com.geist.homekey.domain.FlagshipV46Engine.evaluatePaCommuteAndTurnpikeCalculator(
+            currentRoundTripMiles = curRtMiles,
+            targetRoundTripMiles = tgtRtMiles,
+            commuteDaysPerWeek = commuteDaysWk,
+            dailyEzPassDollars = dailyEzPass,
+            vehicleMpg = vehicleMpg,
+            allEligibleTransactions = eligibleTxs,
+        )
+        val domMetaJson = meta.settings["propertyListingDomMetaJson"]
+        val listingDomLeverageReport = com.geist.homekey.domain.FlagshipV46Engine.evaluateListingDomAndPriceCutLeverage(
+            savedProperties = savedProps,
+            domMetaJson = domMetaJson,
+            fallbackHomePrice = mortgage.homePrice,
+        )
+        val unifiedTrueLocationCostReport = com.geist.homekey.domain.FlagshipV46Engine.evaluateUnifiedTrueMonthlyCostByAddress(
+            savedProperties = savedProps,
+            goal = effectiveGoal,
+            activeDownPercent = mortgage.downPaymentPercent,
+            activeRatePercent = mortgage.interestRatePercent,
+            activeTermYears = mortgage.termYears,
+            paClrReport = paClrAppealReport,
+            currentLocalEitPercent = curLocalEit,
+            defaultTargetLocalEitPercent = tgtLocalEit,
+            defaultHeatingProfileKey = heatProfileKey,
+            defaultWaterSewerProfileKey = waterProfileKey,
+            currentRoundTripMiles = curRtMiles,
+            defaultTargetRoundTripMiles = tgtRtMiles,
+            defaultCommuteDaysPerWeek = commuteDaysWk,
+            dailyEzPassDollars = dailyEzPass,
+            vehicleMpg = vehicleMpg,
+            domMetaJson = domMetaJson,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -1085,6 +1209,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             marginalCapitalRoiReport = marginalCapitalRoiReport,
             rateLockPlannerReport = rateLockPlannerReport,
             underwritingDocTrackerReport = underwritingDocTrackerReport,
+            paClrAppealReport = paClrAppealReport,
+            paLocalEitReport = paLocalEitReport,
+            paHeatingWaterReport = paHeatingWaterReport,
+            paCommuteReport = paCommuteReport,
+            listingDomLeverageReport = listingDomLeverageReport,
+            unifiedTrueLocationCostReport = unifiedTrueLocationCostReport,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -4356,6 +4486,135 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 AppSettingEntity(
                     "underwritingDocStampsJson",
                     com.geist.homekey.domain.FlagshipV45Engine.serializeUnderwritingDocStamps(current),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.6.0 ACTIONS
+    // ========================================================================
+
+    fun updatePaClrSchoolTaxParams(
+        countyKey: String? = null,
+        customClrPct: Double? = null,
+        combinedMillage: Double? = null,
+        sellerCurrentAnnualTax: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (!countyKey.isNullOrBlank()) {
+                updates.add(AppSettingEntity("paClrCountyKey", countyKey))
+            }
+            if (customClrPct != null) {
+                updates.add(AppSettingEntity("paCustomClrPercent", customClrPct.coerceIn(3.0, 120.0).toString()))
+            }
+            if (combinedMillage != null) {
+                updates.add(AppSettingEntity("paCombinedMillage", combinedMillage.coerceIn(5.0, 350.0).toString()))
+            }
+            if (sellerCurrentAnnualTax != null) {
+                updates.add(AppSettingEntity("paSellerCurrentAnnualTax", sellerCurrentAnnualTax.coerceAtLeast(0.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun updatePaLocalEitParams(
+        currentEitPct: Double? = null,
+        targetEitPct: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (currentEitPct != null) {
+                updates.add(AppSettingEntity("paCurrentLocalEitPct", currentEitPct.coerceIn(0.0, 5.0).toString()))
+            }
+            if (targetEitPct != null) {
+                updates.add(AppSettingEntity("paTargetLocalEitPct", targetEitPct.coerceIn(0.0, 5.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun updatePaHeatingAndWaterProfile(
+        heatingKey: String? = null,
+        waterSewerKey: String? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (!heatingKey.isNullOrBlank()) {
+                updates.add(AppSettingEntity("paHeatingFuelProfile", heatingKey))
+            }
+            if (!waterSewerKey.isNullOrBlank()) {
+                updates.add(AppSettingEntity("paWaterSewerProfile", waterSewerKey))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun updatePaCommuteParams(
+        currentRtMiles: Double? = null,
+        targetRtMiles: Double? = null,
+        daysPerWeek: Int? = null,
+        dailyEzPass: Double? = null,
+        mpg: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (currentRtMiles != null) {
+                updates.add(AppSettingEntity("commuteCurrentRoundTripMiles", currentRtMiles.coerceIn(0.0, 250.0).toString()))
+            }
+            if (targetRtMiles != null) {
+                updates.add(AppSettingEntity("commuteTargetRoundTripMiles", targetRtMiles.coerceIn(0.0, 250.0).toString()))
+            }
+            if (daysPerWeek != null) {
+                updates.add(AppSettingEntity("commuteDaysPerWeek", daysPerWeek.coerceIn(0, 7).toString()))
+            }
+            if (dailyEzPass != null) {
+                updates.add(AppSettingEntity("commuteDailyEzPassDollars", dailyEzPass.coerceIn(0.0, 60.0).toString()))
+            }
+            if (mpg != null) {
+                updates.add(AppSettingEntity("commuteVehicleMpg", mpg.coerceIn(10.0, 120.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun updatePropertyDomAndLocationMeta(
+        propertyId: String,
+        daysOnMarket: Int? = null,
+        originalListPrice: Double? = null,
+        targetEitPct: Double? = null,
+        waterSewerProfile: String? = null,
+    ) {
+        if (propertyId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV46Engine.parsePropertyDomMetaMap(
+                dao.getSettingValue("propertyListingDomMetaJson")
+            ).toMutableMap()
+            val prev = current[propertyId] ?: com.geist.homekey.domain.ListingDomMeta()
+            current[propertyId] = prev.copy(
+                daysOnMarket = daysOnMarket?.coerceAtLeast(0) ?: prev.daysOnMarket,
+                originalListPrice = originalListPrice?.coerceAtLeast(0.0) ?: prev.originalListPrice,
+                targetEitPercent = targetEitPct?.coerceIn(0.0, 5.0) ?: prev.targetEitPercent,
+                waterSewerProfile = waterSewerProfile ?: prev.waterSewerProfile,
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "propertyListingDomMetaJson",
+                    com.geist.homekey.domain.FlagshipV46Engine.serializePropertyDomMetaMap(current),
                 )
             )
             markDirtyAndSync()
