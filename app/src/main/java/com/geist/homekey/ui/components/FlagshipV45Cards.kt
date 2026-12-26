@@ -515,7 +515,7 @@ fun PointsVsDownVsHysaRoiCard(
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
-                verticalAlignment = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
