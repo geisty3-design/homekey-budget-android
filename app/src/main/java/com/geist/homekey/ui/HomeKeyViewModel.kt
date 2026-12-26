@@ -901,7 +901,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         val smartRefundReport = com.geist.homekey.domain.FlagshipV44Engine.evaluateSmartRefundTracker(
             items = pendingRefundItems,
             allEligibleTransactions = eligibleTxs,
-            rawMonthSpentDollars = budgetSummary.totalSpentExpenses,
+            rawMonthSpentDollars = budgetSummary.totalSpentThisMonth,
         )
         val hysaDailyInterestReport = com.geist.homekey.domain.FlagshipV44Engine.evaluateHysaDailyInterestMeter(
             verifiedDiamondHouseCash = effectiveGoal.currentSavedAmount,

@@ -324,7 +324,7 @@ object PhoneWatchSyncServer {
             .put("checkingBalance", checkbook.currentCheckingBalance)
             .put("trueAvailableChecking", floatReport.trueAvailableCheckingAfterFloat)
             .put("sevenDaySpent", sevenDaySpent)
-            .put("noSpendStreakDays", streakReport.currentStreakDays)
+            .put("noSpendStreakDays", streakReport.currentNoWantStreakDays)
             .put("totalDiamondCash", buckets.totalRealDiamondCash)
             .put("spendableCash", buckets.spendableUnallocatedCash)
             .put("leftToSpendPerDay", budgetSummary.dailySafeAllowance)
