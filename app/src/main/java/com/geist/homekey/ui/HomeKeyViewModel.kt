@@ -70,6 +70,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 enum class AppTab {
