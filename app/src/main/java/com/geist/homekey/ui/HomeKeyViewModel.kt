@@ -73,13 +73,32 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
+enum class WorkspaceMode {
+    DAILY_MONEY,
+    HOMEBUYER,
+}
+
 enum class AppTab {
+    // Daily Money Mode
     STANDINGS,
     CHECKBOOK,
-    HOME_FUND,
     BUDGET,
-    SIMULATOR,
+    MONEY_TOOLS,
+
+    // Homebuyer Mode (Chronological Stages 1 -> 4 + Buyer Tools)
+    HOME_FUND,
+    PRE_APPROVAL,
+    HOUSE_HUNT,
     MORTGAGE,
+    BUYER_TOOLS,
+
+    // Direct Simulator Route
+    SIMULATOR;
+
+    fun belongsToMode(): WorkspaceMode = when (this) {
+        STANDINGS, CHECKBOOK, BUDGET, MONEY_TOOLS -> WorkspaceMode.DAILY_MONEY
+        HOME_FUND, PRE_APPROVAL, HOUSE_HUNT, MORTGAGE, BUYER_TOOLS, SIMULATOR -> WorkspaceMode.HOMEBUYER
+    }
 }
 
 data class SimulatorControlsState(
@@ -616,6 +635,8 @@ data class HomeKeyUiState(
             houseDeposits = emptyList(),
             categories = emptyList(),
         ),
+    val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
+    val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -640,7 +661,10 @@ private data class MetaDbSnapshot(
 
 private data class LocalSessionState(
     val activeTab: AppTab = AppTab.STANDINGS,
+    val workspaceModeOverride: WorkspaceMode? = null,
+    val hasUserChosenTab: Boolean = false,
     val requestedSectionKey: String? = null,
+    val requestedToolKey: String? = null,
     val quickLogRequestedType: String? = null,
     val quickScannerRequestedMode: String? = null,
     val selectedMonthKey: String = YearMonth.now().toString(),
@@ -1187,9 +1211,20 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
 
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
+        val savedWorkspaceMode = if (meta.settings["activeWorkspaceMode"] == "HOMEBUYER") {
+            WorkspaceMode.HOMEBUYER
+        } else {
+            WorkspaceMode.DAILY_MONEY
+        }
+        val effectiveWorkspaceMode = session.workspaceModeOverride ?: savedWorkspaceMode
+        val effectiveTab = if (!session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEBUYER && session.activeTab == AppTab.STANDINGS) {
+            AppTab.HOME_FUND
+        } else {
+            session.activeTab
+        }
 
         HomeKeyUiState(
-            activeTab = session.activeTab,
+            activeTab = effectiveTab,
             quickLogRequestedType = session.quickLogRequestedType,
             selectedMonthKey = session.selectedMonthKey,
             isOnline = meta.isOnline,
@@ -1277,6 +1312,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             annualSubGraderReport = annualSubGraderReport,
             installmentRadarReport = installmentRadarReport,
             taxYear1099Report = taxYear1099Report,
+            activeWorkspaceMode = effectiveWorkspaceMode,
+            requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -1337,9 +1374,67 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Navigation & Deep Links
+    // Navigation, 2-Mode Switcher & Deep Links
+    fun setWorkspaceMode(mode: WorkspaceMode) {
+        val currentTab = uiState.value.activeTab
+        val nextTab = if (currentTab.belongsToMode() == mode) {
+            currentTab
+        } else {
+            when (mode) {
+                WorkspaceMode.DAILY_MONEY -> AppTab.STANDINGS
+                WorkspaceMode.HOMEBUYER -> AppTab.HOME_FUND
+            }
+        }
+        _session.value = _session.value.copy(
+            activeTab = nextTab,
+            workspaceModeOverride = mode,
+            hasUserChosenTab = true,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", mode.name))
+        }
+    }
+
     fun selectTab(tab: AppTab) {
-        _session.value = _session.value.copy(activeTab = tab)
+        val targetMode = tab.belongsToMode()
+        _session.value = _session.value.copy(
+            activeTab = tab,
+            workspaceModeOverride = targetMode,
+            hasUserChosenTab = true,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", targetMode.name))
+        }
+    }
+
+    fun openMoneyTool(toolKey: String) {
+        _session.value = _session.value.copy(
+            activeTab = AppTab.MONEY_TOOLS,
+            workspaceModeOverride = WorkspaceMode.DAILY_MONEY,
+            hasUserChosenTab = true,
+            requestedToolKey = toolKey,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", WorkspaceMode.DAILY_MONEY.name))
+        }
+    }
+
+    fun openBuyerTool(toolKey: String) {
+        _session.value = _session.value.copy(
+            activeTab = AppTab.BUYER_TOOLS,
+            workspaceModeOverride = WorkspaceMode.HOMEBUYER,
+            hasUserChosenTab = true,
+            requestedToolKey = toolKey,
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", WorkspaceMode.HOMEBUYER.name))
+        }
+    }
+
+    fun consumeRequestedToolKey() {
+        if (_session.value.requestedToolKey != null) {
+            _session.value = _session.value.copy(requestedToolKey = null)
+        }
     }
 
     fun requestQuickLog(type: String?) {
@@ -1372,29 +1467,23 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 "scan" -> {
                     val mode = uri.lastPathSegment.orEmpty().uppercase()
                     if (mode in setOf("RECEIPT", "LOAN_ESTIMATE")) {
-                        selectTab(if (mode == "LOAN_ESTIMATE") AppTab.MORTGAGE else AppTab.CHECKBOOK)
+                        if (mode == "LOAN_ESTIMATE") openBuyerTool("LOAN_ESTIMATE") else selectTab(AppTab.CHECKBOOK)
                         requestQuickScanner(mode)
                     }
                 }
                 "section" -> {
                     when (uri.lastPathSegment.orEmpty().uppercase()) {
                         "GUARDRAILS" -> {
-                            _session.value = _session.value.copy(
-                                activeTab = AppTab.STANDINGS,
-                                requestedSectionKey = "GUARDRAILS",
-                            )
+                            selectTab(AppTab.STANDINGS)
+                            _session.value = _session.value.copy(requestedSectionKey = "DASHBOARD")
                         }
                         "CHECKBOOK_ORGS" -> {
-                            _session.value = _session.value.copy(
-                                activeTab = AppTab.CHECKBOOK,
-                                requestedSectionKey = "ORGANIZATIONS",
-                            )
+                            selectTab(AppTab.CHECKBOOK)
+                            _session.value = _session.value.copy(requestedSectionKey = "ORGANIZATIONS")
                         }
                         "BILLS" -> {
-                            _session.value = _session.value.copy(
-                                activeTab = AppTab.BUDGET,
-                                requestedSectionKey = "BILLS",
-                            )
+                            selectTab(AppTab.BUDGET)
+                            _session.value = _session.value.copy(requestedSectionKey = "BILLS")
                         }
                     }
                 }
@@ -3268,9 +3357,14 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         if (sharedText.isNullOrBlank()) return
         val draft = HomeBuyerPowerTools.parseSharedListingText(sharedText)
         _session.value = _session.value.copy(
-            activeTab = AppTab.HOME_FUND,
+            activeTab = AppTab.HOUSE_HUNT,
+            workspaceModeOverride = WorkspaceMode.HOMEBUYER,
+            hasUserChosenTab = true,
             sharedListingDraft = draft,
         )
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", WorkspaceMode.HOMEBUYER.name))
+        }
     }
 
     fun clearSharedListingDraft() {
@@ -3754,10 +3848,16 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
 
     fun applyScannedLoanEstimateToQuoteChecker(scan: com.geist.homekey.domain.ParsedLoanEstimateScan) {
         _session.value = _session.value.copy(
-            activeTab = AppTab.MORTGAGE,
+            activeTab = AppTab.BUYER_TOOLS,
+            workspaceModeOverride = WorkspaceMode.HOMEBUYER,
+            hasUserChosenTab = true,
+            requestedToolKey = "LOAN_ESTIMATE",
             scannedLoanEstimate = scan,
         )
-        postBanner("Loaded scanned Loan Estimate (${scan.lenderName}) into Mortgage Quote Checker!")
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", WorkspaceMode.HOMEBUYER.name))
+        }
+        postBanner("Loaded scanned Loan Estimate (${scan.lenderName}) into Quote Comparator!")
     }
 
     fun clearScannedLoanEstimate() {

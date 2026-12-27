@@ -95,22 +95,22 @@ fun CheckbookScreen(
     var showExportSheet by remember { mutableStateOf(false) }
     val pinnedCheckbook = state.settings["pinnedCheckbookSection"]
     var checkbookSection by remember {
-        mutableStateOf(pinnedCheckbook?.takeIf { it.isNotBlank() } ?: "LEDGER")
+        mutableStateOf(
+            pinnedCheckbook?.takeIf { it in setOf("LEDGER", "ORGANIZATIONS") } ?: "LEDGER"
+        )
     }
     var appliedInitialCheckbookPin by remember { mutableStateOf(!pinnedCheckbook.isNullOrBlank()) }
 
     androidx.compose.runtime.LaunchedEffect(pinnedCheckbook) {
         if (!appliedInitialCheckbookPin && !pinnedCheckbook.isNullOrBlank()) {
-            if (pinnedCheckbook in setOf("LEDGER", "ORGANIZATIONS", "RADAR")) {
-                checkbookSection = pinnedCheckbook
-            }
+            checkbookSection = if (pinnedCheckbook == "ORGANIZATIONS") "ORGANIZATIONS" else "LEDGER"
             appliedInitialCheckbookPin = true
         }
     }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
-        if (req in setOf("LEDGER", "ORGANIZATIONS", "RADAR")) {
+        if (req in setOf("LEDGER", "ORGANIZATIONS")) {
             checkbookSection = req!!
             appliedInitialCheckbookPin = true
             viewModel.consumeRequestedSection()
@@ -232,24 +232,21 @@ fun CheckbookScreen(
             }
         }
 
-        // Clean Sub-Section Pill Switcher
+        // Clean 2-Pill Switcher: Transactions vs. By Merchant
         item {
-            val effectivePinnedCheckbook = pinnedCheckbook?.takeIf { it.isNotBlank() } ?: "LEDGER"
+            val effectivePinnedCheckbook =
+                pinnedCheckbook?.takeIf { it in setOf("LEDGER", "ORGANIZATIONS") } ?: "LEDGER"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "LEDGER",
-                        label = "Ledger",
+                        label = "Transactions",
                         badgeText = "${visibleEntries.size}",
                     ),
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "ORGANIZATIONS",
-                        label = "By Organization",
+                        label = "By Merchant",
                         badgeText = "${checkbookOrgSections.size}",
-                    ),
-                    com.geist.homekey.ui.components.SectionPillOption(
-                        key = "RADAR",
-                        label = "30-Day Radar",
                     ),
                 ),
                 selectedKey = checkbookSection,
@@ -262,35 +259,39 @@ fun CheckbookScreen(
         }
 
         // ====================================================================
-        // SECTION 1: LEDGER (Float Shield, Refunds, Quick Actions & Register)
+        // SECTION 1: TRANSACTIONS (Immediate Running-Balance Register!)
         // ====================================================================
         if (checkbookSection == "LEDGER") {
-            item {
-                com.geist.homekey.ui.components.PendingFloatShieldCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.SmartRefundAndReimbursementCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.MultiCategoryReceiptSplitterCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.TaxYearAnd1099IntExporterCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
+            if (state.pendingFloatReport.unclearedItems.isNotEmpty()) {
+                item {
+                    val accent = if (state.pendingFloatReport.breaks250SafetyCushion) CoralWarn else Brass400
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.openMoneyTool("FLOAT_SHIELD") },
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "${state.pendingFloatReport.unclearedItems.size} pending check/hold(s) · True Available ${MoneyFormat.maskableWhole(state.pendingFloatReport.trueAvailableCheckingAfterFloat, privacyBlur)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "Float Shield →",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Emerald500,
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -336,14 +337,14 @@ fun CheckbookScreen(
                             Text("Export CSV / PDF", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                         }
                         OutlinedButton(
-                            onClick = onOpenMoneyCoach,
+                            onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.MONEY_TOOLS) },
                             shape = CircleShape,
                             colors = ButtonDefaults.outlinedButtonColors(),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Ask Coach", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                            Text("Checkbook Tools", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -452,7 +453,7 @@ fun CheckbookScreen(
         }
 
         // ====================================================================
-        // SECTION 2: BY ORGANIZATION (Each Merchant/Biller in Its Own Card!)
+        // SECTION 2: BY MERCHANT (Each Organization/Merchant in Its Own Card!)
         // ====================================================================
         if (checkbookSection == "ORGANIZATIONS") {
             item {
@@ -547,17 +548,15 @@ fun CheckbookScreen(
             }
 
             item {
-                com.geist.homekey.ui.components.OrganizationTrendsAndSpendCapsCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.SeasonalCurveAndBulkMergeStudioCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
+                FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("ORG_CLEANUP_SEASONAL") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Merchant Cleanup, Spend Caps & Seasonal Curves →",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
 
             item {
@@ -603,27 +602,6 @@ fun CheckbookScreen(
                         onDeleteEntry = { viewModel.deleteTransaction(it.transaction) },
                     )
                 }
-            }
-        }
-
-        // ====================================================================
-        // SECTION 3: 30-DAY RADAR (Heat-Map, Installments, Forecast & Watchdog)
-        // ====================================================================
-        if (checkbookSection == "RADAR") {
-            item {
-                com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
-            }
-            item {
-                com.geist.homekey.ui.components.InstallmentScheduleRadarCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                ThirtyDayForecastAndRadarCard(state = state)
-            }
-            item {
-                SpendWatchdogAndPaceCard(state = state)
             }
         }
 

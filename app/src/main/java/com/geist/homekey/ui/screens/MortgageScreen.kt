@@ -68,15 +68,15 @@ fun MortgageScreen(
     var showFinancialProfileDialog by remember { mutableStateOf(false) }
     val pinnedMortgage = state.settings["pinnedMortgageSection"]
     var mortgageSection by remember {
-        mutableStateOf(pinnedMortgage?.takeIf { it.isNotBlank() } ?: "CALCULATOR")
+        mutableStateOf(
+            pinnedMortgage?.takeIf { it in setOf("CALCULATOR", "PA_CLOSING") } ?: "CALCULATOR"
+        )
     }
     var appliedInitialMortgagePin by remember { mutableStateOf(!pinnedMortgage.isNullOrBlank()) }
 
     androidx.compose.runtime.LaunchedEffect(pinnedMortgage) {
         if (!appliedInitialMortgagePin && !pinnedMortgage.isNullOrBlank()) {
-            if (pinnedMortgage in setOf("CALCULATOR", "AFTER_KEYS", "PA_CLOSING", "CREDIT_PAYOFF")) {
-                mortgageSection = pinnedMortgage
-            }
+            mortgageSection = if (pinnedMortgage == "PA_CLOSING") "PA_CLOSING" else "CALCULATOR"
             appliedInitialMortgagePin = true
         }
     }
@@ -97,6 +97,15 @@ fun MortgageScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        item {
+            StageProgressHeaderCard(
+                stageNumber = 4,
+                stageTitle = "Mortgage, Offer & PA Closing",
+                stageSubtitle = "Compare loan programs, test monthly payments, and prepare your PA offer & closing cash.",
+                badgeText = "${MoneyFormat.wholeDollars(m.totalMonthlyPayment)}/mo",
+            )
+        }
+
         // 1. Monthly Payment Hero Card (Editorial Sunlit Living Room Photo)
         item {
             com.geist.homekey.ui.components.PhotoHeroCard(
@@ -192,42 +201,32 @@ fun MortgageScreen(
             }
         }
 
-        // Clean Sub-Section Pill Switcher
+        // Clean 2-Pill Switcher: Loan & Payment vs. Offer & PA Closing
         item {
-            val effectivePinnedMortgage = pinnedMortgage?.takeIf { it.isNotBlank() } ?: "CALCULATOR"
+            val effectivePinnedMortgage =
+                pinnedMortgage?.takeIf { it in setOf("CALCULATOR", "PA_CLOSING") } ?: "CALCULATOR"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
-                    com.geist.homekey.ui.components.SectionPillOption("CALCULATOR", "Calculator"),
-                    com.geist.homekey.ui.components.SectionPillOption("AFTER_KEYS", "Life After Keys"),
-                    com.geist.homekey.ui.components.SectionPillOption("PA_CLOSING", "PA Closing & Quotes"),
-                    com.geist.homekey.ui.components.SectionPillOption("CREDIT_PAYOFF", "Credit, PMI & Payoff"),
+                    com.geist.homekey.ui.components.SectionPillOption("CALCULATOR", "Loan & Payment"),
+                    com.geist.homekey.ui.components.SectionPillOption(
+                        key = "PA_CLOSING",
+                        label = "Offer & PA Closing",
+                        badgeText = "${state.closingCountdownReport.completedCount}/${state.closingCountdownReport.totalCount}",
+                    ),
                 ),
                 selectedKey = mortgageSection,
                 onSelect = { mortgageSection = it },
                 pinnedKey = effectivePinnedMortgage,
                 onPinDefault = { opt ->
-                    viewModel.pinDefaultSubSection("pinnedMortgageSection", opt.key, "Mortgage -> ${opt.label}")
+                    viewModel.pinDefaultSubSection("pinnedMortgageSection", opt.key, "Close -> ${opt.label}")
                 },
             )
         }
 
         // ====================================================================
-        // SECTION 1: CALCULATOR (Rate Watch, 28/36 DTI, Sliders & Loan Summary)
+        // SECTION 1: LOAN & PAYMENT (28/36 DTI, Sliders, 4-Way Showdown & Summary)
         // ====================================================================
         if (mortgageSection == "CALCULATOR") {
-            item {
-                com.geist.homekey.ui.components.TargetMortgageRateWatchCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.LoanProgramShowdownCard(
-                    state = state,
-                )
-            }
-
             item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -438,6 +437,12 @@ fun MortgageScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.LoanProgramShowdownCard(
+                    state = state,
+                )
+            }
+
+            item {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth(),
@@ -462,24 +467,21 @@ fun MortgageScreen(
         }
 
         // ====================================================================
-        // SECTION 2: LIFE AFTER KEYS (Real-Spending Homeowner Budget & Stress Test)
+        // SECTION 2: OFFER & PA CLOSING (Offer, Wire Shield, PA County & Checklist)
         // ====================================================================
-        if (mortgageSection == "AFTER_KEYS") {
+        if (mortgageSection == "PA_CLOSING") {
             item {
-                com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard(state = state)
-            }
-            item {
-                com.geist.homekey.ui.components.NeverHousePoorStressTestAndCoBuyerCard(
+                com.geist.homekey.ui.components.PaOfferStrategyAndAppraisalGapCard(
                     state = state,
                     viewModel = viewModel,
                 )
             }
-        }
-
-        // ====================================================================
-        // SECTION 3: PA CLOSING & QUOTES (PA County, ROI, Rate-Lock & Quotes)
-        // ====================================================================
-        if (mortgageSection == "PA_CLOSING") {
+            item {
+                com.geist.homekey.ui.components.EarnestMoneyAndWireShieldCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
             item {
                 com.geist.homekey.ui.components.PaCountyAndTitleClosingEngineCard(
                     state = state,
@@ -487,69 +489,21 @@ fun MortgageScreen(
                 )
             }
             item {
-                com.geist.homekey.ui.components.PointsVsDownVsHysaRoiCard(
+                com.geist.homekey.ui.components.ClosingCountdownCommandCenterSection(
                     state = state,
                     viewModel = viewModel,
                 )
             }
             item {
-                com.geist.homekey.ui.components.RateLockAndFloatDownPlannerCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.PaHomesteadAndEscrowGuardCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.PaClosingAndBuydownCard(state = state)
-            }
-            item {
-                com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.LoanEstimateComparatorCard(
-                    state = state,
-                    onOpenScanner = onOpenLoanEstimateScanner,
-                )
-            }
-        }
-
-        // ====================================================================
-        // SECTION 4: CREDIT, PMI & PAYOFF (Refi Break-Even, PMI Drop & Bi-Weekly)
-        // ====================================================================
-        if (mortgageSection == "CREDIT_PAYOFF") {
-            item {
-                com.geist.homekey.ui.components.RefinanceBreakEvenCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard(
-                    state = state,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.FicoTierOptimizerAndUnderwritingCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-            item {
-                com.geist.homekey.ui.components.DebtToDtiBuyingPowerCard(state = state)
+                FilledTonalButton(
+                    onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.BUYER_TOOLS) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Open Rate-Lock, Points ROI, Inspection & Refi Tools →",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
 

@@ -24,14 +24,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.AutoGraph
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -80,15 +85,20 @@ import com.geist.homekey.BuildConfig
 import com.geist.homekey.network.AppUpdater
 import com.geist.homekey.ui.components.OnlineSyncStatusPill
 import com.geist.homekey.ui.screens.BudgetScreen
+import com.geist.homekey.ui.screens.BuyerToolsHubScreen
 import com.geist.homekey.ui.screens.CheckbookScreen
 import com.geist.homekey.ui.screens.CloudVaultSheet
 import com.geist.homekey.ui.screens.GoogleHubSheet
 import com.geist.homekey.ui.screens.HouseFundScreen
+import com.geist.homekey.ui.screens.HouseHuntStageScreen
+import com.geist.homekey.ui.screens.MoneyToolsHubScreen
 import com.geist.homekey.ui.screens.MortgageScreen
+import com.geist.homekey.ui.screens.PreApprovalStageScreen
 import com.geist.homekey.ui.screens.SimulatorScreen
 import com.geist.homekey.ui.screens.StandingsAndAccountsScreen
 import com.geist.homekey.ui.theme.Brass400
 import com.geist.homekey.ui.theme.Brass500
+import com.geist.homekey.ui.theme.Emerald500
 import com.geist.homekey.ui.theme.Emerald700
 import com.geist.homekey.ui.theme.Emerald800
 import com.geist.homekey.ui.theme.Emerald950
@@ -147,7 +157,7 @@ fun HomeKeyApp(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                 ) {
                     val isActivelySyncing =
                         state.cloudState.isSyncing || state.cloudState.isBankSyncing || state.googleHubState.isSyncing
@@ -162,12 +172,12 @@ fun HomeKeyApp(
                         else -> "Offline"
                     }
 
+                    // Protected Top Brand Header Row
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        // Brand Crest + Single-Line Title & Status Subtitle (plenty of horizontal room)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -175,7 +185,13 @@ fun HomeKeyApp(
                                 .weight(1f)
                                 .padding(end = 8.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { viewModel.selectTab(AppTab.STANDINGS) },
+                                .clickable {
+                                    if (state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER) {
+                                        viewModel.selectTab(AppTab.HOME_FUND)
+                                    } else {
+                                        viewModel.selectTab(AppTab.STANDINGS)
+                                    }
+                                },
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -263,6 +279,12 @@ fun HomeKeyApp(
                         }
                     }
 
+                    // Top 2-Mode Switcher: Daily Money vs. Homebuyer (separates daily checkbook from PA house-buying)
+                    WorkspaceModeSwitcherBar(
+                        activeMode = state.activeWorkspaceMode,
+                        onSelectMode = { mode -> viewModel.setWorkspaceMode(mode) },
+                    )
+
                     // Floating Gold Capsule OTA Update Banner when GitHub Release is newer (Geist Signature UX)
                     if (latestRelease != null && latestRelease.isNewer) {
                         Surface(
@@ -308,57 +330,88 @@ fun HomeKeyApp(
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    activeQuickLogType = if (state.activeTab == AppTab.HOME_FUND) {
-                        "HOUSE_DEPOSIT"
-                    } else {
-                        "EXPENSE"
-                    }
-                },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = {
-                    Text(
-                        text = if (state.activeTab == AppTab.HOME_FUND) "Set Aside" else "Add",
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            val hideFab = state.activeTab == AppTab.MONEY_TOOLS || state.activeTab == AppTab.BUYER_TOOLS
+            if (!hideFab) {
+                val isHomebuyerFab = state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        activeQuickLogType = if (isHomebuyerFab) {
+                            "HOUSE_DEPOSIT"
+                        } else {
+                            "EXPENSE"
+                        }
+                    },
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = {
+                        Text(
+                            text = if (isHomebuyerFab) "Set Aside" else "Add",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         },
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(
-                    selected = state.activeTab == AppTab.STANDINGS,
-                    onClick = { viewModel.selectTab(AppTab.STANDINGS) },
-                    icon = { Icon(Icons.Outlined.Insights, contentDescription = "Overview") },
-                    label = { Text("Overview", maxLines = 1, softWrap = false) },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AppTab.CHECKBOOK,
-                    onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
-                    icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
-                    label = { Text("Checkbook", maxLines = 1, softWrap = false) },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AppTab.BUDGET,
-                    onClick = { viewModel.selectTab(AppTab.BUDGET) },
-                    icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Spending") },
-                    label = { Text("Spending", maxLines = 1, softWrap = false) },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AppTab.HOME_FUND || state.activeTab == AppTab.SIMULATOR,
-                    onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
-                    icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "Home Goal") },
-                    label = { Text("Home Goal", maxLines = 1, softWrap = false) },
-                )
-                NavigationBarItem(
-                    selected = state.activeTab == AppTab.MORTGAGE,
-                    onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
-                    icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "Mortgage") },
-                    label = { Text("Mortgage", maxLines = 1, softWrap = false) },
-                )
+                if (state.activeWorkspaceMode == WorkspaceMode.DAILY_MONEY) {
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.STANDINGS,
+                        onClick = { viewModel.selectTab(AppTab.STANDINGS) },
+                        icon = { Icon(Icons.Outlined.Insights, contentDescription = "Today") },
+                        label = { Text("Today", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.CHECKBOOK,
+                        onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
+                        icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
+                        label = { Text("Checkbook", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.BUDGET,
+                        onClick = { viewModel.selectTab(AppTab.BUDGET) },
+                        icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
+                        label = { Text("Budget", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.MONEY_TOOLS,
+                        onClick = { viewModel.selectTab(AppTab.MONEY_TOOLS) },
+                        icon = { Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Tools") },
+                        label = { Text("Tools", maxLines = 1, softWrap = false) },
+                    )
+                } else {
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.HOME_FUND,
+                        onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
+                        icon = { Icon(Icons.Outlined.Savings, contentDescription = "1. Save") },
+                        label = { Text("1. Save", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.PRE_APPROVAL,
+                        onClick = { viewModel.selectTab(AppTab.PRE_APPROVAL) },
+                        icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = "2. Ready") },
+                        label = { Text("2. Ready", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.HOUSE_HUNT,
+                        onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
+                        icon = { Icon(Icons.Outlined.LocationCity, contentDescription = "3. Hunt") },
+                        label = { Text("3. Hunt", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.MORTGAGE,
+                        onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
+                        icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "4. Close") },
+                        label = { Text("4. Close", maxLines = 1, softWrap = false) },
+                    )
+                    NavigationBarItem(
+                        selected = state.activeTab == AppTab.BUYER_TOOLS || state.activeTab == AppTab.SIMULATOR,
+                        onClick = { viewModel.selectTab(AppTab.BUYER_TOOLS) },
+                        icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Tools") },
+                        label = { Text("Tools", maxLines = 1, softWrap = false) },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -420,17 +473,32 @@ fun HomeKeyApp(
                         onOpenReceiptScanner = { activeScannerMode = "RECEIPT" },
                         onOpenMoneyCoach = { showCoachSheet = true },
                     )
-                    AppTab.HOME_FUND -> HouseFundScreen(
-                        state = state,
-                        viewModel = viewModel,
-                        onOpenQuickDeposit = { activeQuickLogType = "HOUSE_DEPOSIT" },
-                    )
                     AppTab.BUDGET -> BudgetScreen(
                         state = state,
                         viewModel = viewModel,
                         onOpenQuickLog = { activeQuickLogType = it },
                     )
-                    AppTab.SIMULATOR -> SimulatorScreen(
+                    AppTab.MONEY_TOOLS -> MoneyToolsHubScreen(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenGoogleHub = { tab -> googleHubSubTab = tab },
+                        onOpenSetAside = { activeQuickLogType = "HOUSE_DEPOSIT" },
+                        onOpenCoachWithPrompt = { prompt ->
+                            if (!prompt.isNullOrBlank()) viewModel.askMoneyCoach(prompt)
+                            showCoachSheet = true
+                        },
+                        onOpenScanner = { mode -> activeScannerMode = mode },
+                    )
+                    AppTab.HOME_FUND -> HouseFundScreen(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenQuickDeposit = { activeQuickLogType = "HOUSE_DEPOSIT" },
+                    )
+                    AppTab.PRE_APPROVAL -> PreApprovalStageScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.HOUSE_HUNT -> HouseHuntStageScreen(
                         state = state,
                         viewModel = viewModel,
                     )
@@ -438,6 +506,15 @@ fun HomeKeyApp(
                         state = state,
                         viewModel = viewModel,
                         onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
+                    )
+                    AppTab.BUYER_TOOLS -> BuyerToolsHubScreen(
+                        state = state,
+                        viewModel = viewModel,
+                        onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
+                    )
+                    AppTab.SIMULATOR -> SimulatorScreen(
+                        state = state,
+                        viewModel = viewModel,
                     )
                 }
             }
@@ -965,3 +1042,78 @@ private fun QuickLogBottomSheet(
         }
     }
 }
+
+@Composable
+private fun WorkspaceModeSwitcherBar(
+    activeMode: WorkspaceMode,
+    onSelectMode: (WorkspaceMode) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+        ) {
+            WorkspaceModePill(
+                label = "Daily Money",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                selected = activeMode == WorkspaceMode.DAILY_MONEY,
+                onClick = { onSelectMode(WorkspaceMode.DAILY_MONEY) },
+                modifier = Modifier.weight(1f),
+            )
+            WorkspaceModePill(
+                label = "Homebuyer",
+                icon = Icons.Outlined.HomeWork,
+                selected = activeMode == WorkspaceMode.HOMEBUYER,
+                onClick = { onSelectMode(WorkspaceMode.HOMEBUYER) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceModePill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = if (selected) Emerald800 else Color.Transparent,
+        shape = CircleShape,
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Brass400 else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+

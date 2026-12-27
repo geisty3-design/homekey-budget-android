@@ -1,0 +1,908 @@
+package com.geist.homekey.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AssignmentReturn
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.AutoGraph
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.RequestQuote
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Splitscreen
+import androidx.compose.material.icons.outlined.Stars
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.geist.homekey.ui.AppTab
+import com.geist.homekey.ui.HomeKeyUiState
+import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard
+import com.geist.homekey.ui.components.AiCoachAndScannerHubCard
+import com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard
+import com.geist.homekey.ui.components.AnnualSubsAndCostPerUseGraderCard
+import com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard
+import com.geist.homekey.ui.components.DayOneMoveInEquipmentPlannerCard
+import com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard
+import com.geist.homekey.ui.components.HysaDailyInterestAccrualCard
+import com.geist.homekey.ui.components.InspectionNegotiationBuilderCard
+import com.geist.homekey.ui.components.InstallmentScheduleRadarCard
+import com.geist.homekey.ui.components.LeaseVsClosingTimingPlannerCard
+import com.geist.homekey.ui.components.LoanEstimateComparatorCard
+import com.geist.homekey.ui.components.MerchantRulesCard
+import com.geist.homekey.ui.components.MultiCategoryReceiptSplitterCard
+import com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard
+import com.geist.homekey.ui.components.NeverHousePoorStressTestAndCoBuyerCard
+import com.geist.homekey.ui.components.NoSpendStreakChallengeCard
+import com.geist.homekey.ui.components.OrganizationTrendsAndSpendCapsCard
+import com.geist.homekey.ui.components.PaClosingAndBuydownCard
+import com.geist.homekey.ui.components.PaClrSchoolTaxAppealCard
+import com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard
+import com.geist.homekey.ui.components.PaHomesteadAndEscrowGuardCard
+import com.geist.homekey.ui.components.PaLocationIntelligenceStudioCard
+import com.geist.homekey.ui.components.PayPeriodEnvelopeSlicerCard
+import com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard
+import com.geist.homekey.ui.components.PendingFloatShieldCard
+import com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard
+import com.geist.homekey.ui.components.PointsVsDownVsHysaRoiCard
+import com.geist.homekey.ui.components.RateLockAndFloatDownPlannerCard
+import com.geist.homekey.ui.components.RefinanceBreakEvenCard
+import com.geist.homekey.ui.components.SeasonalCurveAndBulkMergeStudioCard
+import com.geist.homekey.ui.components.SecurityAndWatchCompanionCard
+import com.geist.homekey.ui.components.SetAsideReminderCard
+import com.geist.homekey.ui.components.SmartRefundAndReimbursementCard
+import com.geist.homekey.ui.components.SpendWatchdogAndPaceCard
+import com.geist.homekey.ui.components.SubscriptionCommandCenterCard
+import com.geist.homekey.ui.components.TargetMortgageRateWatchCard
+import com.geist.homekey.ui.components.TaxYearAnd1099IntExporterCard
+import com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard
+import com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard
+import com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard
+import com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard
+import com.geist.homekey.ui.theme.AmberWarn
+import com.geist.homekey.ui.theme.Brass500
+import com.geist.homekey.ui.theme.CoralWarn
+import com.geist.homekey.ui.theme.Emerald500
+import com.geist.homekey.ui.theme.MoneyFormat
+import java.util.Locale
+
+private data class ToolDirectoryEntry(
+    val key: String,
+    val category: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val badgeText: String? = null,
+    val badgeColor: Color = Emerald500,
+)
+
+// ============================================================================
+// 1. DAILY MONEY TOOLS HUB (Categorized Directory -> Single-Tool Focus View)
+// ============================================================================
+
+@Composable
+fun MoneyToolsHubScreen(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+    onOpenGoogleHub: (String) -> Unit,
+    onOpenSetAside: () -> Unit,
+    onOpenCoachWithPrompt: (String?) -> Unit,
+    onOpenScanner: (String) -> Unit,
+) {
+    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+    var activeToolKey by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(state.requestedToolKey) {
+        if (!state.requestedToolKey.isNullOrBlank()) {
+            activeToolKey = state.requestedToolKey
+            viewModel.consumeRequestedToolKey()
+        }
+    }
+
+    val entries = remember(
+        state.pendingFloatReport,
+        state.smartRefundReport,
+        state.thirtyDayForecast,
+        state.installmentRadarReport,
+        state.spendWatchdog,
+        state.payPeriodSlicerReport,
+        state.subscriptionCommandReport,
+        state.annualSubGraderReport,
+        state.noSpendStreakReport,
+        state.taxYear1099Report,
+        state.organizationMergeReport,
+        privacyBlur,
+    ) {
+        listOf(
+            // GROUP A: Checkbook & Receipts
+            ToolDirectoryEntry(
+                key = "FLOAT_SHIELD",
+                category = "Checkbook & Receipts",
+                title = "Pending-Check & Float Shield",
+                subtitle = "True Checking balance after uncashed checks & card holds",
+                icon = Icons.Outlined.Shield,
+                badgeText = if (state.pendingFloatReport.unclearedItems.isEmpty()) "All Settled"
+                else "${state.pendingFloatReport.unclearedItems.size} Pending",
+                badgeColor = if (state.pendingFloatReport.breaks250SafetyCushion) CoralWarn
+                else if (state.pendingFloatReport.unclearedItems.isNotEmpty()) AmberWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "REFUND_TRACKER",
+                category = "Checkbook & Receipts",
+                title = "Returns & Work Reimbursements",
+                subtitle = "Track expected refunds & 14-day overdue credits",
+                icon = Icons.Outlined.AssignmentReturn,
+                badgeText = if (state.smartRefundReport.awaitingCount > 0) "${state.smartRefundReport.awaitingCount} Awaiting" else "0 Pending",
+                badgeColor = if (state.smartRefundReport.overdue14dCount > 0) CoralWarn else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "RECEIPT_SPLITTER",
+                category = "Checkbook & Receipts",
+                title = "Big-Box Multi-Category Receipt Splitter",
+                subtitle = "Split Costco, Target & Walmart runs across envelopes",
+                icon = Icons.Outlined.Splitscreen,
+            ),
+            ToolDirectoryEntry(
+                key = "ORG_CLEANUP_SEASONAL",
+                category = "Checkbook & Receipts",
+                title = "Merchant Cleanup, Caps & Seasonal Curves",
+                subtitle = "Merge bank merchant names, set monthly caps & view seasonal swings",
+                icon = Icons.Outlined.AutoFixHigh,
+                badgeText = if (state.organizationMergeReport.clusters.isNotEmpty()) "${state.organizationMergeReport.clusters.size} to Clean" else null,
+                badgeColor = Brass500,
+            ),
+
+            // GROUP B: 30-Day Cash Flow & Payday
+            ToolDirectoryEntry(
+                key = "FORECAST_30D",
+                category = "30-Day Cash Flow & Payday",
+                title = "30-Day Balance Heat-Map & Forecast",
+                subtitle = "Day-by-day projected Checking balance & half-month bill balancer",
+                icon = Icons.Outlined.CalendarMonth,
+                badgeText = "Low ${MoneyFormat.maskableWhole(state.thirtyDayForecast.lowestProjectedBalance, privacyBlur)}",
+                badgeColor = if (state.thirtyDayForecast.lowestProjectedBalance < 250.0) CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "INSTALLMENT_RADAR",
+                category = "30-Day Cash Flow & Payday",
+                title = "4-Pay & 0%-Promo Installment Radar",
+                subtitle = "Project split-payment schedules onto your 30-day Checking floor",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = if (state.installmentRadarReport.activeRows.isNotEmpty()) "${state.installmentRadarReport.activeRows.size} Active" else null,
+                badgeColor = AmberWarn,
+            ),
+            ToolDirectoryEntry(
+                key = "PAY_PERIOD_SLICER",
+                category = "30-Day Cash Flow & Payday",
+                title = "Current Pay-Period Envelope Slicer",
+                subtitle = "Safe allowance in every category until your next real payday",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                badgeText = "${state.payPeriodSlicerReport.daysUntilNextPayday}d to Payday",
+            ),
+            ToolDirectoryEntry(
+                key = "PAYDAY_SPLITTER",
+                category = "30-Day Cash Flow & Payday",
+                title = "Payday Splitter, 3-Paycheck Months & Windfalls",
+                subtitle = "Plan payday transfers, bonus 3-paycheck months & tax refunds",
+                icon = Icons.Outlined.Savings,
+            ),
+            ToolDirectoryEntry(
+                key = "WATCHDOG_DUPLICATES",
+                category = "30-Day Cash Flow & Payday",
+                title = "Duplicate-Charge & Spend-Pace Watchdog",
+                subtitle = "Flags double-billed merchants and mid-month pace spikes",
+                icon = Icons.Outlined.Shield,
+                badgeText = if (state.spendWatchdog.duplicateAlerts.isNotEmpty()) "${state.spendWatchdog.duplicateAlerts.size} Alert" else "Clean",
+                badgeColor = if (state.spendWatchdog.duplicateAlerts.isNotEmpty()) CoralWarn else Emerald500,
+            ),
+
+            // GROUP C: Subscriptions, Challenges & Taxes
+            ToolDirectoryEntry(
+                key = "SUBS_COMMAND",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Subscription Command Center & Bill Calendar",
+                subtitle = "Spot recurring subscriptions, price hikes & monthly bill dates",
+                icon = Icons.Outlined.EventRepeat,
+                badgeText = "${state.subscriptionCommandReport.items.size} Tracked",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "ANNUAL_COST_PER_USE",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Annual Renewals, Cost-Per-Use & Sinking Funds",
+                subtitle = "Grade yearly memberships by cost-per-use & plan annual bills",
+                icon = Icons.Outlined.Stars,
+            ),
+            ToolDirectoryEntry(
+                key = "NO_SPEND_STREAK",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Zero-Wants No-Spend Streak",
+                subtitle = "Track consecutive $0-Want days and sweep streak savings",
+                icon = Icons.Outlined.LocalFireDepartment,
+                badgeText = "${state.noSpendStreakReport.currentNoWantStreakDays}d Streak",
+            ),
+            ToolDirectoryEntry(
+                key = "WRAPPED_TRENDS",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Multi-Month Financial Wrapped & Auto-Budget",
+                subtitle = "Multi-month cash-flow recap & 1-tap baseline budget builder",
+                icon = Icons.Outlined.AutoGraph,
+            ),
+            ToolDirectoryEntry(
+                key = "TAX_1099_INT",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Tax-Year & 1099-INT HYSA Dividend Exporter",
+                subtitle = "Full-year income/expense recap + Fed & PA 3.07% HYSA tax math",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = state.taxYear1099Report.taxYear,
+            ),
+
+            // GROUP D: Assistant, Sync & Devices
+            ToolDirectoryEntry(
+                key = "AI_COACH_SCANNERS",
+                category = "Assistant, Sync & Devices",
+                title = "AI Money Coach & Camera OCR Scanners",
+                subtitle = "Ask questions about your checkbook or scan receipts",
+                icon = Icons.Outlined.AutoAwesome,
+            ),
+            ToolDirectoryEntry(
+                key = "WATCH_SECURITY_REMINDERS",
+                category = "Assistant, Sync & Devices",
+                title = "Pixel Watch 4, Biometric Lock & Reminders",
+                subtitle = "Pair Pixel Watch 4 over Wi-Fi, push watch updates & set alerts",
+                icon = Icons.Outlined.NotificationsActive,
+            ),
+        )
+    }
+
+    val selectedEntry = entries.firstOrNull { it.key == activeToolKey }
+    if (selectedEntry != null) {
+        BackHandler { activeToolKey = null }
+        SingleToolDetailScaffold(
+            hubLabel = "Money Tools",
+            toolTitle = selectedEntry.title,
+            toolSubtitle = selectedEntry.subtitle,
+            onBack = { activeToolKey = null },
+        ) {
+            when (selectedEntry.key) {
+                "FLOAT_SHIELD" -> PendingFloatShieldCard(state = state, viewModel = viewModel)
+                "REFUND_TRACKER" -> SmartRefundAndReimbursementCard(state = state, viewModel = viewModel)
+                "RECEIPT_SPLITTER" -> MultiCategoryReceiptSplitterCard(state = state, viewModel = viewModel)
+                "ORG_CLEANUP_SEASONAL" -> {
+                    SeasonalCurveAndBulkMergeStudioCard(state = state, viewModel = viewModel)
+                    OrganizationTrendsAndSpendCapsCard(state = state, viewModel = viewModel)
+                    MerchantRulesCard(state = state, viewModel = viewModel)
+                }
+                "FORECAST_30D" -> {
+                    ThirtyDayHeatMapAndBillBalancerCard(state = state)
+                    ThirtyDayForecastAndRadarCard(state = state)
+                }
+                "INSTALLMENT_RADAR" -> InstallmentScheduleRadarCard(state = state, viewModel = viewModel)
+                "PAY_PERIOD_SLICER" -> PayPeriodEnvelopeSlicerCard(state = state)
+                "PAYDAY_SPLITTER" -> {
+                    DiamondPaydayTransferPlannerCard(
+                        state = state,
+                        privacyBlur = privacyBlur,
+                        onLogHouseTransfer = { amt -> viewModel.sweepBudgetSurplusToHouseFund(amt) },
+                    )
+                    ThreePaycheckAndWindfallPlannerCard(state = state, viewModel = viewModel)
+                    PaycheckSplitterAndRolloverSweepCard(state = state, viewModel = viewModel)
+                }
+                "WATCHDOG_DUPLICATES" -> SpendWatchdogAndPaceCard(state = state)
+                "SUBS_COMMAND" -> {
+                    SubscriptionCommandCenterCard(state = state, viewModel = viewModel)
+                    VisualBillCalendarAndPriceHikeCard(state = state)
+                }
+                "ANNUAL_COST_PER_USE" -> {
+                    AnnualSubsAndCostPerUseGraderCard(state = state, viewModel = viewModel)
+                    AnnualAmbushSinkingFundCard(state = state, viewModel = viewModel)
+                }
+                "NO_SPEND_STREAK" -> NoSpendStreakChallengeCard(state = state, viewModel = viewModel)
+                "WRAPPED_TRENDS" -> {
+                    AutoBuildBudgetQuickCard(state = state, viewModel = viewModel)
+                    MultiMonthFinancialWrappedCard(state = state)
+                }
+                "TAX_1099_INT" -> TaxYearAnd1099IntExporterCard(state = state, viewModel = viewModel)
+                "AI_COACH_SCANNERS" -> AiCoachAndScannerHubCard(
+                    onOpenCoachWithPrompt = onOpenCoachWithPrompt,
+                    onOpenScanner = onOpenScanner,
+                )
+                "WATCH_SECURITY_REMINDERS" -> {
+                    SetAsideReminderCard(state = state, viewModel = viewModel, onSetAsideNow = onOpenSetAside)
+                    GoogleQuickBridgeCard(state = state, onOpenGoogleHub = onOpenGoogleHub)
+                    SecurityAndWatchCompanionCard(state = state, viewModel = viewModel)
+                }
+            }
+        }
+        return
+    }
+
+    CategorizedToolDirectoryList(
+        headerTitle = "Daily Money Tools",
+        headerSubtitle = "All specialized checkbook, forecast, payday, subscription & tax tools in one tidy place — tap any tool to open it.",
+        searchPlaceholder = "Search money tools (e.g. receipt, 30-day, tax, watch)…",
+        searchQuery = searchQuery,
+        onSearchChange = { searchQuery = it },
+        entries = entries,
+        onSelectTool = { activeToolKey = it },
+    )
+}
+
+// ============================================================================
+// 2. HOMEBUYER CALCULATORS HUB (Stage-Ordered Directory -> Single-Tool View)
+// ============================================================================
+
+@Composable
+fun BuyerToolsHubScreen(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+    onOpenLoanEstimateScanner: () -> Unit,
+) {
+    var activeToolKey by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(state.requestedToolKey) {
+        if (!state.requestedToolKey.isNullOrBlank()) {
+            activeToolKey = state.requestedToolKey
+            viewModel.consumeRequestedToolKey()
+        }
+    }
+
+    val entries = remember(
+        state.paClrAppealReport,
+        state.weeklyPulseAndRateWatchReport,
+        state.rateLockPlannerReport,
+        state.inspectionNegotiationReport,
+        state.leaseVsClosingReport,
+        state.refinanceBreakEvenReport,
+        state.hysaDailyInterestReport,
+    ) {
+        listOf(
+            // GROUP 1: PA Township, School-Tax & Location Calculators
+            ToolDirectoryEntry(
+                key = "PA_CLR_SCHOOL_TAX",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA School-Tax CLR Appeal Risk Checker",
+                subtitle = "Checks if sale price × county CLR triggers a school-district tax jump",
+                icon = Icons.Outlined.Gavel,
+                badgeText = state.paClrAppealReport.riskBadgeLabel,
+                badgeColor = if (state.paClrAppealReport.appealRiskLevel == "HIGH_APPEAL_RISK") CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_LOCATION_STUDIO",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA Local EIT, Heating/Well, Turnpike & DOM Studio",
+                subtitle = "Compare municipal wage tax, oil/gas/septic, E-ZPass commute & listing DOM",
+                icon = Icons.Outlined.LocationCity,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_PHFA_HOMESTEAD",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA PHFA Grants, K-FIT & Act 1 Homestead Exclusion",
+                subtitle = "PHFA K-FIT 5% forgivable aid, Act 1 property-tax relief & Year-2 escrow guard",
+                icon = Icons.Outlined.HomeWork,
+            ),
+
+            // GROUP 2: Rates, Points, Rate-Lock & Lender Quotes
+            ToolDirectoryEntry(
+                key = "LIVE_RATE_WATCH",
+                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                title = "Live Mortgage Rate Watch & Target Alert",
+                subtitle = "Track live Freddie Mac 30-yr/15-yr rates against your target rate",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = "${state.mortgageBreakdown.interestRatePercent}%",
+            ),
+            ToolDirectoryEntry(
+                key = "POINTS_VS_DOWN_ROI",
+                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                title = "Discount Points vs. Down Payment vs. HYSA ROI",
+                subtitle = "Compare buying points, 2-1 temporary buydowns, extra down payment & HYSA",
+                icon = Icons.Outlined.AutoGraph,
+            ),
+            ToolDirectoryEntry(
+                key = "RATE_LOCK_PLANNER",
+                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                title = "Rate-Lock Window (30d/45d/60d) & Float-Down",
+                subtitle = "Match lock expiration to closing date and model extension fees",
+                icon = Icons.Outlined.LockClock,
+                badgeText = "Best ${state.rateLockPlannerReport.recommendedWindowDays}d",
+            ),
+            ToolDirectoryEntry(
+                key = "LOAN_ESTIMATE",
+                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                title = "Loan Estimate OCR Scanner & Quote Comparator",
+                subtitle = "Scan a lender Loan Estimate with camera OCR and grade lender fees",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = if (state.scannedLoanEstimate != null) "Scanned" else null,
+            ),
+
+            // GROUP 3: Offer Negotiation, Lease Timing & Move-In
+            ToolDirectoryEntry(
+                key = "INSPECTION_BRI",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "PA Inspection Repair-Credit (BRI) Builder",
+                subtitle = "Price PA radon/roof/sewer findings into Day-1 seller credits within LTV caps",
+                icon = Icons.Outlined.Handyman,
+                badgeText = if (state.inspectionNegotiationReport.selectedCount > 0) "${state.inspectionNegotiationReport.selectedCount} Selected" else null,
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "LEASE_VS_CLOSING",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "Rent-Lease vs. Closing Skip-Month Planner",
+                subtitle = "Time your closing date to capture a $0-mortgage skip month & avoid double-pay",
+                icon = Icons.Outlined.EventAvailable,
+                badgeText = state.leaseVsClosingReport.paymentFreeSkipMonthLabel,
+            ),
+            ToolDirectoryEntry(
+                key = "MOVE_IN_EQUIPMENT",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "Day-1 PA Move-In Gear & Utility Deposit Planner",
+                subtitle = "Plan locks, lawn/snow gear & appliances only as you select items",
+                icon = Icons.Outlined.HomeWork,
+            ),
+
+            // GROUP 4: Savings Speed, Life After Keys & Refinance
+            ToolDirectoryEntry(
+                key = "SAVE_FASTER_SIMULATOR",
+                category = "4. Savings Speed, Life After Keys & Refinance",
+                title = "Save-Faster Spending Cutback Simulator",
+                subtitle = "Test flexible category trims & HYSA yield to move your keys date earlier",
+                icon = Icons.Outlined.Savings,
+            ),
+            ToolDirectoryEntry(
+                key = "AFTER_KEYS_BUDGET",
+                category = "4. Savings Speed, Life After Keys & Refinance",
+                title = "Life After Keys Homeowner Budget & Stress Test",
+                subtitle = "See post-closing monthly cushion from your real verified spending",
+                icon = Icons.Outlined.AccountBalanceWallet,
+            ),
+            ToolDirectoryEntry(
+                key = "PMI_BIWEEKLY_REFI",
+                category = "4. Savings Speed, Life After Keys & Refinance",
+                title = "PMI Drop-Off, Bi-Weekly Payoff & Future Refi",
+                subtitle = "Exact 78% LTV PMI cancellation date, bi-weekly interest saved & refi break-even",
+                icon = Icons.Outlined.AccountBalance,
+                badgeText = "${state.refinanceBreakEvenReport.breakEvenMonths}m Refi",
+            ),
+        )
+    }
+
+    val selectedEntry = entries.firstOrNull { it.key == activeToolKey }
+    if (selectedEntry != null) {
+        BackHandler { activeToolKey = null }
+        if (selectedEntry.key == "SAVE_FASTER_SIMULATOR") {
+            Column(modifier = Modifier.fillMaxSize()) {
+                SingleToolTopHeader(
+                    hubLabel = "Buyer Tools",
+                    toolTitle = selectedEntry.title,
+                    onBack = { activeToolKey = null },
+                )
+                SimulatorScreen(state = state, viewModel = viewModel)
+            }
+            return
+        }
+
+        SingleToolDetailScaffold(
+            hubLabel = "Buyer Tools",
+            toolTitle = selectedEntry.title,
+            toolSubtitle = selectedEntry.subtitle,
+            onBack = { activeToolKey = null },
+        ) {
+            when (selectedEntry.key) {
+                "PA_CLR_SCHOOL_TAX" -> PaClrSchoolTaxAppealCard(state = state, viewModel = viewModel)
+                "PA_LOCATION_STUDIO" -> PaLocationIntelligenceStudioCard(state = state, viewModel = viewModel)
+                "PA_PHFA_HOMESTEAD" -> {
+                    PaHomebuyerAssistanceAndTaxCard(state = state, viewModel = viewModel)
+                    PaHomesteadAndEscrowGuardCard(state = state, viewModel = viewModel)
+                }
+                "LIVE_RATE_WATCH" -> TargetMortgageRateWatchCard(state = state, viewModel = viewModel)
+                "POINTS_VS_DOWN_ROI" -> {
+                    PointsVsDownVsHysaRoiCard(state = state, viewModel = viewModel)
+                    PaClosingAndBuydownCard(state = state)
+                }
+                "RATE_LOCK_PLANNER" -> RateLockAndFloatDownPlannerCard(state = state, viewModel = viewModel)
+                "LOAN_ESTIMATE" -> LoanEstimateComparatorCard(
+                    state = state,
+                    onOpenScanner = onOpenLoanEstimateScanner,
+                )
+                "INSPECTION_BRI" -> InspectionNegotiationBuilderCard(state = state, viewModel = viewModel)
+                "LEASE_VS_CLOSING" -> LeaseVsClosingTimingPlannerCard(state = state, viewModel = viewModel)
+                "MOVE_IN_EQUIPMENT" -> DayOneMoveInEquipmentPlannerCard(state = state, viewModel = viewModel)
+                "AFTER_KEYS_BUDGET" -> {
+                    AfterKeysHomeownerBudgetCard(state = state)
+                    NeverHousePoorStressTestAndCoBuyerCard(state = state, viewModel = viewModel)
+                }
+                "PMI_BIWEEKLY_REFI" -> {
+                    RefinanceBreakEvenCard(state = state, viewModel = viewModel)
+                    PmiDropOffAndCreditOptimizerCard(state = state, viewModel = viewModel)
+                    BiWeeklyAndAmortizationCurveCard(state = state)
+                }
+            }
+        }
+        return
+    }
+
+    CategorizedToolDirectoryList(
+        headerTitle = "PA Homebuyer Calculators",
+        headerSubtitle = "Organized by home-buying stage — tap any calculator to open a focused view with zero clutter.",
+        searchPlaceholder = "Search calculators (e.g. school tax, rate lock, inspection, refi)…",
+        searchQuery = searchQuery,
+        onSearchChange = { searchQuery = it },
+        entries = entries,
+        onSelectTool = { activeToolKey = it },
+    )
+}
+
+// ============================================================================
+// SHARED DIRECTORY & SINGLE-TOOL FOCUS SCAFFOLD
+// ============================================================================
+
+@Composable
+private fun CategorizedToolDirectoryList(
+    headerTitle: String,
+    headerSubtitle: String,
+    searchPlaceholder: String,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
+    entries: List<ToolDirectoryEntry>,
+    onSelectTool: (String) -> Unit,
+) {
+    val q = searchQuery.trim().lowercase(Locale.US)
+    val filtered = remember(entries, q) {
+        if (q.isBlank()) entries
+        else entries.filter {
+            it.title.lowercase(Locale.US).contains(q) ||
+                it.subtitle.lowercase(Locale.US).contains(q) ||
+                it.category.lowercase(Locale.US).contains(q)
+        }
+    }
+    val grouped = remember(filtered) {
+        filtered.groupBy { it.category }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = headerSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(searchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        grouped.forEach { (categoryName, list) ->
+            item(key = "hdr_$categoryName") {
+                Text(
+                    text = categoryName.uppercase(Locale.US),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Emerald500,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+            }
+
+            list.forEach { tool ->
+                item(key = "tool_${tool.key}") {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onSelectTool(tool.key) },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Surface(
+                                    color = Emerald500.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = tool.icon,
+                                        contentDescription = null,
+                                        tint = Emerald500,
+                                        modifier = Modifier
+                                            .padding(9.dp)
+                                            .size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tool.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = tool.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!tool.badgeText.isNullOrBlank()) {
+                                    Surface(
+                                        color = tool.badgeColor.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(999.dp),
+                                    ) {
+                                        Text(
+                                            text = tool.badgeText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tool.badgeColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ChevronRight,
+                                    contentDescription = "Open",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(84.dp)) }
+    }
+}
+
+@Composable
+private fun SingleToolTopHeader(
+    hubLabel: String,
+    toolTitle: String,
+    onBack: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        FilledTonalButton(
+            onClick = onBack,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ChevronLeft,
+                contentDescription = "Back",
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("All $hubLabel", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = toolTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SingleToolDetailScaffold(
+    hubLabel: String,
+    toolTitle: String,
+    toolSubtitle: String,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilledTonalButton(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronLeft,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Back to $hubLabel", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = toolTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = toolSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                content()
+            }
+        }
+        item { Spacer(Modifier.height(84.dp)) }
+    }
+}
+
+@Composable
+private fun AutoBuildBudgetQuickCard(
+    state: HomeKeyUiState,
+    viewModel: HomeKeyViewModel,
+) {
+    val report = state.whereIStand
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, tint = Emerald500, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Auto-Build Budget From Real History",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Based on ${state.allTransactionsCount} verified transactions: ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo in vs. ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo spent.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    viewModel.applyAutoGeneratedBudgetPlan()
+                    viewModel.selectTab(AppTab.BUDGET)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Emerald500, contentColor = Color.White),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Auto-Build & Apply My Budget Now", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleQuickBridgeCard(
+    state: HomeKeyUiState,
+    onOpenGoogleHub: (String) -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "Gmail Receipt Sync & Read-Only Calendar",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "${state.googleAccounts.size} Google account(s) linked · ${state.googleHubState.calendarEvents.size} upcoming calendar item(s)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { onOpenGoogleHub("accounts") }, modifier = Modifier.weight(1f)) {
+                    Text("Gmail Accounts")
+                }
+                FilledTonalButton(onClick = { onOpenGoogleHub("calendar") }, modifier = Modifier.weight(1f)) {
+                    Text("View Calendar")
+                }
+            }
+        }
+    }
+}

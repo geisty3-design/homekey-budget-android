@@ -502,5 +502,6 @@ object SeedData {
         AppSettingEntity("installmentSchedulesJson", "[]"),
         AppSettingEntity("taxSummarySelectedYear", ""),
         AppSettingEntity("taxMarginalBracketPct", "22"),
+        AppSettingEntity("activeWorkspaceMode", "DAILY_MONEY"),
     )
 }

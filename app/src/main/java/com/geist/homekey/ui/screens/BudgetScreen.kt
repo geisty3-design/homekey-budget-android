@@ -70,28 +70,27 @@ fun BudgetScreen(
     onOpenQuickLog: (String) -> Unit,
 ) {
     val summary = state.monthlyBudget
-    var txFilter by remember { mutableStateOf("ALL") }
     var editingCategory by remember { mutableStateOf<BudgetCategoryEntity?>(null) }
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var showAddBillDialog by remember { mutableStateOf(false) }
     val pinnedBudget = state.settings["pinnedBudgetSection"]
     var budgetSection by remember {
-        mutableStateOf(pinnedBudget?.takeIf { it.isNotBlank() } ?: "CATEGORIES")
+        mutableStateOf(
+            pinnedBudget?.takeIf { it in setOf("CATEGORIES", "BILLS") } ?: "CATEGORIES"
+        )
     }
     var appliedInitialBudgetPin by remember { mutableStateOf(!pinnedBudget.isNullOrBlank()) }
 
     androidx.compose.runtime.LaunchedEffect(pinnedBudget) {
         if (!appliedInitialBudgetPin && !pinnedBudget.isNullOrBlank()) {
-            if (pinnedBudget in setOf("CATEGORIES", "BILLS", "PAYDAY", "ACTIVITY")) {
-                budgetSection = pinnedBudget
-            }
+            budgetSection = if (pinnedBudget == "BILLS") "BILLS" else "CATEGORIES"
             appliedInitialBudgetPin = true
         }
     }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
-        if (req in setOf("CATEGORIES", "BILLS", "PAYDAY", "ACTIVITY")) {
+        if (req in setOf("CATEGORIES", "BILLS")) {
             budgetSection = req!!
             appliedInitialBudgetPin = true
             viewModel.consumeRequestedSection()
@@ -102,16 +101,6 @@ fun BudgetScreen(
         runCatching {
             YearMonth.parse(state.selectedMonthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
         }.getOrDefault(state.selectedMonthKey)
-    }
-
-    val catMap = remember(state.categories) { state.categories.associateBy { it.id } }
-    val filteredTxs = remember(state.monthTransactions, txFilter) {
-        when (txFilter) {
-            "EXPENSE" -> state.monthTransactions.filter { it.type == "EXPENSE" }
-            "INCOME" -> state.monthTransactions.filter { it.type == "INCOME" }
-            "HOUSE_DEPOSIT" -> state.monthTransactions.filter { it.type == "HOUSE_DEPOSIT" }
-            else -> state.monthTransactions
-        }
     }
 
     val needsCategories = remember(summary.categoryStatuses) {
@@ -310,29 +299,21 @@ fun BudgetScreen(
             }
         }
 
-        // Clean Sub-Section Pill Switcher
+        // Clean 2-Pill Switcher: Envelopes vs. Monthly Bills
         item {
-            val effectivePinnedBudget = pinnedBudget?.takeIf { it.isNotBlank() } ?: "CATEGORIES"
+            val effectivePinnedBudget =
+                pinnedBudget?.takeIf { it in setOf("CATEGORIES", "BILLS") } ?: "CATEGORIES"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "CATEGORIES",
-                        label = "Categories",
+                        label = "Envelopes",
                         badgeText = "${summary.categoryStatuses.size}",
                     ),
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "BILLS",
-                        label = "Bills & Subs",
-                        badgeText = "${state.subscriptionCommandReport.items.size}",
-                    ),
-                    com.geist.homekey.ui.components.SectionPillOption(
-                        key = "PAYDAY",
-                        label = "Payday & Funds",
-                    ),
-                    com.geist.homekey.ui.components.SectionPillOption(
-                        key = "ACTIVITY",
-                        label = "Trends & Log",
-                        badgeText = "${filteredTxs.size}",
+                        label = "Monthly Bills",
+                        badgeText = "${state.recurringBills.size}",
                     ),
                 ),
                 selectedKey = budgetSection,
@@ -345,7 +326,7 @@ fun BudgetScreen(
         }
 
         // ====================================================================
-        // SECTION 1: CATEGORIES (Separated into Needs, Wants & Debt Sections!)
+        // SECTION 1: ENVELOPES (Needs, Wants & Debt Sections!)
         // ====================================================================
         if (budgetSection == "CATEGORIES") {
             item {
@@ -422,59 +403,50 @@ fun BudgetScreen(
             }
 
             item {
-                com.geist.homekey.ui.components.MerchantRulesCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("PAY_PERIOD_SLICER") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Open Pay-Period Slicer & Payday Planners →",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
 
         // ====================================================================
-        // SECTION 2: BILLS & SUBSCRIPTIONS
+        // SECTION 2: MONTHLY BILLS
         // ====================================================================
         if (budgetSection == "BILLS") {
-            item {
-                com.geist.homekey.ui.components.RecurringBillAutoMatcherCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
+            if (state.recurringBillAutoMatchReport.autoMarkableCount > 0 ||
+                state.recurringBillAutoMatchReport.spikeCount > 0
+            ) {
+                item {
+                    com.geist.homekey.ui.components.RecurringBillAutoMatcherCard(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                }
             }
 
-            item {
-                com.geist.homekey.ui.components.SubscriptionCommandCenterCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.AnnualSubsAndCostPerUseGraderCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
-                    state = state,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
-                    candidates = state.detectedRecurringBills,
-                    privacyBlur = privacyBlur,
-                    onTrackCandidate = { cand ->
-                        viewModel.saveRecurringBill(
-                            existingId = null,
-                            title = cand.displayTitle,
-                            categoryId = cand.categoryId,
-                            amount = cand.averageAmount,
-                            dueDayOfMonth = cand.estimatedDueDay,
-                            autoPay = true,
-                        )
-                    },
-                )
+            if (state.detectedRecurringBills.isNotEmpty()) {
+                item {
+                    com.geist.homekey.ui.components.AutoDetectedRecurringBillsCard(
+                        candidates = state.detectedRecurringBills,
+                        privacyBlur = privacyBlur,
+                        onTrackCandidate = { cand ->
+                            viewModel.saveRecurringBill(
+                                existingId = null,
+                                title = cand.displayTitle,
+                                categoryId = cand.categoryId,
+                                amount = cand.averageAmount,
+                                dueDayOfMonth = cand.estimatedDueDay,
+                                autoPay = true,
+                            )
+                        },
+                    )
+                }
             }
 
             item {
@@ -483,7 +455,7 @@ fun BudgetScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(top = 4.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -496,6 +468,7 @@ fun BudgetScreen(
                         Text(
                             text = "Saved Monthly Bills (${state.recurringBills.size})",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                     TextButton(onClick = { showAddBillDialog = true }) {
@@ -504,152 +477,14 @@ fun BudgetScreen(
                 }
             }
 
-            items(state.recurringBills, key = { it.id }) { bill ->
-                val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = bill.title,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = "Day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
-                                    if (bill.autoPay) " · Auto-pay" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (isPaid) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CheckCircle,
-                                    contentDescription = "Paid",
-                                    tint = Emerald500,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "Paid",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Emerald500,
-                                )
-                            }
-                        } else {
-                            TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
-                                Text("Mark Paid")
-                            }
-                        }
-                        IconButton(onClick = { viewModel.deleteRecurringBill(bill.id) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Delete Bill",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // ====================================================================
-        // SECTION 3: PAYDAY & SINKING FUNDS
-        // ====================================================================
-        if (budgetSection == "PAYDAY") {
-            item {
-                com.geist.homekey.ui.components.PayPeriodEnvelopeSlicerCard(
-                    state = state,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard(
-                    state = state,
-                    privacyBlur = privacyBlur,
-                    onLogHouseTransfer = { amt -> viewModel.sweepBudgetSurplusToHouseFund(amt) },
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-        }
-
-        // ====================================================================
-        // SECTION 4: TRENDS & ACTIVITY LOG
-        // ====================================================================
-        if (budgetSection == "ACTIVITY") {
-            item {
-                com.geist.homekey.ui.components.MultiMonthFinancialWrappedCard(state = state)
-            }
-
-            item {
-                Column(modifier = Modifier.padding(top = 6.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Recent Activity (${filteredTxs.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        TextButton(onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.CHECKBOOK) }) {
-                            Text("Open Checkbook →")
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            "ALL" to "All",
-                            "EXPENSE" to "Spent",
-                            "HOUSE_DEPOSIT" to "Set Aside",
-                            "INCOME" to "Income",
-                        ).forEach { (key, label) ->
-                            FilterChip(
-                                selected = txFilter == key,
-                                onClick = { txFilter = key },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (filteredTxs.isEmpty()) {
+            if (state.recurringBills.isEmpty()) {
                 item {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "No activity in $formattedMonth yet. Sync your bank or tap + Add below.",
+                            text = "No monthly bills saved yet. Tap + Add Bill above to track due dates and auto-match bank charges.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp),
@@ -657,22 +492,8 @@ fun BudgetScreen(
                     }
                 }
             } else {
-                items(filteredTxs, key = { it.id }) { tx ->
-                    val amountColor = when (tx.type) {
-                        "INCOME", "HOUSE_DEPOSIT" -> Emerald500
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                    val prefix = when (tx.type) {
-                        "INCOME" -> "+"
-                        "HOUSE_DEPOSIT" -> "Home +"
-                        else -> "-"
-                    }
-                    val catName = when (tx.type) {
-                        "INCOME" -> "Income"
-                        "HOUSE_DEPOSIT" -> "House HYSA"
-                        else -> catMap[tx.categoryId]?.name ?: "Expense"
-                    }
-
+                items(state.recurringBills, key = { it.id }) { bill ->
+                    val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                         modifier = Modifier.fillMaxWidth(),
@@ -682,35 +503,62 @@ fun BudgetScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tx.title,
+                                    text = bill.title,
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                                 Text(
-                                    text = "${tx.dateIso} · $catName" + if (tx.note.isNotBlank()) " · ${tx.note}" else "",
+                                    text = "Day ${bill.dueDayOfMonth} · ${MoneyFormat.wholeDollars(bill.amount)}" +
+                                        if (bill.autoPay) " · Auto-pay" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(
-                                text = "$prefix${MoneyFormat.exactCents(tx.amount)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = amountColor,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            IconButton(onClick = { viewModel.deleteTransaction(tx) }) {
+                            if (isPaid) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = "Paid",
+                                        tint = Emerald500,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "Paid",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Emerald500,
+                                    )
+                                }
+                            } else {
+                                TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
+                                    Text("Mark Paid")
+                                }
+                            }
+                            IconButton(onClick = { viewModel.deleteRecurringBill(bill.id) }) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Delete",
+                                    contentDescription = "Delete Bill",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
+                }
+            }
+
+            item {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("SUBS_COMMAND") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Open Subscriptions, Bill Calendar & Cost-Per-Use →",
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }

@@ -112,25 +112,31 @@ fun StandingsAndAccountsScreen(
     var showAddAccountDialog by remember { mutableStateOf(false) }
     val pinnedOverview = state.settings["pinnedOverviewSection"]
     var overviewSection by remember {
-        mutableStateOf(pinnedOverview?.takeIf { it.isNotBlank() } ?: "SNAPSHOT")
+        mutableStateOf(
+            pinnedOverview?.takeIf { it in setOf("SNAPSHOT", "ORGANIZATIONS") } ?: "SNAPSHOT"
+        )
     }
     var appliedInitialOverviewPin by remember { mutableStateOf(!pinnedOverview.isNullOrBlank()) }
 
     androidx.compose.runtime.LaunchedEffect(pinnedOverview) {
         if (!appliedInitialOverviewPin && !pinnedOverview.isNullOrBlank()) {
-            if (pinnedOverview in setOf("SNAPSHOT", "GUARDRAILS", "ORGANIZATIONS", "UNDERWRITING", "TOOLS")) {
-                overviewSection = pinnedOverview
-            }
+            overviewSection = if (pinnedOverview == "ORGANIZATIONS") "ORGANIZATIONS" else "SNAPSHOT"
             appliedInitialOverviewPin = true
         }
     }
 
     androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
         val req = state.requestedSectionKey
-        if (req in setOf("SNAPSHOT", "GUARDRAILS", "ORGANIZATIONS", "UNDERWRITING", "TOOLS")) {
-            overviewSection = req!!
-            appliedInitialOverviewPin = true
-            viewModel.consumeRequestedSection()
+        if (!req.isNullOrBlank()) {
+            if (req == "ORGANIZATIONS") {
+                overviewSection = "ORGANIZATIONS"
+                appliedInitialOverviewPin = true
+                viewModel.consumeRequestedSection()
+            } else if (req in setOf("SNAPSHOT", "DASHBOARD", "GUARDRAILS")) {
+                overviewSection = "SNAPSHOT"
+                appliedInitialOverviewPin = true
+                viewModel.consumeRequestedSection()
+            }
         }
     }
 
@@ -191,7 +197,7 @@ fun StandingsAndAccountsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Hero "Where I Stand" Readiness Score & Net Worth Card (Editorial Keys Photo)
+        // 1. Hero "Where I Stand" Net Worth & Liquid Cash Card
         item {
             com.geist.homekey.ui.components.PhotoHeroCard(
                 imageRes = com.geist.homekey.R.drawable.photo_hero_keys,
@@ -243,38 +249,27 @@ fun StandingsAndAccountsScreen(
                     Spacer(Modifier.height(14.dp))
 
                     Text(
-                        text = "HOME READINESS",
+                        text = "DAILY MONEY SNAPSHOT",
                         style = MaterialTheme.typography.labelMedium,
                         color = Brass400,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${report.readinessScore} / 100 · ${report.readinessTierLabel}",
+                        text = "${MoneyFormat.maskableWhole(report.totalLiquidCash, privacyBlur)} Liquid Cash",
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                     )
 
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { (report.readinessScore / 100f).coerceIn(0f, 1f) },
-                        color = Brass400,
-                        trackColor = Color.White.copy(alpha = 0.20f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                    )
-
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         StandingsHeroMetric(
-                            label = "Cash",
-                            value = MoneyFormat.maskableWhole(report.totalLiquidCash, privacyBlur),
-                            sub = if (privacyBlur) "Hidden" else "${MoneyFormat.wholeDollars(report.totalHouseFundCash)} home savings",
+                            label = "Safe Today",
+                            value = "${MoneyFormat.maskableWhole(state.monthlyBudget.dailySafeAllowance, privacyBlur)}/day",
+                            sub = "${state.monthlyBudget.daysRemainingInMonth}d left in mo",
                         )
                         StandingsHeroMetric(
                             label = "Balances Owed",
@@ -284,7 +279,7 @@ fun StandingsAndAccountsScreen(
                         StandingsHeroMetric(
                             label = "Net Worth",
                             value = MoneyFormat.maskableWhole(report.netWorth, privacyBlur),
-                            sub = "${String.format(Locale.US, "%.1f", report.emergencyMonthsCovered)} mo cushion",
+                            sub = "Readiness ${report.readinessScore}/100",
                             highlightBrass = true,
                         )
                     }
@@ -302,193 +297,36 @@ fun StandingsAndAccountsScreen(
             }
         }
 
-        // Clean Sub-Section Pill Switcher (keeps each view to 2-4 focused cards)
+        // Clean 2-Pill Switcher: Dashboard vs. Banks & Accounts
         item {
-            val effectivePinnedOverview = pinnedOverview?.takeIf { it.isNotBlank() } ?: "SNAPSHOT"
+            val effectivePinnedOverview =
+                pinnedOverview?.takeIf { it in setOf("SNAPSHOT", "ORGANIZATIONS") } ?: "SNAPSHOT"
             com.geist.homekey.ui.components.ScreenSectionPillBar(
                 options = listOf(
-                    com.geist.homekey.ui.components.SectionPillOption("SNAPSHOT", "Snapshot"),
-                    com.geist.homekey.ui.components.SectionPillOption("GUARDRAILS", "Spend Check"),
+                    com.geist.homekey.ui.components.SectionPillOption("SNAPSHOT", "Dashboard"),
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "ORGANIZATIONS",
                         label = "Banks & Accounts",
                         badgeText = "${organizationSections.size}",
                     ),
-                    com.geist.homekey.ui.components.SectionPillOption("UNDERWRITING", "Underwriting"),
-                    com.geist.homekey.ui.components.SectionPillOption("TOOLS", "Tools & Sync"),
                 ),
                 selectedKey = overviewSection,
                 onSelect = { overviewSection = it },
                 pinnedKey = effectivePinnedOverview,
                 onPinDefault = { opt ->
-                    viewModel.pinDefaultSubSection("pinnedOverviewSection", opt.key, "Overview -> ${opt.label}")
+                    viewModel.pinDefaultSubSection("pinnedOverviewSection", opt.key, "Today -> ${opt.label}")
                 },
             )
         }
 
         // ====================================================================
-        // SECTION 1: SNAPSHOT (7-Day Pulse, Buckets, Plan & 5-Pillar Readiness)
+        // SECTION 1: DASHBOARD (7-Day Pulse + Quick Spend Check + Clean Shortcuts)
         // ====================================================================
         if (overviewSection == "SNAPSHOT") {
             item {
                 com.geist.homekey.ui.components.WeeklyMoneyPulseCard(state = state)
             }
 
-            item {
-                com.geist.homekey.ui.components.VirtualBucketsCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoFixHigh,
-                                contentDescription = null,
-                                tint = Emerald500,
-                                modifier = Modifier.size(21.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Suggested Spending Plan",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Based on ${state.allTransactionsCount} transactions: ${MoneyFormat.wholeDollars(report.avgMonthlyIncome)}/mo average in vs. ${MoneyFormat.wholeDollars(report.avgMonthlySpending)}/mo average spent.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-
-                        Surface(
-                            color = Emerald500.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp),
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "Suggested Set-Aside",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = "${MoneyFormat.wholeDollars(report.autoBudgetPlan.recommendedMonthlyHouseSavings)}/mo",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = Emerald500,
-                                        fontWeight = FontWeight.ExtraBold,
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "Estimated Timeline",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = report.autoBudgetPlan.projectedNewKeysLabel,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                viewModel.applyAutoGeneratedBudgetPlan()
-                                viewModel.selectTab(AppTab.BUDGET)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Emerald500,
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Auto-Build & Apply My Budget Now",
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(18.dp),
-                    ) {
-                        Text(
-                            text = "5-Pillar Homebuyer Readiness Diagnostic",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        for (p in report.pillars) {
-                            val frac = (p.score.toFloat() / p.maxScore.toFloat()).coerceIn(0f, 1f)
-                            val color = when {
-                                frac >= 0.75f -> Emerald500
-                                frac >= 0.45f -> Brass500
-                                else -> CoralWarn
-                            }
-                            Column {
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(p.title, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        text = "${p.score}/${p.maxScore}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = color,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                Text(
-                                    text = p.statusText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                LinearProgressIndicator(
-                                    progress = { frac },
-                                    color = color,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ====================================================================
-        // SECTION 2: SPEND CHECK ("Can I Buy This?", 30-Day Radar & Watchdog)
-        // ====================================================================
-        if (overviewSection == "GUARDRAILS") {
             item {
                 com.geist.homekey.ui.components.CanIBuyThisGuardrailAndCoolingOffCard(
                     state = state,
@@ -497,113 +335,42 @@ fun StandingsAndAccountsScreen(
             }
 
             item {
-                com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard(state = state)
-            }
-
-            item {
-                com.geist.homekey.ui.components.NoSpendStreakChallengeCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.SpendWatchdogAndPaceCard(state = state)
-            }
-
-            item {
-                com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            if (report.spendingLeaks.isNotEmpty() || report.detectedSubscriptions.isNotEmpty()) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier.fillMaxWidth(),
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp),
                     ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(18.dp),
+                        Text(
+                            text = "Need a Calculator or Homebuyer Step?",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Specialized checkbook utilities live in Tools, and your 4-step PA house-buying plan lives in Homebuyer mode at the top.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
+                            FilledTonalButton(
+                                onClick = { viewModel.selectTab(AppTab.MONEY_TOOLS) },
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.TrendingDown,
-                                        contentDescription = null,
-                                        tint = AmberWarn,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Spotted Leaks & Subscriptions",
-                                        style = MaterialTheme.typography.titleMedium,
-                                    )
-                                }
-                                TextButton(onClick = { viewModel.selectTab(AppTab.SIMULATOR) }) {
-                                    Text("Simulate Trims")
-                                }
+                                Text("Money Tools", fontWeight = FontWeight.Bold)
                             }
-
-                            for (leak in report.spendingLeaks) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(
-                                                text = leak.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = "Save +${MoneyFormat.wholeDollars(leak.potentialMonthlySavings)}/mo",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = Emerald500,
-                                                fontWeight = FontWeight.ExtraBold,
-                                            )
-                                        }
-                                        Spacer(Modifier.height(3.dp))
-                                        Text(
-                                            text = leak.detail + if (leak.monthsShavedOffHouseGoal > 0) " Moves keys up by ${leak.monthsShavedOffHouseGoal} mo!" else "",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (report.detectedSubscriptions.isNotEmpty()) {
-                                Text(
-                                    text = "Detected Recurring Subscriptions (${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions)}/mo · ${MoneyFormat.wholeDollars(report.totalMonthlySubscriptions * 12)}/yr)",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                                for (sub in report.detectedSubscriptions.take(8)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(sub.merchantTitle, style = MaterialTheme.typography.bodyMedium)
-                                        Text(
-                                            text = "${MoneyFormat.exactCents(sub.monthlyCost)}/mo (${MoneyFormat.wholeDollars(sub.annualCost)}/yr)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.setWorkspaceMode(com.geist.homekey.ui.WorkspaceMode.HOMEBUYER)
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Homebuyer (${report.readinessScore}/100)", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -612,7 +379,7 @@ fun StandingsAndAccountsScreen(
         }
 
         // ====================================================================
-        // SECTION 3: BANKS & ACCOUNTS (Each Financial Organization Separated!)
+        // SECTION 2: BANKS & ACCOUNTS (Each Financial Organization Separated!)
         // ====================================================================
         if (overviewSection == "ORGANIZATIONS") {
             item {
@@ -764,167 +531,6 @@ fun StandingsAndAccountsScreen(
                         },
                     )
                 }
-            }
-        }
-
-        // ====================================================================
-        // SECTION 4: TOOLS & SYNC (Coach, Reminders, Google, Watch & PDF)
-        // ====================================================================
-        if (overviewSection == "TOOLS") {
-            item {
-                com.geist.homekey.ui.components.AiCoachAndScannerHubCard(
-                    onOpenCoachWithPrompt = onOpenCoachWithPrompt,
-                    onOpenScanner = onOpenScanner,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.SetAsideReminderCard(
-                    state = state,
-                    viewModel = viewModel,
-                    onSetAsideNow = onOpenSetAside,
-                )
-            }
-
-            item {
-                val gHub = state.googleHubState
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(18.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                tint = Emerald500,
-                                modifier = Modifier.size(21.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Google & Calendar",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-
-                        Text(
-                            text = if (state.googleAccounts.isNotEmpty() || gHub.pixelCalendars.isNotEmpty()) {
-                                "${state.googleAccounts.size} Google account(s) · ${gHub.calendarEvents.size} upcoming calendar event(s)"
-                            } else {
-                                "Scan Gmail for bill receipts and view upcoming open houses or due dates."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-
-                        val nextNotableEvent = remember(gHub.calendarEvents) {
-                            gHub.calendarEvents.firstOrNull { it.budgetTag != "GENERAL" }
-                                ?: gHub.calendarEvents.firstOrNull()
-                        }
-                        if (nextNotableEvent != null) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenGoogleHub("calendar") },
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Upcoming · ${nextNotableEvent.dateIso}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Emerald500,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Text(
-                                            text = nextNotableEvent.title,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                    if (nextNotableEvent.estimatedAmount != null) {
-                                        Text(
-                                            text = MoneyFormat.wholeDollars(nextNotableEvent.estimatedAmount),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Button(
-                                onClick = { onOpenGoogleHub("accounts") },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(if (state.googleAccounts.isEmpty()) "Gmail" else "Gmail (${state.googleAccounts.size})")
-                            }
-                            FilledTonalButton(
-                                onClick = { onOpenGoogleHub("calendar") },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Calendar")
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                com.geist.homekey.ui.components.SecurityAndWatchCompanionCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-        }
-
-        // ====================================================================
-        // SECTION 5: UNDERWRITING (90d Red Flags, Docs, Seasoned Funds & Packet)
-        // ====================================================================
-        if (overviewSection == "UNDERWRITING") {
-            item {
-                com.geist.homekey.ui.components.UnderwritingRedFlagMonitorCard(
-                    state = state,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.UnderwritingDocChecklistCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.UnderwritingSeasonedFundsShieldCard(
-                    state = state,
-                    viewModel = viewModel,
-                )
-            }
-
-            item {
-                com.geist.homekey.ui.components.LenderPacketExportCard(
-                    state = state,
-                    privacyBlur = privacyBlur,
-                    onResultMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
-                )
             }
         }
 
