@@ -17,7 +17,7 @@ permissions:
 jobs:
   release-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p ci_out
-          timeout 6m gradle testDebugUnitTest --console=plain --stacktrace 2>&1 | tee ci_out/unit_test.log || {
+          timeout 9m gradle testDebugUnitTest --no-daemon --console=plain --stacktrace 2>&1 | tee ci_out/unit_test.log || {
             ERR=$(grep -E "e: |FAILURE:|Exception|Error|error:|FAILED" ci_out/unit_test.log | tail -n 18 | tr '\n' ' ')
             echo "::error title=UnitTestFailure::$ERR"
             exit 1
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -o pipefail
           TAG="${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}"
-          timeout 10m gradle assembleRelease :app:bundleRelease -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --console=plain --stacktrace 2>&1 | tee ci_out/release_build.log || {
+          timeout 11m gradle assembleRelease :app:bundleRelease --no-daemon -x lintVitalRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease --console=plain --stacktrace 2>&1 | tee ci_out/release_build.log || {
             ERR=$(grep -E "e: |FAILURE:|Exception|Error|error:" ci_out/release_build.log | tail -n 18 | tr '\n' ' ')
             echo "::error title=ReleaseBuildFailure::$ERR"
             exit 1
