@@ -585,6 +585,36 @@ data class HomeKeyUiState(
             vehicleMpg = 28.0,
             domMetaJson = "{}",
         ),
+    val seasonalCurveReport: com.geist.homekey.domain.SeasonalCategoryCurveReport =
+        com.geist.homekey.domain.FlagshipV47Engine.evaluateSeasonalCategoryCurvePredictor(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
+    val organizationMergeReport: com.geist.homekey.domain.OrganizationMergeStudioReport =
+        com.geist.homekey.domain.FlagshipV47Engine.evaluateOrganizationMergeCandidates(
+            allEligibleTransactions = emptyList(),
+            existingRules = emptyList(),
+        ),
+    val annualSubGraderReport: com.geist.homekey.domain.AnnualSubAndValueGraderReport =
+        com.geist.homekey.domain.FlagshipV47Engine.evaluateAnnualSubsAndCostPerUseGrader(
+            allEligibleTransactions = emptyList(),
+            recurringBills = emptyList(),
+            usageFrequencyJson = "{}",
+        ),
+    val installmentRadarReport: com.geist.homekey.domain.InstallmentScheduleRadarReport =
+        com.geist.homekey.domain.FlagshipV47Engine.evaluateInstallmentScheduleRadar(
+            savedPlansJson = "[]",
+            allEligibleTransactions = emptyList(),
+            baseline30dLowestChecking = 0.0,
+        ),
+    val taxYear1099Report: com.geist.homekey.domain.TaxYearAnd1099IntReport =
+        com.geist.homekey.domain.FlagshipV47Engine.evaluateTaxYearAnd1099IntExporter(
+            selectedTaxYear = null,
+            federalMarginalBracketPercent = 22.0,
+            allEligibleTransactions = emptyList(),
+            houseDeposits = emptyList(),
+            categories = emptyList(),
+        ),
     val phoneLanIp: String = "",
     val watchSyncStatusLabel: String = "Ready on Wi-Fi port 19519",
     val cloudState: CloudAndUpdateUiState = CloudAndUpdateUiState(),
@@ -1129,6 +1159,32 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             domMetaJson = domMetaJson,
         )
 
+        val seasonalCurveReport = com.geist.homekey.domain.FlagshipV47Engine.evaluateSeasonalCategoryCurvePredictor(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+        )
+        val organizationMergeReport = com.geist.homekey.domain.FlagshipV47Engine.evaluateOrganizationMergeCandidates(
+            allEligibleTransactions = eligibleTxs,
+            existingRules = merchantRules,
+        )
+        val annualSubGraderReport = com.geist.homekey.domain.FlagshipV47Engine.evaluateAnnualSubsAndCostPerUseGrader(
+            allEligibleTransactions = eligibleTxs,
+            recurringBills = core.bills,
+            usageFrequencyJson = meta.settings["subscriptionUsageFrequencyJson"],
+        )
+        val installmentRadarReport = com.geist.homekey.domain.FlagshipV47Engine.evaluateInstallmentScheduleRadar(
+            savedPlansJson = meta.settings["installmentSchedulesJson"],
+            allEligibleTransactions = eligibleTxs,
+            baseline30dLowestChecking = thirtyDayForecast.lowestProjectedBalance,
+        )
+        val taxYear1099Report = com.geist.homekey.domain.FlagshipV47Engine.evaluateTaxYearAnd1099IntExporter(
+            selectedTaxYear = meta.settings["taxSummarySelectedYear"],
+            federalMarginalBracketPercent = meta.settings["taxMarginalBracketPct"]?.toDoubleOrNull() ?: 22.0,
+            allEligibleTransactions = eligibleTxs,
+            houseDeposits = core.deposits,
+            categories = core.categories,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
 
         HomeKeyUiState(
@@ -1215,6 +1271,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             paCommuteReport = paCommuteReport,
             listingDomLeverageReport = listingDomLeverageReport,
             unifiedTrueLocationCostReport = unifiedTrueLocationCostReport,
+            seasonalCurveReport = seasonalCurveReport,
+            organizationMergeReport = organizationMergeReport,
+            annualSubGraderReport = annualSubGraderReport,
+            installmentRadarReport = installmentRadarReport,
+            taxYear1099Report = taxYear1099Report,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
@@ -4618,6 +4679,220 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE v4.7.0 ACTIONS
+    // ========================================================================
+
+    fun splitAndLogMultiCategoryReceipt(
+        merchantName: String,
+        splits: List<com.geist.homekey.domain.ReceiptCategorySplitTotal>,
+        dateIso: String = LocalDate.now().toString(),
+    ) {
+        val validSplits = splits.filter { it.allocatedTotalWithTaxDollars > 0.0 }
+        if (validSplits.isEmpty()) return
+        val cleanMerchant = merchantName.trim().ifBlank { "Big-Box Store" }
+        val cleanDate = dateIso.ifBlank { LocalDate.now().toString() }
+        val monthKey = cleanDate.take(7)
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val checkingAcct = dao.getAllFinancialAccounts().firstOrNull {
+                it.accountType == "CHECKING" && HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly)
+            }
+            val newTxs = validSplits.mapIndexed { idx, slice ->
+                BudgetTransactionEntity(
+                    id = "tx_split_${UUID.randomUUID().toString().take(8)}_$idx",
+                    dateIso = cleanDate,
+                    monthKey = monthKey,
+                    type = "EXPENSE",
+                    categoryId = slice.categoryId,
+                    title = "$cleanMerchant (${slice.categoryLabel})",
+                    amount = slice.allocatedTotalWithTaxDollars,
+                    note = "Multi-category receipt split (${slice.itemCount} item(s))",
+                    accountId = checkingAcct?.id.orEmpty(),
+                    sourceChannel = "MANUAL",
+                    pendingCloudSync = true,
+                    updatedAt = now + idx,
+                )
+            }
+            dao.upsertTransactions(newTxs)
+            markDirtyAndSync()
+            val grand = validSplits.sumOf { it.allocatedTotalWithTaxDollars }
+            postBanner(
+                String.format(
+                    Locale.US,
+                    "Logged %d category splits for %s ($%,.2f total)!",
+                    newTxs.size,
+                    cleanMerchant,
+                    grand,
+                )
+            )
+        }
+    }
+
+    fun applyRetroactiveOrganizationMergeRule(
+        matchSubstring: String,
+        cleanOrganizationName: String,
+        categoryId: String,
+    ) {
+        val cleanMatch = matchSubstring.trim()
+        val cleanName = cleanOrganizationName.trim()
+        if (cleanMatch.length < 2 || cleanName.isBlank()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val rules = com.geist.homekey.domain.HomeKeyPowerPlusEngine.parseMerchantRules(
+                dao.getSettingValue("merchantRulesRaw")
+            ).filterNot { it.matchSubstring.equals(cleanMatch, ignoreCase = true) }
+                .toMutableList()
+            rules.add(
+                0,
+                com.geist.homekey.domain.MerchantCleanupRule(
+                    matchSubstring = cleanMatch,
+                    cleanDisplayName = cleanName,
+                    categoryId = categoryId.ifBlank { "cat_shopping" },
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "merchantRulesRaw",
+                    com.geist.homekey.domain.HomeKeyPowerPlusEngine.serializeMerchantRules(rules),
+                )
+            )
+
+            val allTxs = dao.getAllTransactions()
+            val updated = com.geist.homekey.domain.FlagshipV47Engine.applyRetroactiveMergeToTransactions(
+                allTransactions = allTxs,
+                matchSubstring = cleanMatch,
+                cleanOrganizationName = cleanName,
+                targetCategoryId = categoryId.ifBlank { null },
+            )
+            if (updated.isNotEmpty()) {
+                dao.upsertTransactions(updated)
+            }
+            markDirtyAndSync()
+            postBanner("Saved '$cleanName' rule and cleaned ${updated.size} historical transaction(s)!")
+        }
+    }
+
+    fun setSubscriptionUsageFrequency(subKey: String, frequency: String) {
+        if (subKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = com.geist.homekey.domain.FlagshipV47Engine.parseUsageFrequencyMap(
+                dao.getSettingValue("subscriptionUsageFrequencyJson")
+            ).toMutableMap()
+            map[subKey] = frequency.uppercase(Locale.US)
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "subscriptionUsageFrequencyJson",
+                    com.geist.homekey.domain.FlagshipV47Engine.serializeUsageFrequencyMap(map),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun addInstallmentSchedulePlan(
+        title: String,
+        installmentAmount: Double,
+        totalInstallments: Int = 4,
+        paidInstallments: Int = 1,
+        cadenceDays: Int = 14,
+        nextDraftDateIso: String = LocalDate.now().plusDays(14).toString(),
+    ) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || installmentAmount <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV47Engine.parseInstallmentPlans(
+                dao.getSettingValue("installmentSchedulesJson")
+            ).toMutableList()
+            list.add(
+                0,
+                com.geist.homekey.domain.InstallmentPlanItem(
+                    id = "inst_${UUID.randomUUID().toString().take(8)}",
+                    title = cleanTitle,
+                    installmentAmount = installmentAmount,
+                    totalInstallments = totalInstallments.coerceIn(2, 48),
+                    paidInstallments = paidInstallments.coerceAtLeast(0),
+                    cadenceDays = cadenceDays.coerceIn(7, 31),
+                    nextDraftDateIso = nextDraftDateIso.ifBlank { LocalDate.now().plusDays(cadenceDays.toLong()).toString() },
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "installmentSchedulesJson",
+                    com.geist.homekey.domain.FlagshipV47Engine.serializeInstallmentPlans(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Added '$cleanTitle' to 30-Day Installment Radar.")
+        }
+    }
+
+    fun advanceInstallmentPaidCount(planId: String) {
+        if (planId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV47Engine.parseInstallmentPlans(
+                dao.getSettingValue("installmentSchedulesJson")
+            ).mapNotNull { p ->
+                if (p.id != planId) p else {
+                    val nextPaid = p.paidInstallments + 1
+                    if (nextPaid >= p.totalInstallments) {
+                        null // paid off completely!
+                    } else {
+                        val nextDate = runCatching {
+                            LocalDate.parse(p.nextDraftDateIso).plusDays(p.cadenceDays.toLong()).toString()
+                        }.getOrDefault(p.nextDraftDateIso)
+                        p.copy(paidInstallments = nextPaid, nextDraftDateIso = nextDate)
+                    }
+                }
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "installmentSchedulesJson",
+                    com.geist.homekey.domain.FlagshipV47Engine.serializeInstallmentPlans(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Recorded installment draft payment!")
+        }
+    }
+
+    fun deleteInstallmentSchedulePlan(planId: String) {
+        if (planId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV47Engine.parseInstallmentPlans(
+                dao.getSettingValue("installmentSchedulesJson")
+            ).filterNot { it.id == planId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "installmentSchedulesJson",
+                    com.geist.homekey.domain.FlagshipV47Engine.serializeInstallmentPlans(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateTaxSummarySettings(
+        selectedYear: String? = null,
+        federalBracketPct: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf<AppSettingEntity>()
+            if (!selectedYear.isNullOrBlank()) {
+                updates.add(AppSettingEntity("taxSummarySelectedYear", selectedYear.trim()))
+            }
+            if (federalBracketPct != null) {
+                updates.add(AppSettingEntity("taxMarginalBracketPct", federalBracketPct.coerceIn(10.0, 37.0).toString()))
+            }
+            if (updates.isNotEmpty()) {
+                dao.upsertSettings(updates)
+                markDirtyAndSync()
+            }
         }
     }
 }

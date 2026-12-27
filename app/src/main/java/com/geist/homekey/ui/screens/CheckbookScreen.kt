@@ -280,6 +280,20 @@ fun CheckbookScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.MultiCategoryReceiptSplitterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
+                com.geist.homekey.ui.components.TaxYearAnd1099IntExporterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -540,6 +554,13 @@ fun CheckbookScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.SeasonalCurveAndBulkMergeStudioCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Organizations & Merchants (${checkbookOrgSections.size})",
@@ -586,11 +607,17 @@ fun CheckbookScreen(
         }
 
         // ====================================================================
-        // SECTION 3: 30-DAY RADAR (Heat-Map, Bill Balancer & Watchdog)
+        // SECTION 3: 30-DAY RADAR (Heat-Map, Installments, Forecast & Watchdog)
         // ====================================================================
         if (checkbookSection == "RADAR") {
             item {
                 com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard(state = state)
+            }
+            item {
+                com.geist.homekey.ui.components.InstallmentScheduleRadarCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
             }
             item {
                 ThirtyDayForecastAndRadarCard(state = state)

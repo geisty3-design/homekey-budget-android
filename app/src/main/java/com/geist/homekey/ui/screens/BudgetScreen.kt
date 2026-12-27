@@ -448,6 +448,13 @@ fun BudgetScreen(
             }
 
             item {
+                com.geist.homekey.ui.components.AnnualSubsAndCostPerUseGraderCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard(
                     state = state,
                 )

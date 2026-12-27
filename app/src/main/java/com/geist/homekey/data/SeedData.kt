@@ -498,5 +498,9 @@ object SeedData {
         AppSettingEntity("commuteDailyEzPassDollars", "0"),
         AppSettingEntity("commuteVehicleMpg", "28"),
         AppSettingEntity("propertyListingDomMetaJson", "{}"),
+        AppSettingEntity("subscriptionUsageFrequencyJson", "{}"),
+        AppSettingEntity("installmentSchedulesJson", "[]"),
+        AppSettingEntity("taxSummarySelectedYear", ""),
+        AppSettingEntity("taxMarginalBracketPct", "22"),
     )
 }
