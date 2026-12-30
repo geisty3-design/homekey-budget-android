@@ -5335,7 +5335,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     fun applyInsuranceQuoteToHouseGoal(annualPremiumDollars: Double, carrierName: String) {
         if (annualPremiumDollars <= 0.0) return
         updateHouseGoal { g -> g.copy(homeInsuranceAnnual = annualPremiumDollars) }
-        postBanner("Applied $carrierName (${MoneyFormat.wholeDollars(annualPremiumDollars)}/yr) to your House Goal PITI!")
+        postBanner("Applied $carrierName (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(annualPremiumDollars)}/yr) to your House Goal PITI!")
     }
 
     fun toggleWalkthroughItemVerified(itemKey: String) {
