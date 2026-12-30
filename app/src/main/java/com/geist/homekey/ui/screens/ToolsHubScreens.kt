@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.HomeWork
@@ -77,6 +78,9 @@ import com.geist.homekey.ui.components.AnnualSubsAndCostPerUseGraderCard
 import com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard
 import com.geist.homekey.ui.components.DayOneMoveInEquipmentPlannerCard
 import com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard
+import com.geist.homekey.ui.components.ExactClosingWireCalculatorCard
+import com.geist.homekey.ui.components.FinalWalkthroughPunchListCard
+import com.geist.homekey.ui.components.HomeownersInsuranceComparatorCard
 import com.geist.homekey.ui.components.HysaDailyInterestAccrualCard
 import com.geist.homekey.ui.components.InspectionNegotiationBuilderCard
 import com.geist.homekey.ui.components.InstallmentScheduleRadarCard
@@ -90,9 +94,11 @@ import com.geist.homekey.ui.components.NoSpendStreakChallengeCard
 import com.geist.homekey.ui.components.OrganizationTrendsAndSpendCapsCard
 import com.geist.homekey.ui.components.PaClosingAndBuydownCard
 import com.geist.homekey.ui.components.PaClrSchoolTaxAppealCard
+import com.geist.homekey.ui.components.PaContingencyDeadlineShieldCard
 import com.geist.homekey.ui.components.PaHomebuyerAssistanceAndTaxCard
 import com.geist.homekey.ui.components.PaHomesteadAndEscrowGuardCard
 import com.geist.homekey.ui.components.PaLocationIntelligenceStudioCard
+import com.geist.homekey.ui.components.PaMovingUtilityAndTankCard
 import com.geist.homekey.ui.components.PayPeriodEnvelopeSlicerCard
 import com.geist.homekey.ui.components.PaycheckSplitterAndRolloverSweepCard
 import com.geist.homekey.ui.components.PendingFloatShieldCard
@@ -111,6 +117,7 @@ import com.geist.homekey.ui.components.TaxYearAnd1099IntExporterCard
 import com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard
 import com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard
 import com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard
+import com.geist.homekey.ui.components.TridCdVsLeAuditorCard
 import com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard
 import com.geist.homekey.ui.theme.AmberWarn
 import com.geist.homekey.ui.theme.Brass500
@@ -402,6 +409,7 @@ fun BuyerToolsHubScreen(
         }
     }
 
+    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
     val entries = remember(
         state.paClrAppealReport,
         state.weeklyPulseAndRateWatchReport,
@@ -410,6 +418,13 @@ fun BuyerToolsHubScreen(
         state.leaseVsClosingReport,
         state.refinanceBreakEvenReport,
         state.hysaDailyInterestReport,
+        state.tridCdAuditReport,
+        state.exactClosingWireReport,
+        state.paContingencyShieldReport,
+        state.ho3InsuranceComparatorReport,
+        state.finalWalkthroughReport,
+        state.paMovingUtilityAndTankReport,
+        privacyBlur,
     ) {
         listOf(
             // GROUP 1: PA Township, School-Tax & Location Calculators
@@ -496,24 +511,99 @@ fun BuyerToolsHubScreen(
                 icon = Icons.Outlined.HomeWork,
             ),
 
-            // GROUP 4: Savings Speed, Life After Keys & Refinance
+            // GROUP 4: Closing Table, Wire, Deadlines & Walkthrough (Wave 5)
+            ToolDirectoryEntry(
+                key = "TRID_CD_AUDITOR",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "3-Day CD vs. Loan Estimate TRID Fee-Creep Auditor",
+                subtitle = "Audit federal 0% & 10% closing-fee tolerance caps & mandatory lender cure credits",
+                icon = Icons.Outlined.Gavel,
+                badgeText = state.tridCdAuditReport.verdictBadgeLabel,
+                badgeColor = when (state.tridCdAuditReport.verdictCode) {
+                    "CURE_REQUIRED" -> CoralWarn
+                    "MARKET_JUMP_REVIEW" -> AmberWarn
+                    "TRID_COMPLIANT" -> Emerald500
+                    else -> Brass500
+                },
+            ),
+            ToolDirectoryEntry(
+                key = "EXACT_CLOSING_WIRE",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "Exact-to-the-Penny Closing Wire Calculator",
+                subtitle = "Final settlement wire after EMD, PA seller assist, BRI inspection & lender credits",
+                icon = Icons.Outlined.AccountBalance,
+                badgeText = MoneyFormat.maskableWhole(state.exactClosingWireReport.exactFinalWireDollars, privacyBlur),
+                badgeColor = if (state.exactClosingWireReport.coveredByVerifiedDiamondCash) Emerald500 else CoralWarn,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_CONTINGENCY_SHIELD",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "PA Agreement of Sale Contingency Deadline Shield",
+                subtitle = "Track hard PAR Form ASR cutoffs (EMD, Inspections, BRI, Mortgage Commitment)",
+                icon = Icons.Outlined.EventAvailable,
+                badgeText = when (state.paContingencyShieldReport.emdProtectionStatus) {
+                    "AT_RISK" -> "At Risk!"
+                    "URGENT_72H" -> "Due ≤ 72h"
+                    "PROTECTED" -> "Protected"
+                    else -> "${state.paContingencyShieldReport.satisfiedCount}/6"
+                },
+                badgeColor = when (state.paContingencyShieldReport.emdProtectionStatus) {
+                    "AT_RISK" -> CoralWarn
+                    "URGENT_72H" -> AmberWarn
+                    "PROTECTED" -> Emerald500
+                    else -> Brass500
+                },
+            ),
+            ToolDirectoryEntry(
+                key = "HO3_INSURANCE_COMPARATOR",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "PA Homeowners Insurance & Deductible Comparator",
+                subtitle = "Compare HO-3 quotes, 14-mo closing escrow cash, RCV roof & sump-backup riders",
+                icon = Icons.Outlined.Shield,
+                badgeText = if (state.ho3InsuranceComparatorReport.evaluatedQuotes.isNotEmpty()) {
+                    "${state.ho3InsuranceComparatorReport.evaluatedQuotes.size} Quotes"
+                } else null,
+            ),
+            ToolDirectoryEntry(
+                key = "FINAL_WALKTHROUGH_PUNCHLIST",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "24-Hour Final Walkthrough Punch-List & Holdback Report",
+                subtitle = "Verify BRI repairs, HVAC/plumbing, appliances & flag escrow holdback items",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.finalWalkthroughReport.flaggedIssueCount > 0) {
+                    "${state.finalWalkthroughReport.flaggedIssueCount} Flagged"
+                } else {
+                    "${state.finalWalkthroughReport.verifiedCount}/${state.finalWalkthroughReport.totalCount}"
+                },
+                badgeColor = if (state.finalWalkthroughReport.flaggedIssueCount > 0) CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_UTILITY_AND_TANK",
+                category = "4. Closing Table, Wire, Deadlines & Walkthrough",
+                title = "PA Utility Cutover & Oil/Propane Tank Proration",
+                subtitle = "Calculate PA settlement fuel-tank reimbursement & track 6 utility transfers",
+                icon = Icons.Outlined.LocalFireDepartment,
+                badgeText = "${state.paMovingUtilityAndTankReport.completedUtilitiesCount}/${state.paMovingUtilityAndTankReport.totalUtilitiesCount} Set",
+            ),
+
+            // GROUP 5: Savings Speed, Life After Keys & Refinance
             ToolDirectoryEntry(
                 key = "SAVE_FASTER_SIMULATOR",
-                category = "4. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Life After Keys & Refinance",
                 title = "Save-Faster Spending Cutback Simulator",
                 subtitle = "Test flexible category trims & HYSA yield to move your keys date earlier",
                 icon = Icons.Outlined.Savings,
             ),
             ToolDirectoryEntry(
                 key = "AFTER_KEYS_BUDGET",
-                category = "4. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Life After Keys & Refinance",
                 title = "Life After Keys Homeowner Budget & Stress Test",
                 subtitle = "See post-closing monthly cushion from your real verified spending",
                 icon = Icons.Outlined.AccountBalanceWallet,
             ),
             ToolDirectoryEntry(
                 key = "PMI_BIWEEKLY_REFI",
-                category = "4. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Life After Keys & Refinance",
                 title = "PMI Drop-Off, Bi-Weekly Payoff & Future Refi",
                 subtitle = "Exact 78% LTV PMI cancellation date, bi-weekly interest saved & refi break-even",
                 icon = Icons.Outlined.AccountBalance,
@@ -563,6 +653,12 @@ fun BuyerToolsHubScreen(
                 "INSPECTION_BRI" -> InspectionNegotiationBuilderCard(state = state, viewModel = viewModel)
                 "LEASE_VS_CLOSING" -> LeaseVsClosingTimingPlannerCard(state = state, viewModel = viewModel)
                 "MOVE_IN_EQUIPMENT" -> DayOneMoveInEquipmentPlannerCard(state = state, viewModel = viewModel)
+                "TRID_CD_AUDITOR" -> TridCdVsLeAuditorCard(state = state, viewModel = viewModel)
+                "EXACT_CLOSING_WIRE" -> ExactClosingWireCalculatorCard(state = state, viewModel = viewModel)
+                "PA_CONTINGENCY_SHIELD" -> PaContingencyDeadlineShieldCard(state = state, viewModel = viewModel)
+                "HO3_INSURANCE_COMPARATOR" -> HomeownersInsuranceComparatorCard(state = state, viewModel = viewModel)
+                "FINAL_WALKTHROUGH_PUNCHLIST" -> FinalWalkthroughPunchListCard(state = state, viewModel = viewModel)
+                "PA_UTILITY_AND_TANK" -> PaMovingUtilityAndTankCard(state = state, viewModel = viewModel)
                 "AFTER_KEYS_BUDGET" -> {
                     AfterKeysHomeownerBudgetCard(state = state)
                     NeverHousePoorStressTestAndCoBuyerCard(state = state, viewModel = viewModel)
@@ -580,7 +676,7 @@ fun BuyerToolsHubScreen(
     CategorizedToolDirectoryList(
         headerTitle = "PA Homebuyer Calculators",
         headerSubtitle = "Organized by home-buying stage — tap any calculator to open a focused view with zero clutter.",
-        searchPlaceholder = "Search calculators (e.g. school tax, rate lock, inspection, refi)…",
+        searchPlaceholder = "Search calculators (e.g. wire, TRID, deadline, walkthrough, school tax)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,

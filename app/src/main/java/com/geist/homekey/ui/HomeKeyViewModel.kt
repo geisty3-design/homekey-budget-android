@@ -635,6 +635,116 @@ data class HomeKeyUiState(
             houseDeposits = emptyList(),
             categories = emptyList(),
         ),
+    val tridCdAuditReport: com.geist.homekey.domain.TridCdVsLeAuditReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluateTridCdVsLeAuditor(
+            paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                profileKey = "MONTGOMERY_BERKS_STD",
+                customBuyerTransferTaxPercent = 1.0,
+                homePrice = 425_000.0,
+                downPaymentPercent = 20.0,
+                annualInterestRatePercent = 6.38,
+                goal = SeedData.zeroSlateHouseGoal(),
+                verifiedDiamondHomeCash = 0.0,
+            ),
+            scannedLoanEstimate = null,
+            rawConfigJson = "{}",
+        ),
+    val paMovingUtilityAndTankReport: com.geist.homekey.domain.PaMovingUtilityAndTankReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluatePaMovingUtilityAndTank(
+            rawTankConfigJson = "{}",
+            defaultHeatingProfile = "NATURAL_GAS",
+            completedUtilitiesCsv = "",
+            rawUtilityNotesJson = "{}",
+        ),
+    val exactClosingWireReport: com.geist.homekey.domain.ExactClosingWireReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluateExactClosingWire(
+            paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                profileKey = "MONTGOMERY_BERKS_STD",
+                customBuyerTransferTaxPercent = 1.0,
+                homePrice = 425_000.0,
+                downPaymentPercent = 20.0,
+                annualInterestRatePercent = 6.38,
+                goal = SeedData.zeroSlateHouseGoal(),
+                verifiedDiamondHomeCash = 0.0,
+            ),
+            earnestMoneyReport = com.geist.homekey.domain.FlagshipV45Engine.evaluateEarnestMoneyAndWireShield(
+                homePrice = 425_000.0,
+                emdPercent = 1.5,
+                totalCashToCloseNeeded = 109_875.0,
+                eligibleAccounts = emptyList(),
+                verifiedDiamondHouseCash = 0.0,
+                checkedWireKeysCsv = "",
+            ),
+            paOfferReport = com.geist.homekey.domain.FlagshipV42Engine.evaluatePaOfferAndAppraisalGap(
+                goal = SeedData.zeroSlateHouseGoal(),
+                paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                    profileKey = "MONTGOMERY_BERKS_STD",
+                    customBuyerTransferTaxPercent = 1.0,
+                    homePrice = 425_000.0,
+                    downPaymentPercent = 20.0,
+                    annualInterestRatePercent = 6.38,
+                    goal = SeedData.zeroSlateHouseGoal(),
+                    verifiedDiamondHomeCash = 0.0,
+                ),
+                verifiedDiamondTotalLiquidCash = 0.0,
+                requestedSellerAssistPercent = 3.0,
+                underAskDiscountPercent = 2.0,
+                activeInterestRatePercent = 6.38,
+            ),
+            inspectionReport = com.geist.homekey.domain.FlagshipV43Engine.evaluateInspectionNegotiationBuilder(
+                selectedKeysCsv = "",
+                goal = SeedData.zeroSlateHouseGoal(),
+                paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                    profileKey = "MONTGOMERY_BERKS_STD",
+                    customBuyerTransferTaxPercent = 1.0,
+                    homePrice = 425_000.0,
+                    downPaymentPercent = 20.0,
+                    annualInterestRatePercent = 6.38,
+                    goal = SeedData.zeroSlateHouseGoal(),
+                    verifiedDiamondHomeCash = 0.0,
+                ),
+                existingSellerAssistDollars = 0.0,
+                activeInterestRatePercent = 6.38,
+            ),
+            tridAuditReport = com.geist.homekey.domain.FlagshipV49Engine.evaluateTridCdVsLeAuditor(
+                paClosingReport = com.geist.homekey.domain.FlagshipV40Engine.evaluatePaCountyClosingBreakdown(
+                    profileKey = "MONTGOMERY_BERKS_STD",
+                    customBuyerTransferTaxPercent = 1.0,
+                    homePrice = 425_000.0,
+                    downPaymentPercent = 20.0,
+                    annualInterestRatePercent = 6.38,
+                    goal = SeedData.zeroSlateHouseGoal(),
+                    verifiedDiamondHomeCash = 0.0,
+                ),
+                scannedLoanEstimate = null,
+                rawConfigJson = "{}",
+            ),
+            tankReport = com.geist.homekey.domain.FlagshipV49Engine.evaluatePaMovingUtilityAndTank(
+                rawTankConfigJson = "{}",
+                defaultHeatingProfile = "NATURAL_GAS",
+                completedUtilitiesCsv = "",
+                rawUtilityNotesJson = "{}",
+            ),
+            scannedLoanEstimate = null,
+            verifiedDiamondLiquidCash = 0.0,
+            rawOverridesJson = "{}",
+        ),
+    val paContingencyShieldReport: com.geist.homekey.domain.PaContingencyShieldReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluatePaContingencyDeadlines(
+            contractExecutionDateIso = "",
+            rawOffsetsJson = "{}",
+            satisfiedKeysCsv = "",
+        ),
+    val ho3InsuranceComparatorReport: com.geist.homekey.domain.HomeownersInsuranceComparatorReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluateHomeownersInsuranceQuotes(
+            baselineAnnualPremiumDollars = 1_480.0,
+            rawQuotesJson = "[]",
+        ),
+    val finalWalkthroughReport: com.geist.homekey.domain.FinalWalkthroughPunchListReport =
+        com.geist.homekey.domain.FlagshipV49Engine.evaluateFinalWalkthroughPunchList(
+            verifiedKeysCsv = "",
+            flaggedIssuesJson = "[]",
+        ),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -1210,6 +1320,43 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             categories = core.categories,
         )
 
+        val tridCdAuditReport = com.geist.homekey.domain.FlagshipV49Engine.evaluateTridCdVsLeAuditor(
+            paClosingReport = paCountyClosingReport,
+            scannedLoanEstimate = session.scannedLoanEstimate,
+            rawConfigJson = meta.settings["tridAuditConfigJson"],
+        )
+        val paMovingUtilityAndTankReport = com.geist.homekey.domain.FlagshipV49Engine.evaluatePaMovingUtilityAndTank(
+            rawTankConfigJson = meta.settings["paTankProrationConfigJson"],
+            defaultHeatingProfile = heatProfileKey,
+            completedUtilitiesCsv = meta.settings["paMovingUtilitiesDoneCsv"],
+            rawUtilityNotesJson = meta.settings["paMovingUtilityNotesJson"],
+        )
+        val exactClosingWireReport = com.geist.homekey.domain.FlagshipV49Engine.evaluateExactClosingWire(
+            paClosingReport = paCountyClosingReport,
+            earnestMoneyReport = earnestMoneyWireReport,
+            paOfferReport = paOfferAndGapReport,
+            inspectionReport = inspectionNegotiationReport,
+            tridAuditReport = tridCdAuditReport,
+            tankReport = paMovingUtilityAndTankReport,
+            scannedLoanEstimate = session.scannedLoanEstimate,
+            verifiedDiamondLiquidCash = standings.totalLiquidCash,
+            rawOverridesJson = meta.settings["closingWireOverridesJson"],
+        )
+        val paContingencyShieldReport = com.geist.homekey.domain.FlagshipV49Engine.evaluatePaContingencyDeadlines(
+            contractExecutionDateIso = meta.settings["paContractExecutionDateIso"],
+            rawOffsetsJson = meta.settings["paContractOffsetsJson"],
+            satisfiedKeysCsv = meta.settings["paContingencySatisfiedCsv"],
+        )
+        val ho3InsuranceComparatorReport = com.geist.homekey.domain.FlagshipV49Engine.evaluateHomeownersInsuranceQuotes(
+            baselineAnnualPremiumDollars = effectiveGoal.homeInsuranceAnnual,
+            rawQuotesJson = meta.settings["ho3InsuranceQuotesJson"],
+        )
+        val finalWalkthroughReport = com.geist.homekey.domain.FlagshipV49Engine.evaluateFinalWalkthroughPunchList(
+            verifiedKeysCsv = meta.settings["walkthroughVerifiedKeysCsv"],
+            flaggedIssuesJson = meta.settings["walkthroughFlaggedIssuesJson"],
+            propertyLabel = savedProps.firstOrNull()?.address ?: effectiveGoal.goalName,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
         val savedWorkspaceMode = if (meta.settings["activeWorkspaceMode"] == "HOMEBUYER") {
             WorkspaceMode.HOMEBUYER
@@ -1312,6 +1459,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             annualSubGraderReport = annualSubGraderReport,
             installmentRadarReport = installmentRadarReport,
             taxYear1099Report = taxYear1099Report,
+            tridCdAuditReport = tridCdAuditReport,
+            paMovingUtilityAndTankReport = paMovingUtilityAndTankReport,
+            exactClosingWireReport = exactClosingWireReport,
+            paContingencyShieldReport = paContingencyShieldReport,
+            ho3InsuranceComparatorReport = ho3InsuranceComparatorReport,
+            finalWalkthroughReport = finalWalkthroughReport,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -4994,6 +5147,299 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 dao.upsertSettings(updates)
                 markDirtyAndSync()
             }
+        }
+    }
+
+    // ========================================================================
+    // WAVE 5 (v4.9.0) — CLOSING-TABLE AUDIT, WIRE MATH & CONTINGENCY DEADLINES
+    // ========================================================================
+
+    fun saveTridAuditFigures(
+        leZero: Double,
+        cdZero: Double,
+        leTen: Double,
+        cdTen: Double,
+        leUnlim: Double,
+        cdUnlim: Double,
+        changedCircumstance: Double = 0.0,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = com.geist.homekey.domain.FlagshipV49Engine.serializeTridAuditInputs(
+                com.geist.homekey.domain.TridAuditInputs(
+                    hasCustomCdEntered = true,
+                    leZeroToleranceDollars = leZero,
+                    cdZeroToleranceDollars = cdZero,
+                    leTenPercentBucketDollars = leTen,
+                    cdTenPercentBucketDollars = cdTen,
+                    leUnlimitedBucketDollars = leUnlim,
+                    cdUnlimitedBucketDollars = cdUnlim,
+                    validChangedCircumstanceDollars = changedCircumstance,
+                )
+            )
+            dao.upsertSetting(AppSettingEntity("tridAuditConfigJson", json))
+            markDirtyAndSync()
+            postBanner("Updated 3-Day Closing Disclosure TRID tolerance audit.")
+        }
+    }
+
+    fun resetTridAuditToLoanEstimate() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("tridAuditConfigJson", "{}"))
+            markDirtyAndSync()
+            postBanner("Reset TRID audit to baseline Loan Estimate buckets.")
+        }
+    }
+
+    fun updateClosingWireOverrides(
+        includeEmdCredit: Boolean,
+        includeTankProrationDebit: Boolean,
+        closingCosts: Double? = null,
+        emdCredit: Double? = null,
+        sellerAssist: Double? = null,
+        inspectionCredit: Double? = null,
+        lenderCredit: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = com.geist.homekey.domain.FlagshipV49Engine.parseClosingWireOverrides(
+                dao.getSettingValue("closingWireOverridesJson")
+            )
+            val updated = current.copy(
+                includeEmdCredit = includeEmdCredit,
+                includeTankProrationDebit = includeTankProrationDebit,
+                overrideClosingCostsDollars = closingCosts ?: current.overrideClosingCostsDollars,
+                overrideEmdCreditDollars = emdCredit ?: current.overrideEmdCreditDollars,
+                overrideSellerAssistDollars = sellerAssist ?: current.overrideSellerAssistDollars,
+                overrideInspectionCreditDollars = inspectionCredit ?: current.overrideInspectionCreditDollars,
+                overrideLenderCreditDollars = lenderCredit ?: current.overrideLenderCreditDollars,
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "closingWireOverridesJson",
+                    com.geist.homekey.domain.FlagshipV49Engine.serializeClosingWireOverrides(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun resetClosingWireOverrides() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("closingWireOverridesJson", "{}"))
+            markDirtyAndSync()
+            postBanner("Closing wire synced automatically to live PA credits & EMD.")
+        }
+    }
+
+    fun savePaContractExecutionAndOffsets(
+        executionDateIso: String,
+        emdDueDays: Int,
+        inspectionDays: Int,
+        briCutoffDays: Int,
+        mortgageCommitmentDays: Int,
+        settlementDays: Int,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanDate = executionDateIso.trim()
+                .takeIf { it.isNotEmpty() && runCatching { LocalDate.parse(it) }.isSuccess }
+                .orEmpty()
+            val offsetsJson = com.geist.homekey.domain.FlagshipV49Engine.serializePaContractOffsets(
+                com.geist.homekey.domain.PaContractDayOffsets(
+                    emdDueDays = emdDueDays.coerceIn(1, 30),
+                    inspectionWindowDays = inspectionDays.coerceIn(1, 60),
+                    briReplyCutoffDays = briCutoffDays.coerceIn(1, 60),
+                    mortgageCommitmentDays = mortgageCommitmentDays.coerceIn(5, 120),
+                    settlementDays = settlementDays.coerceIn(10, 180),
+                )
+            )
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("paContractExecutionDateIso", cleanDate),
+                    AppSettingEntity("paContractOffsetsJson", offsetsJson),
+                )
+            )
+            markDirtyAndSync()
+            postBanner(
+                if (cleanDate.isNotEmpty()) "PA Agreement of Sale deadlines armed from $cleanDate."
+                else "Cleared active contract date."
+            )
+        }
+    }
+
+    fun togglePaContingencySatisfied(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = dao.getSettingValue("paContingencySatisfiedCsv").orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!cur.add(itemKey)) cur.remove(itemKey)
+            dao.upsertSetting(AppSettingEntity("paContingencySatisfiedCsv", cur.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun addOrUpdateInsuranceQuote(
+        carrierName: String,
+        annualPremiumDollars: Double,
+        deductibleDollars: Double,
+        roofCoverageType: String,
+        includesWaterSewerBackup: Boolean,
+    ) {
+        if (carrierName.isBlank() || annualPremiumDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = com.geist.homekey.domain.FlagshipV49Engine.parseInsuranceQuotes(
+                dao.getSettingValue("ho3InsuranceQuotesJson")
+            ).toMutableList()
+            val newQuote = com.geist.homekey.domain.HomeownersInsuranceQuoteInput(
+                id = "ho3_${System.currentTimeMillis()}",
+                carrierName = carrierName.trim(),
+                annualPremiumDollars = annualPremiumDollars,
+                deductibleDollars = deductibleDollars,
+                roofCoverageType = roofCoverageType,
+                includesWaterSewerBackupRider = includesWaterSewerBackup,
+            )
+            val idx = existing.indexOfFirst { it.carrierName.equals(carrierName.trim(), ignoreCase = true) }
+            if (idx >= 0) {
+                existing[idx] = newQuote.copy(id = existing[idx].id)
+            } else {
+                existing.add(newQuote)
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "ho3InsuranceQuotesJson",
+                    com.geist.homekey.domain.FlagshipV49Engine.serializeInsuranceQuotes(existing),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved HO-3 quote from ${carrierName.trim()}.")
+        }
+    }
+
+    fun deleteInsuranceQuote(quoteId: String) {
+        if (quoteId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = com.geist.homekey.domain.FlagshipV49Engine.parseInsuranceQuotes(
+                dao.getSettingValue("ho3InsuranceQuotesJson")
+            ).filterNot { it.id == quoteId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "ho3InsuranceQuotesJson",
+                    com.geist.homekey.domain.FlagshipV49Engine.serializeInsuranceQuotes(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun applyInsuranceQuoteToHouseGoal(annualPremiumDollars: Double, carrierName: String) {
+        if (annualPremiumDollars <= 0.0) return
+        updateHouseGoal { g -> g.copy(homeInsuranceAnnual = annualPremiumDollars) }
+        postBanner("Applied $carrierName (${MoneyFormat.wholeDollars(annualPremiumDollars)}/yr) to your House Goal PITI!")
+    }
+
+    fun toggleWalkthroughItemVerified(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = dao.getSettingValue("walkthroughVerifiedKeysCsv").orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!cur.add(itemKey)) cur.remove(itemKey)
+            dao.upsertSetting(AppSettingEntity("walkthroughVerifiedKeysCsv", cur.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun flagWalkthroughDefect(
+        itemKey: String,
+        defectNote: String,
+        requestedHoldbackDollars: Double,
+        photoUri: String,
+    ) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV49Engine.parseWalkthroughIssues(
+                dao.getSettingValue("walkthroughFlaggedIssuesJson")
+            ).filterNot { it.itemKey == itemKey }.toMutableList()
+            list.add(
+                com.geist.homekey.domain.WalkthroughFlaggedIssue(
+                    itemKey = itemKey,
+                    defectNote = defectNote,
+                    requestedEscrowHoldbackDollars = requestedHoldbackDollars.coerceAtLeast(0.0),
+                    photoUri = photoUri,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "walkthroughFlaggedIssuesJson",
+                    com.geist.homekey.domain.FlagshipV49Engine.serializeWalkthroughIssues(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Flagged walkthrough defect for settlement escrow holdback.")
+        }
+    }
+
+    fun clearWalkthroughDefect(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV49Engine.parseWalkthroughIssues(
+                dao.getSettingValue("walkthroughFlaggedIssuesJson")
+            ).filterNot { it.itemKey == itemKey }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "walkthroughFlaggedIssuesJson",
+                    com.geist.homekey.domain.FlagshipV49Engine.serializeWalkthroughIssues(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updatePaTankProrationConfig(
+        fuelType: String,
+        capacityGallons: Int,
+        gaugeEighths: Int,
+        pricePerGallon: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = com.geist.homekey.domain.FlagshipV49Engine.serializePaTankConfig(
+                com.geist.homekey.domain.PaTankProrationConfig(
+                    fuelType = fuelType,
+                    tankCapacityGallons = capacityGallons.coerceIn(50, 2_000),
+                    gaugeEighths = gaugeEighths.coerceIn(0, 8),
+                    pricePerGallonDollars = pricePerGallon.coerceAtLeast(0.0),
+                )
+            )
+            dao.upsertSetting(AppSettingEntity("paTankProrationConfigJson", json))
+            markDirtyAndSync()
+        }
+    }
+
+    fun togglePaMovingUtilityCompleted(slotKey: String) {
+        if (slotKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = dao.getSettingValue("paMovingUtilitiesDoneCsv").orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!cur.add(slotKey)) cur.remove(slotKey)
+            dao.upsertSetting(AppSettingEntity("paMovingUtilitiesDoneCsv", cur.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun savePaMovingUtilityNote(slotKey: String, note: String) {
+        if (slotKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = dao.getSettingValue("paMovingUtilityNotesJson").orEmpty().ifBlank { "{}" }
+            val obj = runCatching { org.json.JSONObject(raw) }.getOrDefault(org.json.JSONObject())
+            if (note.isBlank()) obj.remove(slotKey) else obj.put(slotKey, note.trim())
+            dao.upsertSetting(AppSettingEntity("paMovingUtilityNotesJson", obj.toString()))
+            markDirtyAndSync()
         }
     }
 }

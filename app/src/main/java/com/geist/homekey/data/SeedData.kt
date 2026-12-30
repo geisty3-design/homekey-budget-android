@@ -503,5 +503,16 @@ object SeedData {
         AppSettingEntity("taxSummarySelectedYear", ""),
         AppSettingEntity("taxMarginalBracketPct", "22"),
         AppSettingEntity("activeWorkspaceMode", "DAILY_MONEY"),
+        AppSettingEntity("tridAuditConfigJson", "{}"),
+        AppSettingEntity("closingWireOverridesJson", "{}"),
+        AppSettingEntity("paContractExecutionDateIso", ""),
+        AppSettingEntity("paContractOffsetsJson", "{}"),
+        AppSettingEntity("paContingencySatisfiedCsv", ""),
+        AppSettingEntity("ho3InsuranceQuotesJson", "[]"),
+        AppSettingEntity("walkthroughVerifiedKeysCsv", ""),
+        AppSettingEntity("walkthroughFlaggedIssuesJson", "[]"),
+        AppSettingEntity("paTankProrationConfigJson", "{}"),
+        AppSettingEntity("paMovingUtilitiesDoneCsv", ""),
+        AppSettingEntity("paMovingUtilityNotesJson", "{}"),
     )
 }

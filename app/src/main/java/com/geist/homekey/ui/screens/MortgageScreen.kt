@@ -495,12 +495,31 @@ fun MortgageScreen(
                 )
             }
             item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FilledTonalButton(
+                        onClick = { viewModel.openBuyerTool("EXACT_CLOSING_WIRE") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Exact Wire Math", fontWeight = FontWeight.Bold)
+                    }
+                    FilledTonalButton(
+                        onClick = { viewModel.openBuyerTool("TRID_CD_AUDITOR") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("3-Day CD Fee Audit", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            item {
                 FilledTonalButton(
                     onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.BUYER_TOOLS) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Open Rate-Lock, Points ROI, Inspection & Refi Tools →",
+                        text = "Open All 19 PA Buyer, Deadline & Walkthrough Tools →",
                         fontWeight = FontWeight.Bold,
                     )
                 }
