@@ -76,6 +76,7 @@ import java.util.UUID
 enum class WorkspaceMode {
     DAILY_MONEY,
     HOMEBUYER,
+    HOMEOWNER,
 }
 
 enum class AppTab {
@@ -92,12 +93,19 @@ enum class AppTab {
     MORTGAGE,
     BUYER_TOOLS,
 
+    // Post-Closing Homeowner Mode (Wave 7 v5.0.0 Major Milestone)
+    HOMEOWNER_EQUITY,
+    HOMEOWNER_ESCROW_TAX,
+    HOMEOWNER_CAPEX_VAULT,
+    HOMEOWNER_TOOLS,
+
     // Direct Simulator Route
     SIMULATOR;
 
     fun belongsToMode(): WorkspaceMode = when (this) {
         STANDINGS, CHECKBOOK, BUDGET, MONEY_TOOLS -> WorkspaceMode.DAILY_MONEY
         HOME_FUND, PRE_APPROVAL, HOUSE_HUNT, MORTGAGE, BUYER_TOOLS, SIMULATOR -> WorkspaceMode.HOMEBUYER
+        HOMEOWNER_EQUITY, HOMEOWNER_ESCROW_TAX, HOMEOWNER_CAPEX_VAULT, HOMEOWNER_TOOLS -> WorkspaceMode.HOMEOWNER
     }
 }
 
@@ -793,6 +801,57 @@ data class HomeKeyUiState(
             currentHouseCashDollars = 0.0,
             currentTotalDebtDollars = 0.0,
         ),
+    val homeownerGraduationReport: com.geist.homekey.domain.HomeownerGraduationReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeownerGraduation(
+            isHomeownerModeActive = false,
+            rawClosedProfileJson = "{}",
+            goal = SeedData.zeroSlateHouseGoal(),
+            savedProperties = emptyList(),
+        ),
+    val liveMortgageEquityReport: com.geist.homekey.domain.LiveMortgageEquityAndPmiReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateLiveMortgageEquityAndPmiCountdown(
+            profile = com.geist.homekey.domain.ClosedHomeProfile(),
+            rawExtraPrincipalJson = "[]",
+            allEligibleTransactions = emptyList(),
+        ),
+    val escrowShortageReport: com.geist.homekey.domain.EscrowShortageSurplusReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateAnnualEscrowShortageSurplusTracker(
+            actualAnnualPropertyTaxDollars = 0.0,
+            actualAnnualInsuranceDollars = 0.0,
+            currentMonthlyEscrowCollectedDollars = 0.0,
+        ),
+    val homeSystemsCapExReport: com.geist.homekey.domain.HomeSystemsCapExReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeSystemsCapExVault(
+            homeValueDollars = 425_000.0,
+            availableMaintenanceReserveCashDollars = 0.0,
+            rawSystemsJson = "{}",
+        ),
+    val capitalImprovementsReport: com.geist.homekey.domain.CapitalImprovementAndWarrantyReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateCapitalImprovementAndWarrantyVault(
+            profile = com.geist.homekey.domain.ClosedHomeProfile(),
+            filingStatus = "SINGLE",
+            rawImprovementsJson = "[]",
+        ),
+    val homeownerTaxShieldReport: com.geist.homekey.domain.HomeownerTaxShieldReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeownerItemizedTaxShield(
+            profile = com.geist.homekey.domain.ClosedHomeProfile(),
+            liveRemainingPrincipalDollars = 0.0,
+            grossAnnualIncomeDollars = 0.0,
+            paLocalEitPercent = 1.0,
+            filingStatus = "SINGLE",
+            marginalFederalBracketPercent = 22.0,
+            charitableAnnualDollars = 0.0,
+        ),
+    val closedLoanRefiAutopilotReport: com.geist.homekey.domain.ClosedLoanRefiAutopilotReport =
+        com.geist.homekey.domain.FlagshipV50Engine.evaluateClosedLoanRefinanceAutopilot(
+            profile = com.geist.homekey.domain.ClosedHomeProfile(),
+            liveRemainingPrincipalDollars = 0.0,
+            remainingMonthsOnLoan = 360,
+            liveMarket30YrRatePercent = null,
+            liveRateDateLabel = null,
+            fallbackWatchedRatePercent = 5.25,
+            estimatedRefiClosingCostsDollars = 3_800.0,
+        ),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -1448,17 +1507,76 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             currentTotalDebtDollars = standings.totalDebt,
         )
 
-        val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
-        val savedWorkspaceMode = if (meta.settings["activeWorkspaceMode"] == "HOMEBUYER") {
-            WorkspaceMode.HOMEBUYER
+        val isHomeownerGraduated = meta.settings["homeownerModeActive"] == "true"
+        val homeownerGraduationReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeownerGraduation(
+            isHomeownerModeActive = isHomeownerGraduated,
+            rawClosedProfileJson = meta.settings["closedHomeProfileJson"],
+            goal = effectiveGoal,
+            savedProperties = savedProps,
+        )
+        val closedProfile = homeownerGraduationReport.effectiveProfile
+        val liveMortgageEquityReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateLiveMortgageEquityAndPmiCountdown(
+            profile = closedProfile,
+            rawExtraPrincipalJson = meta.settings["extraPrincipalLedgerJson"],
+            allEligibleTransactions = eligibleTxs,
+        )
+        val escrowShortageReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateAnnualEscrowShortageSurplusTracker(
+            actualAnnualPropertyTaxDollars = closedProfile.closedAnnualPropertyTaxDollars,
+            actualAnnualInsuranceDollars = closedProfile.closedAnnualHomeInsuranceDollars,
+            currentMonthlyEscrowCollectedDollars = closedProfile.monthlyEscrowCollectedDollars,
+        )
+        val maintenanceReserveCash = if (isHomeownerGraduated) {
+            standings.totalHouseFundCash + virtualBuckets.earmarkedEmergencyCushion
         } else {
-            WorkspaceMode.DAILY_MONEY
+            virtualBuckets.earmarkedEmergencyCushion + virtualBuckets.spendableUnallocatedCash
+        }
+        val homeSystemsCapExReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeSystemsCapExVault(
+            homeValueDollars = closedProfile.estimatedCurrentValueDollars.takeIf { it > 1_000.0 }
+                ?: closedProfile.closedPurchasePriceDollars,
+            availableMaintenanceReserveCashDollars = maintenanceReserveCash,
+            rawSystemsJson = meta.settings["homeSystemsCapExJson"],
+        )
+        val homeownerFilingStatus = meta.settings["homeownerTaxFilingStatus"] ?: "SINGLE"
+        val capitalImprovementsReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateCapitalImprovementAndWarrantyVault(
+            profile = closedProfile,
+            filingStatus = homeownerFilingStatus,
+            rawImprovementsJson = meta.settings["capitalImprovementsVaultJson"],
+        )
+        val homeownerTaxShieldReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeownerItemizedTaxShield(
+            profile = closedProfile,
+            liveRemainingPrincipalDollars = liveMortgageEquityReport.currentRemainingPrincipalDollars,
+            grossAnnualIncomeDollars = effectiveGoal.grossAnnualIncome.takeIf { it > 0.0 }
+                ?: (standings.avgMonthlyIncome * 12.0),
+            paLocalEitPercent = meta.settings["paTargetLocalEitPct"]?.toDoubleOrNull() ?: 1.0,
+            filingStatus = homeownerFilingStatus,
+            marginalFederalBracketPercent = meta.settings["taxMarginalBracketPct"]?.toDoubleOrNull() ?: 22.0,
+            charitableAnnualDollars = meta.settings["homeownerCharitableAnnualDollars"]?.toDoubleOrNull() ?: 0.0,
+            saltCapDollars = meta.settings["homeownerSaltCapDollars"]?.toDoubleOrNull() ?: 10_000.0,
+        )
+        val closedLoanRefiAutopilotReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateClosedLoanRefinanceAutopilot(
+            profile = closedProfile,
+            liveRemainingPrincipalDollars = liveMortgageEquityReport.currentRemainingPrincipalDollars,
+            remainingMonthsOnLoan = liveMortgageEquityReport.remainingMonthsToFullPayoff,
+            liveMarket30YrRatePercent = session.cloud.liveRates?.rate30YrFixed,
+            liveRateDateLabel = session.cloud.liveRates?.asOfDate,
+            fallbackWatchedRatePercent = meta.settings["refiFutureTargetRatePct"]?.toDoubleOrNull() ?: 5.25,
+            estimatedRefiClosingCostsDollars = meta.settings["refiEstimatedClosingCosts"]?.toDoubleOrNull() ?: 3_800.0,
+            targetMin24MoNetSavingsDollars = meta.settings["refiAutopilotMin24MoNetSavingsDollars"]?.toDoubleOrNull() ?: 1_500.0,
+        )
+
+        val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
+        val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
+            "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
+            "HOMEBUYER" -> WorkspaceMode.HOMEBUYER
+            else -> WorkspaceMode.DAILY_MONEY
         }
         val effectiveWorkspaceMode = session.workspaceModeOverride ?: savedWorkspaceMode
-        val effectiveTab = if (!session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEBUYER && session.activeTab == AppTab.STANDINGS) {
-            AppTab.HOME_FUND
-        } else {
-            session.activeTab
+        val effectiveTab = when {
+            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEBUYER && session.activeTab == AppTab.STANDINGS ->
+                AppTab.HOME_FUND
+            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEOWNER && session.activeTab == AppTab.STANDINGS ->
+                AppTab.HOMEOWNER_EQUITY
+            else -> session.activeTab
         }
 
         HomeKeyUiState(
@@ -1562,6 +1680,13 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dualEmergencyRunwayReport = dualEmergencyRunwayReport,
             roundUpAndPulseSkimReport = roundUpAndPulseSkimReport,
             verifiedNetWorthCurveReport = verifiedNetWorthCurveReport,
+            homeownerGraduationReport = homeownerGraduationReport,
+            liveMortgageEquityReport = liveMortgageEquityReport,
+            escrowShortageReport = escrowShortageReport,
+            homeSystemsCapExReport = homeSystemsCapExReport,
+            capitalImprovementsReport = capitalImprovementsReport,
+            homeownerTaxShieldReport = homeownerTaxShieldReport,
+            closedLoanRefiAutopilotReport = closedLoanRefiAutopilotReport,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -1624,7 +1749,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    // Navigation, 2-Mode Switcher & Deep Links
+    // Navigation, Mode Switcher & Deep Links
     fun setWorkspaceMode(mode: WorkspaceMode) {
         val currentTab = uiState.value.activeTab
         val nextTab = if (currentTab.belongsToMode() == mode) {
@@ -1633,6 +1758,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             when (mode) {
                 WorkspaceMode.DAILY_MONEY -> AppTab.STANDINGS
                 WorkspaceMode.HOMEBUYER -> AppTab.HOME_FUND
+                WorkspaceMode.HOMEOWNER -> AppTab.HOMEOWNER_EQUITY
             }
         }
         _session.value = _session.value.copy(
@@ -1670,14 +1796,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openBuyerTool(toolKey: String) {
+        val inHomeowner = uiState.value.activeWorkspaceMode == WorkspaceMode.HOMEOWNER
+        val targetTab = if (inHomeowner) AppTab.HOMEOWNER_TOOLS else AppTab.BUYER_TOOLS
+        val targetMode = if (inHomeowner) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
         _session.value = _session.value.copy(
-            activeTab = AppTab.BUYER_TOOLS,
-            workspaceModeOverride = WorkspaceMode.HOMEBUYER,
+            activeTab = targetTab,
+            workspaceModeOverride = targetMode,
             hasUserChosenTab = true,
             requestedToolKey = toolKey,
         )
         viewModelScope.launch(Dispatchers.IO) {
-            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", WorkspaceMode.HOMEBUYER.name))
+            dao.upsertSetting(AppSettingEntity("activeWorkspaceMode", targetMode.name))
         }
     }
 
@@ -5662,6 +5791,217 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dao.upsertSetting(AppSettingEntity("verifiedNetWorthHistoryJson", "[]"))
             markDirtyAndSync()
             postBanner("Cleared recorded Net-Worth checkpoint history.")
+        }
+    }
+
+    // ========================================================================
+    // WAVE 7 (v5.0.0 MAJOR MILESTONE) — POST-CLOSING "HOMEOWNER MODE" ACTIONS
+    // ========================================================================
+
+    fun setHomeownerModeGraduated(active: Boolean, switchWorkspaceNow: Boolean = true) {
+        val targetMode = if (active) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
+        val targetTab = if (active) AppTab.HOMEOWNER_EQUITY else AppTab.HOME_FUND
+        if (switchWorkspaceNow) {
+            _session.value = _session.value.copy(
+                activeTab = targetTab,
+                workspaceModeOverride = targetMode,
+                hasUserChosenTab = true,
+                requestedToolKey = null,
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val updates = mutableListOf(
+                AppSettingEntity("homeownerModeActive", active.toString()),
+            )
+            if (switchWorkspaceNow) {
+                updates.add(AppSettingEntity("activeWorkspaceMode", targetMode.name))
+            }
+            dao.upsertSettings(updates)
+            markDirtyAndSync()
+            postBanner(
+                if (active) {
+                    "Congratulations — Welcome to Homeowner Mode! All Diamond checkbook history & rules preserved."
+                } else {
+                    "Returned to PA Homebuyer 4-stage workspace."
+                }
+            )
+        }
+    }
+
+    fun saveClosedHomeProfile(profile: com.geist.homekey.domain.ClosedHomeProfile) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = com.geist.homekey.domain.FlagshipV50Engine.serializeClosedHomeProfile(profile)
+            dao.upsertSetting(AppSettingEntity("closedHomeProfileJson", json))
+            markDirtyAndSync()
+            postBanner("Saved closed PA home & mortgage terms.")
+        }
+    }
+
+    fun addExtraPrincipalPayment(amountDollars: Double, dateIso: String, note: String) {
+        if (amountDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanDate = dateIso.trim()
+                .takeIf { it.isNotEmpty() && runCatching { LocalDate.parse(it) }.isSuccess }
+                ?: LocalDate.now().toString()
+            val list = com.geist.homekey.domain.FlagshipV50Engine.parseExtraPrincipalLedger(
+                dao.getSettingValue("extraPrincipalLedgerJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.ExtraPrincipalEntry(
+                    id = "ep_${System.currentTimeMillis()}",
+                    dateIso = cleanDate,
+                    amountDollars = amountDollars,
+                    note = note.trim(),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "extraPrincipalLedgerJson",
+                    com.geist.homekey.domain.FlagshipV50Engine.serializeExtraPrincipalLedger(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner(
+                "Logged +${com.geist.homekey.ui.theme.MoneyFormat.exactCents(amountDollars)} extra principal curtailment!"
+            )
+        }
+    }
+
+    fun deleteExtraPrincipalPayment(entryId: String) {
+        if (entryId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV50Engine.parseExtraPrincipalLedger(
+                dao.getSettingValue("extraPrincipalLedgerJson")
+            ).filterNot { it.id == entryId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "extraPrincipalLedgerJson",
+                    com.geist.homekey.domain.FlagshipV50Engine.serializeExtraPrincipalLedger(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun saveHomeSystemLifecycle(systemKey: String, installYear: Int, replacementCostDollars: Double) {
+        if (systemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = com.geist.homekey.domain.FlagshipV50Engine.parseHomeSystemsConfig(
+                dao.getSettingValue("homeSystemsCapExJson")
+            ).toMutableMap()
+            map[systemKey] = com.geist.homekey.domain.HomeSystemLifecycleInput(
+                systemKey = systemKey,
+                installYear = installYear.coerceIn(0, LocalDate.now().year),
+                customReplacementCostDollars = replacementCostDollars.coerceAtLeast(0.0),
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "homeSystemsCapExJson",
+                    com.geist.homekey.domain.FlagshipV50Engine.serializeHomeSystemsConfig(map),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated $systemKey lifespan & CapEx reserve target.")
+        }
+    }
+
+    fun addCapitalImprovementRecord(
+        title: String,
+        category: String,
+        completedDateIso: String,
+        costDollars: Double,
+        contractorOrBrand: String,
+        warrantyExpiresDateIso: String,
+        receiptUriOrNote: String,
+    ) {
+        if (title.isBlank() || costDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanCompleted = completedDateIso.trim()
+                .takeIf { it.isNotEmpty() && runCatching { LocalDate.parse(it) }.isSuccess }
+                ?: LocalDate.now().toString()
+            val cleanWarranty = warrantyExpiresDateIso.trim()
+                .takeIf { it.isNotEmpty() && runCatching { LocalDate.parse(it) }.isSuccess }
+                .orEmpty()
+            val list = com.geist.homekey.domain.FlagshipV50Engine.parseCapitalImprovements(
+                dao.getSettingValue("capitalImprovementsVaultJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.CapitalImprovementRecord(
+                    id = "cap_${System.currentTimeMillis()}",
+                    title = title.trim(),
+                    category = category,
+                    completedDateIso = cleanCompleted,
+                    costDollars = costDollars,
+                    contractorOrBrand = contractorOrBrand.trim(),
+                    warrantyExpiresDateIso = cleanWarranty,
+                    receiptUriOrNote = receiptUriOrNote.trim(),
+                    qualifiesIrsSection121Basis = true,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "capitalImprovementsVaultJson",
+                    com.geist.homekey.domain.FlagshipV50Engine.serializeCapitalImprovements(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner(
+                "Added ${title.trim()} (+${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(costDollars)}) to IRS Sec. 121 Cost-Basis Vault."
+            )
+        }
+    }
+
+    fun deleteCapitalImprovementRecord(recordId: String) {
+        if (recordId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV50Engine.parseCapitalImprovements(
+                dao.getSettingValue("capitalImprovementsVaultJson")
+            ).filterNot { it.id == recordId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "capitalImprovementsVaultJson",
+                    com.geist.homekey.domain.FlagshipV50Engine.serializeCapitalImprovements(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateHomeownerTaxShieldSettings(
+        filingStatus: String,
+        marginalBracketPct: Double,
+        charitableAnnualDollars: Double,
+        saltCapDollars: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanStatus = if (filingStatus.equals("MARRIED_JOINT", ignoreCase = true)) "MARRIED_JOINT" else "SINGLE"
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("homeownerTaxFilingStatus", cleanStatus),
+                    AppSettingEntity("taxMarginalBracketPct", marginalBracketPct.coerceIn(10.0, 37.0).toString()),
+                    AppSettingEntity("homeownerCharitableAnnualDollars", charitableAnnualDollars.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("homeownerSaltCapDollars", saltCapDollars.coerceIn(5_000.0, 100_000.0).toString()),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateRefiAutopilotSettings(
+        watchedRatePct: Double,
+        closingCostsDollars: Double,
+        min24MoNetSavingsDollars: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("refiFutureTargetRatePct", watchedRatePct.coerceIn(1.0, 15.0).toString()),
+                    AppSettingEntity("refiEstimatedClosingCosts", closingCostsDollars.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("refiAutopilotMin24MoNetSavingsDollars", min24MoNetSavingsDollars.coerceAtLeast(0.0).toString()),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated Closed-Loan Refinance Autopilot thresholds.")
         }
     }
 }

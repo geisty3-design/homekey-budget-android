@@ -519,8 +519,26 @@ fun MortgageScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Open All 19 PA Buyer, Deadline & Walkthrough Tools →",
+                        text = "Open All 26 PA Buyer, Closing & Homeowner Tools →",
                         fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { viewModel.openBuyerTool("HOMEOWNER_GRADUATION_SWITCH") },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = Brass500,
+                        contentColor = com.geist.homekey.ui.theme.Emerald950,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (state.homeownerGraduationReport.isHomeownerModeActive) {
+                            "Open Post-Closing Homeowner Command Center →"
+                        } else {
+                            "We Got the Keys! Graduate to Homeowner Mode →"
+                        },
+                        fontWeight = FontWeight.ExtraBold,
                     )
                 }
             }

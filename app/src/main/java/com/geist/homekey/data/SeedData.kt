@@ -520,5 +520,14 @@ object SeedData {
         AppSettingEntity("roundUpStepDollars", "5"),
         AppSettingEntity("sundayPulseSkimPct", "50"),
         AppSettingEntity("verifiedNetWorthHistoryJson", "[]"),
+        AppSettingEntity("homeownerModeActive", "false"),
+        AppSettingEntity("closedHomeProfileJson", "{}"),
+        AppSettingEntity("extraPrincipalLedgerJson", "[]"),
+        AppSettingEntity("homeSystemsCapExJson", "{}"),
+        AppSettingEntity("capitalImprovementsVaultJson", "[]"),
+        AppSettingEntity("homeownerTaxFilingStatus", "SINGLE"),
+        AppSettingEntity("homeownerCharitableAnnualDollars", "0"),
+        AppSettingEntity("homeownerSaltCapDollars", "10000"),
+        AppSettingEntity("refiAutopilotMin24MoNetSavingsDollars", "1500"),
     )
 }

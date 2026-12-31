@@ -449,6 +449,11 @@ fun BuyerToolsHubScreen(
     }
 
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+    val hubShortLabel = if (state.activeWorkspaceMode == com.geist.homekey.ui.WorkspaceMode.HOMEOWNER) {
+        "Homeowner Tools"
+    } else {
+        "Buyer Tools"
+    }
     val entries = remember(
         state.paClrAppealReport,
         state.weeklyPulseAndRateWatchReport,
@@ -466,6 +471,13 @@ fun BuyerToolsHubScreen(
         state.debtEliminationShowdownReport,
         state.azeoStatementTimingReport,
         state.homeFundLiquidityTierReport,
+        state.homeownerGraduationReport,
+        state.liveMortgageEquityReport,
+        state.escrowShortageReport,
+        state.homeSystemsCapExReport,
+        state.capitalImprovementsReport,
+        state.homeownerTaxShieldReport,
+        state.closedLoanRefiAutopilotReport,
         privacyBlur,
     ) {
         listOf(
@@ -680,6 +692,76 @@ fun BuyerToolsHubScreen(
                 icon = Icons.Outlined.AccountBalance,
                 badgeText = "${state.refinanceBreakEvenReport.breakEvenMonths}m Refi",
             ),
+
+            // GROUP 6: Post-Closing Homeowner Command Center (Wave 7 v5.0.0 Major Milestone)
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_GRADUATION_SWITCH",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "1-Tap \"We Got the Keys!\" Homeowner Mode Switch",
+                subtitle = "Graduate into Homeowner Mode & configure your actual closed PA loan terms",
+                icon = Icons.Outlined.HomeWork,
+                badgeText = if (state.homeownerGraduationReport.isHomeownerModeActive) "Active" else "Ready",
+                badgeColor = if (state.homeownerGraduationReport.isHomeownerModeActive) Emerald500 else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_LIVE_PRINCIPAL_PMI",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "Live Mortgage Principal, Extra-Pay Ledger & PMI Countdown",
+                subtitle = "Track live remaining principal, extra curtailments & exact 80%/78% PMI drop dates",
+                icon = Icons.Outlined.AccountBalance,
+                badgeText = String.format(Locale.US, "%.1f%% Equity", state.liveMortgageEquityReport.currentHomeEquityPercent),
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_ESCROW_RADAR",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "Annual Escrow Shortage / Surplus Early-Warning Tracker",
+                subtitle = "Compare actual PA tax & HO-3 renewals against RESPA escrow collections early",
+                icon = Icons.Outlined.Shield,
+                badgeText = state.escrowShortageReport.verdictLabel,
+                badgeColor = when (state.escrowShortageReport.verdictCode) {
+                    "SHORTAGE_WARNING" -> CoralWarn
+                    "SURPLUS_REFUND" -> Emerald500
+                    else -> Brass500
+                },
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_SYSTEMS_CAPEX",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "Home Systems Lifespan & 1% Maintenance CapEx Vault",
+                subtitle = "Track Roof, HVAC, Water Heater & Appliance lifespans against 1% CapEx reserves",
+                icon = Icons.Outlined.Handyman,
+                badgeText = if (state.homeSystemsCapExReport.urgentSystemsWithin3YearsCount > 0) {
+                    "${state.homeSystemsCapExReport.urgentSystemsWithin3YearsCount} Due ≤3y"
+                } else "1% Rule",
+                badgeColor = if (state.homeSystemsCapExReport.urgentSystemsWithin3YearsCount > 0) AmberWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_BASIS_WARRANTY",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "IRS Sec. 121 Cost-Basis & Warranty Receipt Vault",
+                subtitle = "Log upgrades for warranty alerts & IRS Section 121 capital-gains cost basis",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = if (state.capitalImprovementsReport.records.isNotEmpty()) {
+                    "${state.capitalImprovementsReport.records.size} Logged"
+                } else null,
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_TAX_SHIELD_1098",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "Form 1098 Interest + PA SALT vs. Standard Deduction",
+                subtitle = "Calculate real itemized homeowner tax savings vs. Standard Deduction",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = if (state.homeownerTaxShieldReport.itemizingWins) "Itemize Wins" else "Std Wins",
+            ),
+            ToolDirectoryEntry(
+                key = "HOMEOWNER_REFI_AUTOPILOT",
+                category = "6. Post-Closing Homeowner Command Center (v5.0)",
+                title = "Closed-Loan Refinance Autopilot Watch",
+                subtitle = "Monitor live Freddie Mac rates vs. your closed loan for 24-mo net savings",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = if (state.closedLoanRefiAutopilotReport.triggersAutopilotAlert) "Green Light!" else "Watching",
+                badgeColor = if (state.closedLoanRefiAutopilotReport.triggersAutopilotAlert) Emerald500 else Brass500,
+            ),
         )
     }
 
@@ -689,7 +771,7 @@ fun BuyerToolsHubScreen(
         if (selectedEntry.key == "SAVE_FASTER_SIMULATOR") {
             Column(modifier = Modifier.fillMaxSize()) {
                 SingleToolTopHeader(
-                    hubLabel = "Buyer Tools",
+                    hubLabel = hubShortLabel,
                     toolTitle = selectedEntry.title,
                     onBack = { activeToolKey = null },
                 )
@@ -699,7 +781,7 @@ fun BuyerToolsHubScreen(
         }
 
         SingleToolDetailScaffold(
-            hubLabel = "Buyer Tools",
+            hubLabel = hubShortLabel,
             toolTitle = selectedEntry.title,
             toolSubtitle = selectedEntry.subtitle,
             onBack = { activeToolKey = null },
@@ -742,15 +824,47 @@ fun BuyerToolsHubScreen(
                     PmiDropOffAndCreditOptimizerCard(state = state, viewModel = viewModel)
                     BiWeeklyAndAmortizationCurveCard(state = state)
                 }
+                "HOMEOWNER_GRADUATION_SWITCH" -> com.geist.homekey.ui.components.HomeownerGraduationSwitchCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_LIVE_PRINCIPAL_PMI" -> com.geist.homekey.ui.components.LiveMortgageEquityAndPmiCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_ESCROW_RADAR" -> com.geist.homekey.ui.components.EscrowShortageSurplusCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_SYSTEMS_CAPEX" -> com.geist.homekey.ui.components.HomeSystemsCapExVaultCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_BASIS_WARRANTY" -> com.geist.homekey.ui.components.CapitalImprovementAndWarrantyVaultCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_TAX_SHIELD_1098" -> com.geist.homekey.ui.components.HomeownerItemizedTaxShieldCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HOMEOWNER_REFI_AUTOPILOT" -> com.geist.homekey.ui.components.ClosedLoanRefiAutopilotCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
             }
         }
         return
     }
 
     CategorizedToolDirectoryList(
-        headerTitle = "PA Homebuyer Calculators",
-        headerSubtitle = "Organized by home-buying stage — tap any calculator to open a focused view with zero clutter.",
-        searchPlaceholder = "Search calculators (e.g. AZEO, debt DTI, wire, TRID, deadline, school tax)…",
+        headerTitle = if (state.activeWorkspaceMode == com.geist.homekey.ui.WorkspaceMode.HOMEOWNER) {
+            "PA Homeowner & Mortgage Calculators"
+        } else {
+            "PA Homebuyer & Homeowner Calculators"
+        },
+        headerSubtitle = "Organized by stage — tap any calculator to open a focused view with zero clutter.",
+        searchPlaceholder = "Search calculators (e.g. homeowner, escrow, 1098 tax, CapEx, refi, wire, TRID)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,

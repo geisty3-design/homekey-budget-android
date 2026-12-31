@@ -186,10 +186,10 @@ fun HomeKeyApp(
                                 .padding(end = 8.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .clickable {
-                                    if (state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER) {
-                                        viewModel.selectTab(AppTab.HOME_FUND)
-                                    } else {
-                                        viewModel.selectTab(AppTab.STANDINGS)
+                                    when (state.activeWorkspaceMode) {
+                                        WorkspaceMode.HOMEBUYER -> viewModel.selectTab(AppTab.HOME_FUND)
+                                        WorkspaceMode.HOMEOWNER -> viewModel.selectTab(AppTab.HOMEOWNER_EQUITY)
+                                        WorkspaceMode.DAILY_MONEY -> viewModel.selectTab(AppTab.STANDINGS)
                                     }
                                 },
                         ) {
@@ -279,9 +279,10 @@ fun HomeKeyApp(
                         }
                     }
 
-                    // Top 2-Mode Switcher: Daily Money vs. Homebuyer (separates daily checkbook from PA house-buying)
+                    // Top Mode Switcher: Daily Money vs. Homebuyer (or Homeowner once graduated with "We Got the Keys!")
                     WorkspaceModeSwitcherBar(
                         activeMode = state.activeWorkspaceMode,
+                        isHomeownerGraduated = state.homeownerGraduationReport.isHomeownerModeActive,
                         onSelectMode = { mode -> viewModel.setWorkspaceMode(mode) },
                     )
 
@@ -330,7 +331,9 @@ fun HomeKeyApp(
             }
         },
         floatingActionButton = {
-            val hideFab = state.activeTab == AppTab.MONEY_TOOLS || state.activeTab == AppTab.BUYER_TOOLS
+            val hideFab = state.activeTab == AppTab.MONEY_TOOLS ||
+                state.activeTab == AppTab.BUYER_TOOLS ||
+                state.activeTab == AppTab.HOMEOWNER_TOOLS
             if (!hideFab) {
                 val isHomebuyerFab = state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER
                 ExtendedFloatingActionButton(
@@ -355,62 +358,91 @@ fun HomeKeyApp(
         },
         bottomBar = {
             NavigationBar {
-                if (state.activeWorkspaceMode == WorkspaceMode.DAILY_MONEY) {
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.STANDINGS,
-                        onClick = { viewModel.selectTab(AppTab.STANDINGS) },
-                        icon = { Icon(Icons.Outlined.Insights, contentDescription = "Today") },
-                        label = { Text("Today", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.CHECKBOOK,
-                        onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
-                        icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
-                        label = { Text("Checkbook", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.BUDGET,
-                        onClick = { viewModel.selectTab(AppTab.BUDGET) },
-                        icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
-                        label = { Text("Budget", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.MONEY_TOOLS,
-                        onClick = { viewModel.selectTab(AppTab.MONEY_TOOLS) },
-                        icon = { Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Tools") },
-                        label = { Text("Tools", maxLines = 1, softWrap = false) },
-                    )
-                } else {
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.HOME_FUND,
-                        onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
-                        icon = { Icon(Icons.Outlined.Savings, contentDescription = "1. Save") },
-                        label = { Text("1. Save", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.PRE_APPROVAL,
-                        onClick = { viewModel.selectTab(AppTab.PRE_APPROVAL) },
-                        icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = "2. Ready") },
-                        label = { Text("2. Ready", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.HOUSE_HUNT,
-                        onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
-                        icon = { Icon(Icons.Outlined.LocationCity, contentDescription = "3. Hunt") },
-                        label = { Text("3. Hunt", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.MORTGAGE,
-                        onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
-                        icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "4. Close") },
-                        label = { Text("4. Close", maxLines = 1, softWrap = false) },
-                    )
-                    NavigationBarItem(
-                        selected = state.activeTab == AppTab.BUYER_TOOLS || state.activeTab == AppTab.SIMULATOR,
-                        onClick = { viewModel.selectTab(AppTab.BUYER_TOOLS) },
-                        icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Tools") },
-                        label = { Text("Tools", maxLines = 1, softWrap = false) },
-                    )
+                when (state.activeWorkspaceMode) {
+                    WorkspaceMode.DAILY_MONEY -> {
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.STANDINGS,
+                            onClick = { viewModel.selectTab(AppTab.STANDINGS) },
+                            icon = { Icon(Icons.Outlined.Insights, contentDescription = "Today") },
+                            label = { Text("Today", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.CHECKBOOK,
+                            onClick = { viewModel.selectTab(AppTab.CHECKBOOK) },
+                            icon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = "Checkbook") },
+                            label = { Text("Checkbook", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.BUDGET,
+                            onClick = { viewModel.selectTab(AppTab.BUDGET) },
+                            icon = { Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "Budget") },
+                            label = { Text("Budget", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.MONEY_TOOLS,
+                            onClick = { viewModel.selectTab(AppTab.MONEY_TOOLS) },
+                            icon = { Icon(Icons.Outlined.AutoFixHigh, contentDescription = "Tools") },
+                            label = { Text("Tools", maxLines = 1, softWrap = false) },
+                        )
+                    }
+                    WorkspaceMode.HOMEOWNER -> {
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOMEOWNER_EQUITY,
+                            onClick = { viewModel.selectTab(AppTab.HOMEOWNER_EQUITY) },
+                            icon = { Icon(Icons.Outlined.HomeWork, contentDescription = "My Home") },
+                            label = { Text("My Home", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOMEOWNER_ESCROW_TAX,
+                            onClick = { viewModel.selectTab(AppTab.HOMEOWNER_ESCROW_TAX) },
+                            icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "Escrow & Tax") },
+                            label = { Text("Escrow & Tax", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOMEOWNER_CAPEX_VAULT,
+                            onClick = { viewModel.selectTab(AppTab.HOMEOWNER_CAPEX_VAULT) },
+                            icon = { Icon(Icons.Outlined.Savings, contentDescription = "Upkeep & Basis") },
+                            label = { Text("Upkeep", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOMEOWNER_TOOLS,
+                            onClick = { viewModel.selectTab(AppTab.HOMEOWNER_TOOLS) },
+                            icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Tools") },
+                            label = { Text("Tools", maxLines = 1, softWrap = false) },
+                        )
+                    }
+                    WorkspaceMode.HOMEBUYER -> {
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOME_FUND,
+                            onClick = { viewModel.selectTab(AppTab.HOME_FUND) },
+                            icon = { Icon(Icons.Outlined.Savings, contentDescription = "1. Save") },
+                            label = { Text("1. Save", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.PRE_APPROVAL,
+                            onClick = { viewModel.selectTab(AppTab.PRE_APPROVAL) },
+                            icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = "2. Ready") },
+                            label = { Text("2. Ready", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.HOUSE_HUNT,
+                            onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
+                            icon = { Icon(Icons.Outlined.LocationCity, contentDescription = "3. Hunt") },
+                            label = { Text("3. Hunt", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.MORTGAGE,
+                            onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
+                            icon = { Icon(Icons.Outlined.AccountBalance, contentDescription = "4. Close") },
+                            label = { Text("4. Close", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.BUYER_TOOLS || state.activeTab == AppTab.SIMULATOR,
+                            onClick = { viewModel.selectTab(AppTab.BUYER_TOOLS) },
+                            icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Tools") },
+                            label = { Text("Tools", maxLines = 1, softWrap = false) },
+                        )
+                    }
                 }
             }
         },
@@ -507,7 +539,19 @@ fun HomeKeyApp(
                         viewModel = viewModel,
                         onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
                     )
-                    AppTab.BUYER_TOOLS -> BuyerToolsHubScreen(
+                    AppTab.HOMEOWNER_EQUITY -> com.geist.homekey.ui.components.HomeownerEquityStageScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.HOMEOWNER_ESCROW_TAX -> com.geist.homekey.ui.components.HomeownerEscrowTaxStageScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.HOMEOWNER_CAPEX_VAULT -> com.geist.homekey.ui.components.HomeownerCapExVaultStageScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.BUYER_TOOLS, AppTab.HOMEOWNER_TOOLS -> BuyerToolsHubScreen(
                         state = state,
                         viewModel = viewModel,
                         onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
@@ -1046,6 +1090,7 @@ private fun QuickLogBottomSheet(
 @Composable
 private fun WorkspaceModeSwitcherBar(
     activeMode: WorkspaceMode,
+    isHomeownerGraduated: Boolean,
     onSelectMode: (WorkspaceMode) -> Unit,
 ) {
     Surface(
@@ -1067,13 +1112,23 @@ private fun WorkspaceModeSwitcherBar(
                 onClick = { onSelectMode(WorkspaceMode.DAILY_MONEY) },
                 modifier = Modifier.weight(1f),
             )
-            WorkspaceModePill(
-                label = "Homebuyer",
-                icon = Icons.Outlined.HomeWork,
-                selected = activeMode == WorkspaceMode.HOMEBUYER,
-                onClick = { onSelectMode(WorkspaceMode.HOMEBUYER) },
-                modifier = Modifier.weight(1f),
-            )
+            if (isHomeownerGraduated) {
+                WorkspaceModePill(
+                    label = "Homeowner",
+                    icon = Icons.Outlined.HomeWork,
+                    selected = activeMode == WorkspaceMode.HOMEOWNER || activeMode == WorkspaceMode.HOMEBUYER,
+                    onClick = { onSelectMode(WorkspaceMode.HOMEOWNER) },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                WorkspaceModePill(
+                    label = "Homebuyer",
+                    icon = Icons.Outlined.HomeWork,
+                    selected = activeMode == WorkspaceMode.HOMEBUYER,
+                    onClick = { onSelectMode(WorkspaceMode.HOMEBUYER) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
