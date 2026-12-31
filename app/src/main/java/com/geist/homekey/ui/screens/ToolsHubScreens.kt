@@ -182,6 +182,7 @@ fun MoneyToolsHubScreen(
         state.dualEmergencyRunwayReport,
         state.roundUpAndPulseSkimReport,
         state.verifiedNetWorthCurveReport,
+        state.monthlyGuidedCheckInReport,
         privacyBlur,
     ) {
         listOf(
@@ -336,6 +337,23 @@ fun MoneyToolsHubScreen(
 
             // GROUP D: Assistant, Sync & Devices
             ToolDirectoryEntry(
+                key = "MONTHLY_GUIDED_CHECKIN",
+                category = "Assistant, Sync & Devices",
+                title = "3-Minute Monthly Money & House Check-In",
+                subtitle = "Guided 3-step monthly review: cash-flow win, category drift & 1 smart move",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.monthlyGuidedCheckInReport.isCompletedForMonth) "Done" else state.selectedMonthKey,
+                badgeColor = if (state.monthlyGuidedCheckInReport.isCompletedForMonth) Emerald500 else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "ENCRYPTED_HOMEKEY_SHARE",
+                category = "Assistant, Sync & Devices",
+                title = "AES-256 Encrypted .homekey Snapshot & Share",
+                subtitle = "Export/import password-encrypted local snapshots or Saved Homes via Quick Share",
+                icon = Icons.Outlined.Shield,
+                badgeText = "AES-256",
+            ),
+            ToolDirectoryEntry(
                 key = "AI_COACH_SCANNERS",
                 category = "Assistant, Sync & Devices",
                 title = "AI Money Coach & Camera OCR Scanners",
@@ -403,6 +421,14 @@ fun MoneyToolsHubScreen(
                     MultiMonthFinancialWrappedCard(state = state)
                 }
                 "TAX_1099_INT" -> TaxYearAnd1099IntExporterCard(state = state, viewModel = viewModel)
+                "MONTHLY_GUIDED_CHECKIN" -> com.geist.homekey.ui.components.MonthlyGuidedCheckInCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ENCRYPTED_HOMEKEY_SHARE" -> com.geist.homekey.ui.components.EncryptedVaultAndShortlistShareCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "AI_COACH_SCANNERS" -> AiCoachAndScannerHubCard(
                     onOpenCoachWithPrompt = onOpenCoachWithPrompt,
                     onOpenScanner = onOpenScanner,
@@ -420,7 +446,7 @@ fun MoneyToolsHubScreen(
     CategorizedToolDirectoryList(
         headerTitle = "Daily Money Tools",
         headerSubtitle = "All specialized checkbook, forecast, payday, round-up, net-worth & tax tools in one tidy place — tap any tool to open it.",
-        searchPlaceholder = "Search money tools (e.g. runway, round-up, net worth, 30-day, tax)…",
+        searchPlaceholder = "Search money tools (e.g. check-in, encrypted backup, runway, round-up, tax)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,
@@ -478,6 +504,10 @@ fun BuyerToolsHubScreen(
         state.capitalImprovementsReport,
         state.homeownerTaxShieldReport,
         state.closedLoanRefiAutopilotReport,
+        state.equitableHouseholdSplitReport,
+        state.dualBuyerTourScorecardReport,
+        state.familyGiftReport,
+        state.privacySafeMilestoneReport,
         privacyBlur,
     ) {
         listOf(
@@ -762,6 +792,52 @@ fun BuyerToolsHubScreen(
                 badgeText = if (state.closedLoanRefiAutopilotReport.triggersAutopilotAlert) "Green Light!" else "Watching",
                 badgeColor = if (state.closedLoanRefiAutopilotReport.triggersAutopilotAlert) Emerald500 else Brass500,
             ),
+
+            // GROUP 7: Partner Alignment, Tour Scorecards, Gifts & Victory Cards (Wave 8 v5.1.0)
+            ToolDirectoryEntry(
+                key = "EQUITABLE_HOUSEHOLD_SPLIT",
+                category = "7. Partner Alignment, Tour Scorecards & Sharing (v5.1)",
+                title = "Equitable Household Split (50/50 vs. Net-Income Proportional)",
+                subtitle = "Model fair PITI & utility splits while keeping Diamond-Only vault totals isolated",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                badgeText = state.equitableHouseholdSplitReport.selectedModeKey.replace("_", "/"),
+            ),
+            ToolDirectoryEntry(
+                key = "DUAL_BUYER_TOUR_SCORECARD",
+                category = "7. Partner Alignment, Tour Scorecards & Sharing (v5.1)",
+                title = "Dual-Buyer House-Tour Scorecard & Deal-Breaker Radar",
+                subtitle = "Rate each PA home 1–5★ independently across 5 categories to find mutual winners",
+                icon = Icons.Outlined.Stars,
+                badgeText = if (state.dualBuyerTourScorecardReport.ratedCount > 0) {
+                    "${state.dualBuyerTourScorecardReport.ratedCount} Rated"
+                } else null,
+            ),
+            ToolDirectoryEntry(
+                key = "FAMILY_GIFT_TRACKER",
+                category = "7. Partner Alignment, Tour Scorecards & Sharing (v5.1)",
+                title = "Family Gift & Underwriter Paper-Trail Tracker",
+                subtitle = "Track gift letters, wire receipts & Conventional vs. FHA donor statement rules",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.familyGiftReport.rows.isNotEmpty()) {
+                    "${state.familyGiftReport.rows.size} Gift(s)"
+                } else null,
+            ),
+            ToolDirectoryEntry(
+                key = "ENCRYPTED_SHORTLIST_SHARE",
+                category = "7. Partner Alignment, Tour Scorecards & Sharing (v5.1)",
+                title = "AES-256 Encrypted .homekey Shortlist & Snapshot Share",
+                subtitle = "Share password-encrypted Saved Homes & Tour Scorecards via Quick Share or Drive",
+                icon = Icons.Outlined.Shield,
+                badgeText = "AES-256",
+            ),
+            ToolDirectoryEntry(
+                key = "PRIVACY_SAFE_MILESTONES",
+                category = "7. Partner Alignment, Tour Scorecards & Sharing (v5.1)",
+                title = "Privacy-Safe Milestone Victory Cards (% Only)",
+                subtitle = "Share 25%, 50%, 75% & EMD milestones with $0 dollar balances exposed",
+                icon = Icons.Outlined.Stars,
+                badgeText = "${state.privacySafeMilestoneReport.overallProgressPercent}%",
+            ),
         )
     }
 
@@ -852,6 +928,25 @@ fun BuyerToolsHubScreen(
                     state = state,
                     viewModel = viewModel,
                 )
+                "EQUITABLE_HOUSEHOLD_SPLIT" -> com.geist.homekey.ui.components.EquitableHouseholdSplitCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "DUAL_BUYER_TOUR_SCORECARD" -> com.geist.homekey.ui.components.DualBuyerHouseTourScorecardCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "FAMILY_GIFT_TRACKER" -> com.geist.homekey.ui.components.FamilyGiftDocumentationCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ENCRYPTED_SHORTLIST_SHARE" -> com.geist.homekey.ui.components.EncryptedVaultAndShortlistShareCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PRIVACY_SAFE_MILESTONES" -> com.geist.homekey.ui.components.PrivacySafeMilestoneVictoryCard(
+                    state = state,
+                )
             }
         }
         return
@@ -864,7 +959,7 @@ fun BuyerToolsHubScreen(
             "PA Homebuyer & Homeowner Calculators"
         },
         headerSubtitle = "Organized by stage — tap any calculator to open a focused view with zero clutter.",
-        searchPlaceholder = "Search calculators (e.g. homeowner, escrow, 1098 tax, CapEx, refi, wire, TRID)…",
+        searchPlaceholder = "Search calculators (e.g. partner split, tour score, gift, AES share, homeowner)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,

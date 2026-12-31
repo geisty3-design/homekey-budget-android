@@ -262,6 +262,30 @@ fun HouseHuntStageScreen(
             }
         }
 
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = { viewModel.openBuyerTool("DUAL_BUYER_TOUR_SCORECARD") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.LocationCity, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Dual-Buyer Tour Score")
+                }
+                FilledTonalButton(
+                    onClick = { viewModel.openBuyerTool("ENCRYPTED_SHORTLIST_SHARE") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Calculate, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("AES Shortlist Share")
+                }
+            }
+        }
+
         if (state.evaluatedProperties.size >= 2) {
             item {
                 SideBySidePropertyComparisonCard(

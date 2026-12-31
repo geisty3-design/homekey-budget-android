@@ -529,5 +529,13 @@ object SeedData {
         AppSettingEntity("homeownerCharitableAnnualDollars", "0"),
         AppSettingEntity("homeownerSaltCapDollars", "10000"),
         AppSettingEntity("refiAutopilotMin24MoNetSavingsDollars", "1500"),
+        AppSettingEntity("householdSplitMode", "PROPORTIONAL"),
+        AppSettingEntity("householdSplitCustomBuyerAPct", "50"),
+        AppSettingEntity("householdSharedUtilitiesMonthlyDollars", "450"),
+        AppSettingEntity("buyerANickname", "Buyer A (Me)"),
+        AppSettingEntity("buyerBNickname", "Partner / Co-Buyer"),
+        AppSettingEntity("dualBuyerTourRatingsJson", "{}"),
+        AppSettingEntity("familyGiftRecordsJson", "[]"),
+        AppSettingEntity("completedMonthlyCheckInsCsv", ""),
     )
 }

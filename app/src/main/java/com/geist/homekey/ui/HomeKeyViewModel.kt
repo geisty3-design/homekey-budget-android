@@ -852,6 +852,44 @@ data class HomeKeyUiState(
             fallbackWatchedRatePercent = 5.25,
             estimatedRefiClosingCostsDollars = 3_800.0,
         ),
+    val equitableHouseholdSplitReport: com.geist.homekey.domain.EquitableHouseholdSplitReport =
+        com.geist.homekey.domain.FlagshipV51Engine.evaluateEquitableHouseholdSplit(
+            buyerANickname = "Buyer A (Me)",
+            buyerBNickname = "Partner / Co-Buyer",
+            buyerAMonthlyNetIncomeDollars = 0.0,
+            buyerBMonthlyNetIncomeDollars = 0.0,
+            monthlyHousingPitiHoaDollars = 0.0,
+            monthlySharedUtilitiesAndBillsDollars = 450.0,
+            selectedModeKey = "PROPORTIONAL",
+            customBuyerAPercent = 50.0,
+            diamondOnlyModeEnabled = true,
+        ),
+    val dualBuyerTourScorecardReport: com.geist.homekey.domain.DualBuyerTourScorecardReport =
+        com.geist.homekey.domain.FlagshipV51Engine.evaluateDualBuyerTourScorecards(
+            savedProperties = emptyList(),
+            rawRatingsJson = "{}",
+            buyerANickname = "Buyer A (Me)",
+            buyerBNickname = "Partner / Co-Buyer",
+        ),
+    val familyGiftReport: com.geist.homekey.domain.FamilyGiftDocumentationReport =
+        com.geist.homekey.domain.FlagshipV51Engine.evaluateFamilyGiftTracker("[]"),
+    val monthlyGuidedCheckInReport: com.geist.homekey.domain.MonthlyGuidedCheckInReport =
+        com.geist.homekey.domain.FlagshipV51Engine.evaluateMonthlyGuidedCheckIn(
+            selectedMonthKey = YearMonth.now().toString(),
+            monthTransactions = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            houseDeposits = emptyList(),
+            completedCheckInsCsv = "",
+        ),
+    val privacySafeMilestoneReport: com.geist.homekey.domain.PrivacySafeMilestoneReport =
+        com.geist.homekey.domain.FlagshipV51Engine.evaluatePrivacySafeMilestones(
+            verifiedHouseSavedDollars = 0.0,
+            totalCashToCloseTargetDollars = 100_000.0,
+            earnestMoneyTargetDollars = 5_000.0,
+            currentNoSpendStreakDays = 0,
+            goalName = "PA Home Goal",
+        ),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -1564,6 +1602,51 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             targetMin24MoNetSavingsDollars = meta.settings["refiAutopilotMin24MoNetSavingsDollars"]?.toDoubleOrNull() ?: 1_500.0,
         )
 
+        val buyerANickname = meta.settings["buyerANickname"] ?: "Buyer A (Me)"
+        val buyerBNickname = meta.settings["buyerBNickname"] ?: "Partner / Co-Buyer"
+        val buyerANetMonthly = standings.avgMonthlyIncome.takeIf { it > 0.0 } ?: effectiveGoal.monthlyNetTakeHome
+        val buyerBNetMonthly = meta.settings["coBuyerMonthlyNetIncome"]?.toDoubleOrNull() ?: 0.0
+        val activeHousingMonthly = if (isHomeownerGraduated) {
+            homeownerGraduationReport.totalMonthlyHousingPaymentDollars
+        } else {
+            mortgage.totalMonthlyPayment
+        }
+        val equitableHouseholdSplitReport = com.geist.homekey.domain.FlagshipV51Engine.evaluateEquitableHouseholdSplit(
+            buyerANickname = buyerANickname,
+            buyerBNickname = buyerBNickname,
+            buyerAMonthlyNetIncomeDollars = buyerANetMonthly,
+            buyerBMonthlyNetIncomeDollars = buyerBNetMonthly,
+            monthlyHousingPitiHoaDollars = activeHousingMonthly,
+            monthlySharedUtilitiesAndBillsDollars = meta.settings["householdSharedUtilitiesMonthlyDollars"]?.toDoubleOrNull() ?: 450.0,
+            selectedModeKey = meta.settings["householdSplitMode"] ?: "PROPORTIONAL",
+            customBuyerAPercent = meta.settings["householdSplitCustomBuyerAPct"]?.toDoubleOrNull() ?: 50.0,
+            diamondOnlyModeEnabled = meta.settings["diamondOnlyMode"] != "false",
+        )
+        val dualBuyerTourScorecardReport = com.geist.homekey.domain.FlagshipV51Engine.evaluateDualBuyerTourScorecards(
+            savedProperties = savedProps,
+            rawRatingsJson = meta.settings["dualBuyerTourRatingsJson"],
+            buyerANickname = buyerANickname,
+            buyerBNickname = buyerBNickname,
+        )
+        val familyGiftReport = com.geist.homekey.domain.FlagshipV51Engine.evaluateFamilyGiftTracker(
+            rawGiftsJson = meta.settings["familyGiftRecordsJson"],
+        )
+        val monthlyGuidedCheckInReport = com.geist.homekey.domain.FlagshipV51Engine.evaluateMonthlyGuidedCheckIn(
+            selectedMonthKey = session.selectedMonthKey,
+            monthTransactions = monthTxs,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            houseDeposits = core.deposits,
+            completedCheckInsCsv = meta.settings["completedMonthlyCheckInsCsv"],
+        )
+        val privacySafeMilestoneReport = com.geist.homekey.domain.FlagshipV51Engine.evaluatePrivacySafeMilestones(
+            verifiedHouseSavedDollars = cash.currentSaved,
+            totalCashToCloseTargetDollars = cash.totalCashNeeded,
+            earnestMoneyTargetDollars = earnestMoneyWireReport.emdDollars,
+            currentNoSpendStreakDays = noSpendStreakReport.currentNoWantStreakDays,
+            goalName = effectiveGoal.goalName,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
@@ -1687,6 +1770,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             capitalImprovementsReport = capitalImprovementsReport,
             homeownerTaxShieldReport = homeownerTaxShieldReport,
             closedLoanRefiAutopilotReport = closedLoanRefiAutopilotReport,
+            equitableHouseholdSplitReport = equitableHouseholdSplitReport,
+            dualBuyerTourScorecardReport = dualBuyerTourScorecardReport,
+            familyGiftReport = familyGiftReport,
+            monthlyGuidedCheckInReport = monthlyGuidedCheckInReport,
+            privacySafeMilestoneReport = privacySafeMilestoneReport,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -6002,6 +6090,266 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             )
             markDirtyAndSync()
             postBanner("Updated Closed-Loan Refinance Autopilot thresholds.")
+        }
+    }
+
+    // ========================================================================
+    // WAVE 8 (v5.1.0) — PARTNER SPLIT, DUAL-BUYER TOURS, AES SHARE & GIFTS
+    // ========================================================================
+
+    fun updateEquitableHouseholdSplitSettings(
+        modeKey: String,
+        buyerANickname: String,
+        buyerBNickname: String,
+        partnerMonthlyNetIncome: Double,
+        sharedUtilitiesMonthly: Double,
+        customBuyerAPct: Double,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanMode = if (modeKey in setOf("FIFTY_FIFTY", "PROPORTIONAL", "CUSTOM")) modeKey else "PROPORTIONAL"
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("householdSplitMode", cleanMode),
+                    AppSettingEntity("buyerANickname", buyerANickname.trim().ifBlank { "Buyer A (Me)" }),
+                    AppSettingEntity("buyerBNickname", buyerBNickname.trim().ifBlank { "Partner / Co-Buyer" }),
+                    AppSettingEntity("coBuyerMonthlyNetIncome", partnerMonthlyNetIncome.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("householdSharedUtilitiesMonthlyDollars", sharedUtilitiesMonthly.coerceAtLeast(0.0).toString()),
+                    AppSettingEntity("householdSplitCustomBuyerAPct", customBuyerAPct.coerceIn(0.0, 100.0).toString()),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved equitable household split settings (Diamond-Only vault remains isolated).")
+        }
+    }
+
+    fun saveDualBuyerPropertyTourRating(
+        propertyId: String,
+        isBuyerA: Boolean,
+        rating: com.geist.homekey.domain.SingleBuyerPropertyRating,
+    ) {
+        if (propertyId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = com.geist.homekey.domain.FlagshipV51Engine.parseDualBuyerRatings(
+                dao.getSettingValue("dualBuyerTourRatingsJson")
+            ).toMutableMap()
+            val existing = map[propertyId] ?: com.geist.homekey.domain.DualBuyerPropertyScorePair(propertyId = propertyId)
+            map[propertyId] = if (isBuyerA) existing.copy(buyerA = rating) else existing.copy(buyerB = rating)
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "dualBuyerTourRatingsJson",
+                    com.geist.homekey.domain.FlagshipV51Engine.serializeDualBuyerRatings(map),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved house-tour scorecard rating (${rating.totalStarsOutOf25()}/25★).")
+        }
+    }
+
+    fun exportEncryptedHomeKeyBundle(
+        includeFullVault: Boolean,
+        password: String,
+        onReadyToShare: (String, String) -> Unit,
+    ) {
+        if (password.length < 4) {
+            postBanner("Enter an encryption password of at least 4 characters.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val plaintext = if (includeFullVault) {
+                    VaultSerializer.exportVaultJson(dao)
+                } else {
+                    com.geist.homekey.domain.FlagshipV51Engine.buildShortlistSharePlaintextJson(
+                        savedProperties = dao.getAllSavedProperties(),
+                        rawRatingsJson = dao.getSettingValue("dualBuyerTourRatingsJson"),
+                        buyerANickname = dao.getSettingValue("buyerANickname") ?: "Buyer A",
+                        buyerBNickname = dao.getSettingValue("buyerBNickname") ?: "Partner",
+                    )
+                }
+                val armored = com.geist.homekey.domain.FlagshipV51Engine.encryptHomeKeyPayload(plaintext, password)
+                val subject = if (includeFullVault) {
+                    "HomeKey Encrypted Vault Snapshot (.homekey)"
+                } else {
+                    "HomeKey Encrypted PA House Shortlist & Tour Scores (.homekey)"
+                }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onReadyToShare(armored, subject)
+                }
+            }.onFailure { e ->
+                postBanner("Encryption failed: ${e.message}")
+            }
+        }
+    }
+
+    fun importEncryptedHomeKeyBundle(armoredBundle: String, password: String) {
+        if (armoredBundle.isBlank() || password.length < 4) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val decryptedRes = com.geist.homekey.domain.FlagshipV51Engine.decryptHomeKeyPayload(armoredBundle, password)
+            decryptedRes.onFailure { e ->
+                postBanner("Decryption failed (check password): ${e.message}")
+                return@launch
+            }
+            val plaintext = decryptedRes.getOrNull().orEmpty()
+            runCatching {
+                val obj = org.json.JSONObject(plaintext)
+                if (obj.optString("schema") == "homekey-shortlist-v1") {
+                    var count = 0
+                    obj.optJSONArray("savedProperties")?.let { arr ->
+                        val props = mutableListOf<SavedPropertyEntity>()
+                        for (i in 0 until arr.length()) {
+                            val p = arr.optJSONObject(i) ?: continue
+                            val id = p.optString("id")
+                            if (id.isBlank()) continue
+                            props.add(
+                                SavedPropertyEntity(
+                                    id = id,
+                                    address = p.optString("address", "Shared PA Home"),
+                                    listingUrl = p.optString("listingUrl", ""),
+                                    askingPrice = p.optDouble("askingPrice", 400_000.0),
+                                    annualPropertyTax = p.optDouble("annualPropertyTax", 0.0),
+                                    monthlyHoa = p.optDouble("monthlyHoa", 0.0),
+                                    bedrooms = p.optInt("bedrooms", 3),
+                                    bathrooms = p.optDouble("bathrooms", 2.0),
+                                    sqft = p.optInt("sqft", 1_900),
+                                    prosNote = p.optString("prosNote", ""),
+                                    consNote = p.optString("consNote", ""),
+                                    openHouseDateIso = p.optString("openHouseDateIso", ""),
+                                    updatedAt = p.optLong("updatedAt", System.currentTimeMillis()),
+                                )
+                            )
+                            count++
+                        }
+                        if (props.isNotEmpty()) dao.upsertSavedProperties(props)
+                    }
+                    val incomingRatings = com.geist.homekey.domain.FlagshipV51Engine.parseDualBuyerRatings(
+                        obj.optString("dualBuyerTourRatingsJson", "{}")
+                    )
+                    if (incomingRatings.isNotEmpty()) {
+                        val merged = com.geist.homekey.domain.FlagshipV51Engine.parseDualBuyerRatings(
+                            dao.getSettingValue("dualBuyerTourRatingsJson")
+                        ).toMutableMap()
+                        incomingRatings.forEach { (propId, incomingPair) ->
+                            val cur = merged[propId]
+                            merged[propId] = if (cur == null) {
+                                incomingPair
+                            } else {
+                                com.geist.homekey.domain.DualBuyerPropertyScorePair(
+                                    propertyId = propId,
+                                    buyerA = if (incomingPair.buyerA.isRated()) incomingPair.buyerA else cur.buyerA,
+                                    buyerB = if (incomingPair.buyerB.isRated()) incomingPair.buyerB else cur.buyerB,
+                                )
+                            }
+                        }
+                        dao.upsertSetting(
+                            AppSettingEntity(
+                                "dualBuyerTourRatingsJson",
+                                com.geist.homekey.domain.FlagshipV51Engine.serializeDualBuyerRatings(merged),
+                            )
+                        )
+                    }
+                    markDirtyAndSync()
+                    postBanner("Decrypted & merged $count shared PA home(s) + Dual-Buyer tour scores!")
+                } else {
+                    val mergedCount = VaultSerializer.importAndMergeVaultJson(dao, plaintext)
+                    markDirtyAndSync()
+                    postBanner("Decrypted & merged full .homekey Vault Snapshot ($mergedCount records)!")
+                }
+            }.onFailure { e ->
+                postBanner("Bundle import failed: ${e.message}")
+            }
+        }
+    }
+
+    fun addFamilyGiftRecord(
+        donorName: String,
+        relationship: String,
+        pledgedDollars: Double,
+        transferredDollars: Double,
+        loanRuleType: String,
+    ) {
+        if (donorName.isBlank() || pledgedDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV51Engine.parseFamilyGifts(
+                dao.getSettingValue("familyGiftRecordsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.FamilyGiftRecord(
+                    id = "gift_${System.currentTimeMillis()}",
+                    donorName = donorName.trim(),
+                    relationship = relationship.trim().ifBlank { "Relative" },
+                    pledgedDollars = pledgedDollars,
+                    transferredDollars = transferredDollars.coerceAtLeast(0.0),
+                    loanRuleType = if (loanRuleType == "FHA_PHFA") "FHA_PHFA" else "CONVENTIONAL",
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "familyGiftRecordsJson",
+                    com.geist.homekey.domain.FlagshipV51Engine.serializeFamilyGifts(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Added family gift record from ${donorName.trim()}.")
+        }
+    }
+
+    fun toggleFamilyGiftChecklistStep(giftId: String, stepKey: String) {
+        if (giftId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV51Engine.parseFamilyGifts(
+                dao.getSettingValue("familyGiftRecordsJson")
+            ).map { rec ->
+                if (rec.id != giftId) rec else when (stepKey) {
+                    "LETTER" -> rec.copy(giftLetterSigned = !rec.giftLetterSigned)
+                    "RECEIPT" -> rec.copy(
+                        wireOrCheckReceiptSaved = !rec.wireOrCheckReceiptSaved,
+                        transferredDollars = if (!rec.wireOrCheckReceiptSaved && rec.transferredDollars <= 0.0) rec.pledgedDollars else rec.transferredDollars,
+                    )
+                    "DONOR_STMT" -> rec.copy(donorBankStatementVerified = !rec.donorBankStatementVerified)
+                    else -> rec
+                }
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "familyGiftRecordsJson",
+                    com.geist.homekey.domain.FlagshipV51Engine.serializeFamilyGifts(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun deleteFamilyGiftRecord(giftId: String) {
+        if (giftId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV51Engine.parseFamilyGifts(
+                dao.getSettingValue("familyGiftRecordsJson")
+            ).filterNot { it.id == giftId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "familyGiftRecordsJson",
+                    com.geist.homekey.domain.FlagshipV51Engine.serializeFamilyGifts(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun toggleMonthlyGuidedCheckInComplete(monthKey: String) {
+        if (monthKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val set = dao.getSettingValue("completedMonthlyCheckInsCsv").orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            val nowDone = set.add(monthKey)
+            if (!nowDone) set.remove(monthKey)
+            dao.upsertSetting(AppSettingEntity("completedMonthlyCheckInsCsv", set.joinToString(",")))
+            markDirtyAndSync()
+            if (nowDone) {
+                postBanner("Locked in $monthKey 3-Minute Money & House Check-In!")
+            }
         }
     }
 }
