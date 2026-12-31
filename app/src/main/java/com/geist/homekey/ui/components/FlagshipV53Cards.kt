@@ -598,6 +598,16 @@ fun ThreeAccountSmartBudgetCard(
                         color = Emerald500,
                     )
 
+                    val burnRep = state.wave2DebtKillMastery.perDiemBurnAndMicroPayReport
+                    Text(
+                        text = "🔥 Live Interest Burn: ${MoneyFormat.maskableCents(burnRep.totalDailyInterestBurnDollars, privacyBlur)}/day " +
+                            "(${MoneyFormat.maskableWhole(burnRep.totalMonthlyInterestBurnDollars, privacyBlur)}/mo) · " +
+                            "1 ${MoneyFormat.wholeDollars(burnRep.microPaymentCandidateDollars)} micro-pay erases ${MoneyFormat.maskableCents(burnRep.lifetimePayoffInterestSavedByOneMicroPayDollars, privacyBlur)}!",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AmberWarn,
+                    )
+
                     if (r.hasVerifiedLiveAccounts && r.immediateExtraDebtKillTodayDollars >= 1.0 && r.primaryTargetDebt != null) {
                         Button(
                             onClick = { viewModel.logTodayThreeAccountDebtKillTransfer() },
@@ -612,6 +622,17 @@ fun ThreeAccountSmartBudgetCard(
                                 fontWeight = FontWeight.ExtraBold,
                             )
                         }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { viewModel.openMoneyTool("DEBT_KILL_MASTERY_V55") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Open 0% Balance-Transfer, Promo Cliff Shield & Rollover Cascade",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }

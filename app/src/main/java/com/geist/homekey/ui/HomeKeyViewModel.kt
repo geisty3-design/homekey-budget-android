@@ -947,6 +947,22 @@ data class HomeKeyUiState(
             categories = emptyList(),
             goal = SeedData.zeroSlateHouseGoal(),
         ),
+    val wave2DebtKillMastery: com.geist.homekey.domain.Wave2DebtKillMasteryBundle =
+        com.geist.homekey.domain.FlagshipV55Engine.evaluateWave2DebtKillMastery(
+            threeAcctReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                monthTransactions = emptyList(),
+                allEligibleTransactions = emptyList(),
+                categories = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                selectedMonthKey = YearMonth.now().toString(),
+            ),
+            eligibleAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1765,6 +1781,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             customExtraInflowDollars = meta.settings["extraInflowCandidateDollars"]?.toDoubleOrNull() ?: 0.0,
             extraInflowFunRewardPercentRaw = meta.settings["extraInflowFunRewardPct"]?.toIntOrNull() ?: 15,
         )
+        val wave2DebtKillMastery = com.geist.homekey.domain.FlagshipV55Engine.evaluateWave2DebtKillMastery(
+            threeAcctReport = threeAccountSmartBudgetReport,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            balanceTransferFeePercentRaw = meta.settings["balanceTransferFeePct"]?.toDoubleOrNull() ?: 3.0,
+            balanceTransferPromoMonthsRaw = meta.settings["balanceTransferPromoMonths"]?.toIntOrNull() ?: 18,
+            rawPromoCliffJson = meta.settings["promoAprCliffRecordsJson"],
+            microPaymentCandidateRaw = meta.settings["debtMicroPayCandidateDollars"]?.toDoubleOrNull() ?: 50.0,
+            rawAnnualFeeAuditsJson = meta.settings["annualFeeCardAuditsJson"],
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -1916,6 +1943,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             trailing3MonthAutoTunerReport = trailing3MonthAutoTunerReport,
             threeAccountSmartBudgetReport = threeAccountSmartBudgetReport,
             wave1ThreeAccountAutopilot = wave1ThreeAccountAutopilot,
+            wave2DebtKillMastery = wave2DebtKillMastery,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -2099,6 +2127,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                             "HOMEOWNER_REFI_AUTOPILOT", "EQUITABLE_HOUSEHOLD_SPLIT",
                             "DUAL_BUYER_TOUR_SCORECARD", "FAMILY_GIFT_TRACKER",
                             "ENCRYPTED_SHORTLIST_SHARE", "PRIVACY_SAFE_MILESTONES",
+                            "BALANCE_TRANSFER_BREAK_EVEN_V55",
                         )
                         if (toolKey in buyerKeys) {
                             openBuyerTool(toolKey)
@@ -7000,6 +7029,185 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
             cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, textToCopy))
             postBanner("Copied $label to clipboard: $textToCopy")
+        }
+    }
+
+    // ========================================================================
+    // SEASON 2 · WAVE 2 (v5.5.0) — DEBT-KILL MASTERY, PROMO CLIFFS & FEE AUDIT
+    // ========================================================================
+
+    fun setBalanceTransferFeePercent(feePct: Double) {
+        saveSetting("balanceTransferFeePct", String.format(Locale.US, "%.1f", feePct.coerceIn(0.0, 10.0)))
+    }
+
+    fun setBalanceTransferPromoMonths(months: Int) {
+        saveSetting("balanceTransferPromoMonths", months.coerceIn(6, 30).toString())
+    }
+
+    fun setDebtMicroPayCandidateDollars(dollars: Double) {
+        saveSetting("debtMicroPayCandidateDollars", dollars.coerceIn(10.0, 10_000.0).toInt().toString())
+    }
+
+    fun logDebtMicroPaymentToday() {
+        val threeAcct = uiState.value.threeAccountSmartBudgetReport
+        val targetDebt = threeAcct.primaryTargetDebt ?: return
+        val microCandidate = uiState.value.wave2DebtKillMastery.perDiemBurnAndMicroPayReport.microPaymentCandidateDollars
+        val amount = minOf(microCandidate, targetDebt.balanceDollars)
+        if (amount < 1.0) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Micro-Payment -> ${targetDebt.accountLabel}")
+            val now = System.currentTimeMillis()
+            val todayIso = LocalDate.now().toString()
+            val checkingId = threeAcct.billsBucket.assignedAccountId
+            val debtCatId = dao.getAllCategories()
+                .firstOrNull { it.groupType !in setOf("NEED", "WANT") || it.id.contains("debt", ignoreCase = true) }
+                ?.id ?: "cat_debt"
+
+            dao.upsertTransaction(
+                BudgetTransactionEntity(
+                    id = "tx_micropay_$now",
+                    dateIso = todayIso,
+                    monthKey = todayIso.take(7),
+                    type = "EXPENSE",
+                    categoryId = debtCatId,
+                    title = "Micro Debt-Kill -> ${targetDebt.accountLabel}",
+                    amount = amount,
+                    note = "Wave 2 Per-Diem Interest Burn Killer micro-payment",
+                    accountId = checkingId,
+                    merchantRaw = targetDebt.accountLabel,
+                    sourceChannel = "MANUAL",
+                    isCleared = true,
+                    updatedAt = now,
+                )
+            )
+
+            val accts = dao.getAllFinancialAccounts()
+            accts.firstOrNull { it.id == targetDebt.accountId }?.let { d ->
+                dao.upsertFinancialAccount(
+                    d.copy(
+                        currentBalance = (d.currentBalance - amount).coerceAtLeast(0.0),
+                        updatedAt = now,
+                    )
+                )
+            }
+            if (checkingId.isNotBlank()) {
+                accts.firstOrNull { it.id == checkingId }?.let { chk ->
+                    dao.upsertFinancialAccount(
+                        chk.copy(
+                            currentBalance = (chk.currentBalance - amount).coerceAtLeast(0.0),
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner(
+                "Fired ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(amount)} micro-payment at ${targetDebt.accountLabel}!"
+            )
+        }
+    }
+
+    fun addPromoAprCliffRecord(
+        title: String,
+        currentBalanceDollars: Double,
+        originalPromoDollars: Double,
+        expirationDateIso: String,
+        deferredAprPercent: Double,
+        isDeferredRetroactive: Boolean,
+    ) {
+        if (title.isBlank() || currentBalanceDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV55Engine.parsePromoCliffRecords(
+                dao.getSettingValue("promoAprCliffRecordsJson")
+            ).toMutableList()
+            val cleanExp = runCatching { LocalDate.parse(expirationDateIso.trim()).toString() }
+                .getOrElse { LocalDate.now().plusMonths(6).toString() }
+            list.add(
+                com.geist.homekey.domain.PromoAprCliffRecord(
+                    id = "promo_${System.currentTimeMillis()}",
+                    title = title.trim(),
+                    currentBalanceDollars = currentBalanceDollars,
+                    originalPromoPurchaseDollars = maxOf(originalPromoDollars, currentBalanceDollars),
+                    expirationDateIso = cleanExp,
+                    deferredRetroactiveAprPercent = deferredAprPercent.coerceIn(0.0, 45.0),
+                    isDeferredRetroactiveInterest = isDeferredRetroactive,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "promoAprCliffRecordsJson",
+                    com.geist.homekey.domain.FlagshipV55Engine.serializePromoCliffRecords(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Added 0%-promo cliff shield for ${title.trim()} (expires $cleanExp).")
+        }
+    }
+
+    fun deletePromoAprCliffRecord(recordId: String) {
+        if (recordId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV55Engine.parsePromoCliffRecords(
+                dao.getSettingValue("promoAprCliffRecordsJson")
+            ).filterNot { it.id == recordId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "promoAprCliffRecordsJson",
+                    com.geist.homekey.domain.FlagshipV55Engine.serializePromoCliffRecords(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun addAnnualFeeCardAudit(
+        cardName: String,
+        linkedAccountId: String,
+        annualFeeDollars: Double,
+        rewardsRatePercent: Double,
+        creditsUsedDollars: Double,
+    ) {
+        if (cardName.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV55Engine.parseAnnualFeeAudits(
+                dao.getSettingValue("annualFeeCardAuditsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.AnnualFeeCardAuditInput(
+                    id = "af_${System.currentTimeMillis()}",
+                    cardName = cardName.trim(),
+                    linkedAccountId = linkedAccountId.trim(),
+                    annualFeeDollars = annualFeeDollars.coerceAtLeast(0.0),
+                    avgRewardsRatePercent = rewardsRatePercent.coerceIn(0.1, 15.0),
+                    annualCreditsActuallyUsedDollars = creditsUsedDollars.coerceAtLeast(0.0),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "annualFeeCardAuditsJson",
+                    com.geist.homekey.domain.FlagshipV55Engine.serializeAnnualFeeAudits(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Graded annual-fee card ROI for ${cardName.trim()}.")
+        }
+    }
+
+    fun deleteAnnualFeeCardAudit(auditId: String) {
+        if (auditId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV55Engine.parseAnnualFeeAudits(
+                dao.getSettingValue("annualFeeCardAuditsJson")
+            ).filterNot { it.id == auditId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "annualFeeCardAuditsJson",
+                    com.geist.homekey.domain.FlagshipV55Engine.serializeAnnualFeeAudits(list),
+                )
+            )
+            markDirtyAndSync()
         }
     }
 }

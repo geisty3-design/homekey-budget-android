@@ -548,5 +548,10 @@ object SeedData {
         AppSettingEntity("extraInflowCandidateDollars", "0"),
         AppSettingEntity("extraInflowFunRewardPct", "15"),
         AppSettingEntity("guardrailFunFreezeAlertEnabled", "true"),
+        AppSettingEntity("balanceTransferFeePct", "3.0"),
+        AppSettingEntity("balanceTransferPromoMonths", "18"),
+        AppSettingEntity("promoAprCliffRecordsJson", "[]"),
+        AppSettingEntity("debtMicroPayCandidateDollars", "50"),
+        AppSettingEntity("annualFeeCardAuditsJson", "[]"),
     )
 }

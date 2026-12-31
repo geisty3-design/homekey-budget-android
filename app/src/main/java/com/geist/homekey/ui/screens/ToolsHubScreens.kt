@@ -186,6 +186,7 @@ fun MoneyToolsHubScreen(
         state.trailing3MonthAutoTunerReport,
         state.threeAccountSmartBudgetReport,
         state.wave1ThreeAccountAutopilot,
+        state.wave2DebtKillMastery,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
@@ -224,6 +225,20 @@ fun MoneyToolsHubScreen(
                     else -> Emerald500
                 },
             ),
+            // FEATURED #3: Season 2 Wave 2 (v5.5.0) Aggressive Debt-Kill Mastery, Promo Shields & Card ROI
+            ToolDirectoryEntry(
+                key = "DEBT_KILL_MASTERY_V55",
+                category = "Smart 3-Account Budget & Debt-Kill",
+                title = "Debt-Kill Mastery, 0% Promo Shield & Annual-Fee ROI",
+                subtitle = "Per-diem interest burn, micro-pays, rollover cascade -> PA House, 0% transfer break-even & store promo shield",
+                icon = Icons.Outlined.LocalFireDepartment,
+                badgeText = if (state.wave2DebtKillMastery.perDiemBurnAndMicroPayReport.hasActiveDebts) {
+                    "${MoneyFormat.maskableCents(state.wave2DebtKillMastery.perDiemBurnAndMicroPayReport.totalDailyInterestBurnDollars, privacyBlur)}/d"
+                } else {
+                    "$0/d Burn"
+                },
+                badgeColor = if (state.wave2DebtKillMastery.perDiemBurnAndMicroPayReport.hasActiveDebts) AmberWarn else Emerald500,
+            ),
 
             // GROUP A: Checkbook & Receipts
             ToolDirectoryEntry(
@@ -236,6 +251,17 @@ fun MoneyToolsHubScreen(
                 else "${state.pendingFloatReport.unclearedItems.size} Pending",
                 badgeColor = if (state.pendingFloatReport.breaks250SafetyCushion) CoralWarn
                 else if (state.pendingFloatReport.unclearedItems.isNotEmpty()) AmberWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "FEE_LEAKAGE_AUDITOR_V55",
+                category = "Checkbook & Receipts",
+                title = "12-Mo Interest, Bank-Fee & Late-Fee Waiver Auditor",
+                subtitle = "Totals posted finance charges, ATM, maintenance & late fees with a 1-tap courtesy refund script",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = if (state.wave2DebtKillMastery.feeLeakageReport.totalTrailing12MonthLeakageDollars > 0.0) {
+                    MoneyFormat.maskableWhole(state.wave2DebtKillMastery.feeLeakageReport.totalTrailing12MonthLeakageDollars, privacyBlur)
+                } else "$0 Fees",
+                badgeColor = if (state.wave2DebtKillMastery.feeLeakageReport.totalTrailing12MonthLeakageDollars > 0.0) CoralWarn else Emerald500,
             ),
             ToolDirectoryEntry(
                 key = "REFUND_TRACKER",
@@ -469,6 +495,14 @@ fun MoneyToolsHubScreen(
                     state = state,
                     viewModel = viewModel,
                 )
+                "DEBT_KILL_MASTERY_V55" -> com.geist.homekey.ui.components.Wave2DebtKillMasterySuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "FEE_LEAKAGE_AUDITOR_V55" -> com.geist.homekey.ui.components.FeeAndInterestLeakageAuditorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "PIXEL_ECOSYSTEM_V53" -> com.geist.homekey.ui.components.PixelEcosystemMasteryV53Card(
                     state = state,
                     viewModel = viewModel,
@@ -619,6 +653,7 @@ fun BuyerToolsHubScreen(
         state.privacySafeMilestoneReport,
         state.paystubW2IncomeReport,
         state.paSellerDisclosureOcrReport,
+        state.wave2DebtKillMastery,
         privacyBlur,
     ) {
         listOf(
@@ -678,6 +713,16 @@ fun BuyerToolsHubScreen(
                 badgeText = if (state.debtEliminationShowdownReport.hasActiveDebts) {
                     "+${MoneyFormat.maskableWhole(state.debtEliminationShowdownReport.fullDebtFreeBuyingPowerBoostDollars, privacyBlur)}"
                 } else "Debt-Free",
+            ),
+            ToolDirectoryEntry(
+                key = "BALANCE_TRANSFER_BREAK_EVEN_V55",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
+                title = "0%-APR Balance-Transfer vs. Keep-Card Break-Even",
+                subtitle = "Compare 3%–5% transfer fees & 12–21m 0% promos against current APRs + mortgage inquiry guardrail",
+                icon = Icons.Outlined.CreditCard,
+                badgeText = if (state.wave2DebtKillMastery.balanceTransferReport.totalPotentialNetSavingsDollars > 0.0) {
+                    "Save ${MoneyFormat.maskableWhole(state.wave2DebtKillMastery.balanceTransferReport.totalPotentialNetSavingsDollars, privacyBlur)}"
+                } else "0% Calc",
             ),
             ToolDirectoryEntry(
                 key = "AZEO_STATEMENT_FICO",
@@ -1023,6 +1068,10 @@ fun BuyerToolsHubScreen(
                     viewModel = viewModel,
                 )
                 "THREE_WAY_DEBT_DTI" -> ThreeStrategyDebtShowdownCard(state = state, viewModel = viewModel)
+                "BALANCE_TRANSFER_BREAK_EVEN_V55" -> {
+                    com.geist.homekey.ui.components.BalanceTransferBreakEvenCard(state = state, viewModel = viewModel)
+                    com.geist.homekey.ui.components.PerDiemInterestBurnAndMicroPayCard(state = state, viewModel = viewModel)
+                }
                 "AZEO_STATEMENT_FICO" -> AzeoStatementTimingCard(state = state, viewModel = viewModel)
                 "LIVE_RATE_WATCH" -> TargetMortgageRateWatchCard(state = state, viewModel = viewModel)
                 "POINTS_VS_DOWN_ROI" -> {
