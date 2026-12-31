@@ -167,6 +167,26 @@ fun PreApprovalStageScreen(
             item {
                 DebtToDtiBuyingPowerCard(state = state)
             }
+
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FilledTonalButton(
+                        onClick = { viewModel.openBuyerTool("AZEO_STATEMENT_FICO") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Statement-Cut AZEO", fontWeight = FontWeight.Bold)
+                    }
+                    FilledTonalButton(
+                        onClick = { viewModel.openBuyerTool("THREE_WAY_DEBT_DTI") },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("3-Way Debt & DTI", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         } else {
             item {
                 UnderwritingDocChecklistCard(state = state, viewModel = viewModel)

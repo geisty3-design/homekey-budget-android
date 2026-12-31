@@ -514,5 +514,11 @@ object SeedData {
         AppSettingEntity("paTankProrationConfigJson", "{}"),
         AppSettingEntity("paMovingUtilitiesDoneCsv", ""),
         AppSettingEntity("paMovingUtilityNotesJson", "{}"),
+        AppSettingEntity("debtExtraMonthlyAttackDollars", "200"),
+        AppSettingEntity("cardStatementCutDaysJson", "{}"),
+        AppSettingEntity("shareCertPromoApyPct", "0"),
+        AppSettingEntity("roundUpStepDollars", "5"),
+        AppSettingEntity("sundayPulseSkimPct", "50"),
+        AppSettingEntity("verifiedNetWorthHistoryJson", "[]"),
     )
 }

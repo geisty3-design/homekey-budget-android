@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FactCheck
@@ -75,11 +76,14 @@ import com.geist.homekey.ui.components.AfterKeysHomeownerBudgetCard
 import com.geist.homekey.ui.components.AiCoachAndScannerHubCard
 import com.geist.homekey.ui.components.AnnualAmbushSinkingFundCard
 import com.geist.homekey.ui.components.AnnualSubsAndCostPerUseGraderCard
+import com.geist.homekey.ui.components.AzeoStatementTimingCard
 import com.geist.homekey.ui.components.BiWeeklyAndAmortizationCurveCard
 import com.geist.homekey.ui.components.DayOneMoveInEquipmentPlannerCard
 import com.geist.homekey.ui.components.DiamondPaydayTransferPlannerCard
+import com.geist.homekey.ui.components.DualEmergencyRunwayCard
 import com.geist.homekey.ui.components.ExactClosingWireCalculatorCard
 import com.geist.homekey.ui.components.FinalWalkthroughPunchListCard
+import com.geist.homekey.ui.components.HomeFundLiquidityTierCard
 import com.geist.homekey.ui.components.HomeownersInsuranceComparatorCard
 import com.geist.homekey.ui.components.HysaDailyInterestAccrualCard
 import com.geist.homekey.ui.components.InspectionNegotiationBuilderCard
@@ -106,6 +110,7 @@ import com.geist.homekey.ui.components.PmiDropOffAndCreditOptimizerCard
 import com.geist.homekey.ui.components.PointsVsDownVsHysaRoiCard
 import com.geist.homekey.ui.components.RateLockAndFloatDownPlannerCard
 import com.geist.homekey.ui.components.RefinanceBreakEvenCard
+import com.geist.homekey.ui.components.RoundUpAndPulseSkimCard
 import com.geist.homekey.ui.components.SeasonalCurveAndBulkMergeStudioCard
 import com.geist.homekey.ui.components.SecurityAndWatchCompanionCard
 import com.geist.homekey.ui.components.SetAsideReminderCard
@@ -117,7 +122,9 @@ import com.geist.homekey.ui.components.TaxYearAnd1099IntExporterCard
 import com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard
 import com.geist.homekey.ui.components.ThirtyDayHeatMapAndBillBalancerCard
 import com.geist.homekey.ui.components.ThreePaycheckAndWindfallPlannerCard
+import com.geist.homekey.ui.components.ThreeStrategyDebtShowdownCard
 import com.geist.homekey.ui.components.TridCdVsLeAuditorCard
+import com.geist.homekey.ui.components.VerifiedNetWorthCurveCard
 import com.geist.homekey.ui.components.VisualBillCalendarAndPriceHikeCard
 import com.geist.homekey.ui.theme.AmberWarn
 import com.geist.homekey.ui.theme.Brass500
@@ -172,6 +179,9 @@ fun MoneyToolsHubScreen(
         state.noSpendStreakReport,
         state.taxYear1099Report,
         state.organizationMergeReport,
+        state.dualEmergencyRunwayReport,
+        state.roundUpAndPulseSkimReport,
+        state.verifiedNetWorthCurveReport,
         privacyBlur,
     ) {
         listOf(
@@ -224,6 +234,14 @@ fun MoneyToolsHubScreen(
                 badgeColor = if (state.thirtyDayForecast.lowestProjectedBalance < 250.0) CoralWarn else Emerald500,
             ),
             ToolDirectoryEntry(
+                key = "DUAL_EMERGENCY_RUNWAY",
+                category = "30-Day Cash Flow & Payday",
+                title = "Normal vs. Lean Needs-Only Survival Runway",
+                subtitle = "Months of Diamond cash cushion under full lifestyle vs. bare-bones Needs",
+                icon = Icons.Outlined.Shield,
+                badgeText = String.format(Locale.US, "%.1fm Lean", state.dualEmergencyRunwayReport.currentLeanNeedsRunwayMonths),
+            ),
+            ToolDirectoryEntry(
                 key = "INSTALLMENT_RADAR",
                 category = "30-Day Cash Flow & Payday",
                 title = "4-Pay & 0%-Promo Installment Radar",
@@ -248,6 +266,14 @@ fun MoneyToolsHubScreen(
                 icon = Icons.Outlined.Savings,
             ),
             ToolDirectoryEntry(
+                key = "ROUNDUP_PULSE_SKIM",
+                category = "30-Day Cash Flow & Payday",
+                title = "Purchase Round-Ups & Sunday Pulse Skim",
+                subtitle = "Round checkbook purchases to next $1/$5/$10 & skim weekly unspent budget",
+                icon = Icons.Outlined.Savings,
+                badgeText = "+${MoneyFormat.maskableWhole(state.roundUpAndPulseSkimReport.projectedMonthlyCombinedBoostDollars, privacyBlur)}/mo",
+            ),
+            ToolDirectoryEntry(
                 key = "WATCHDOG_DUPLICATES",
                 category = "30-Day Cash Flow & Payday",
                 title = "Duplicate-Charge & Spend-Pace Watchdog",
@@ -258,6 +284,16 @@ fun MoneyToolsHubScreen(
             ),
 
             // GROUP C: Subscriptions, Challenges & Taxes
+            ToolDirectoryEntry(
+                key = "VERIFIED_NET_WORTH_CURVE",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Verified Diamond Net-Worth & Cash Curve",
+                subtitle = "Track real local net-worth & home-cash checkpoints across every bank sync",
+                icon = Icons.Outlined.AutoGraph,
+                badgeText = if (state.verifiedNetWorthCurveReport.checkpoints.isNotEmpty()) {
+                    "${state.verifiedNetWorthCurveReport.checkpoints.size} Pts"
+                } else "Live",
+            ),
             ToolDirectoryEntry(
                 key = "SUBS_COMMAND",
                 category = "Subscriptions, Challenges & Taxes",
@@ -338,6 +374,7 @@ fun MoneyToolsHubScreen(
                     ThirtyDayHeatMapAndBillBalancerCard(state = state)
                     ThirtyDayForecastAndRadarCard(state = state)
                 }
+                "DUAL_EMERGENCY_RUNWAY" -> DualEmergencyRunwayCard(state = state)
                 "INSTALLMENT_RADAR" -> InstallmentScheduleRadarCard(state = state, viewModel = viewModel)
                 "PAY_PERIOD_SLICER" -> PayPeriodEnvelopeSlicerCard(state = state)
                 "PAYDAY_SPLITTER" -> {
@@ -349,7 +386,9 @@ fun MoneyToolsHubScreen(
                     ThreePaycheckAndWindfallPlannerCard(state = state, viewModel = viewModel)
                     PaycheckSplitterAndRolloverSweepCard(state = state, viewModel = viewModel)
                 }
+                "ROUNDUP_PULSE_SKIM" -> RoundUpAndPulseSkimCard(state = state, viewModel = viewModel)
                 "WATCHDOG_DUPLICATES" -> SpendWatchdogAndPaceCard(state = state)
+                "VERIFIED_NET_WORTH_CURVE" -> VerifiedNetWorthCurveCard(state = state, viewModel = viewModel)
                 "SUBS_COMMAND" -> {
                     SubscriptionCommandCenterCard(state = state, viewModel = viewModel)
                     VisualBillCalendarAndPriceHikeCard(state = state)
@@ -380,8 +419,8 @@ fun MoneyToolsHubScreen(
 
     CategorizedToolDirectoryList(
         headerTitle = "Daily Money Tools",
-        headerSubtitle = "All specialized checkbook, forecast, payday, subscription & tax tools in one tidy place — tap any tool to open it.",
-        searchPlaceholder = "Search money tools (e.g. receipt, 30-day, tax, watch)…",
+        headerSubtitle = "All specialized checkbook, forecast, payday, round-up, net-worth & tax tools in one tidy place — tap any tool to open it.",
+        searchPlaceholder = "Search money tools (e.g. runway, round-up, net worth, 30-day, tax)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,
@@ -424,6 +463,9 @@ fun BuyerToolsHubScreen(
         state.ho3InsuranceComparatorReport,
         state.finalWalkthroughReport,
         state.paMovingUtilityAndTankReport,
+        state.debtEliminationShowdownReport,
+        state.azeoStatementTimingReport,
+        state.homeFundLiquidityTierReport,
         privacyBlur,
     ) {
         listOf(
@@ -452,10 +494,31 @@ fun BuyerToolsHubScreen(
                 icon = Icons.Outlined.HomeWork,
             ),
 
-            // GROUP 2: Rates, Points, Rate-Lock & Lender Quotes
+            // GROUP 2: Credit, Debt-to-DTI, Rates, Points & Lender Quotes
+            ToolDirectoryEntry(
+                key = "THREE_WAY_DEBT_DTI",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
+                title = "3-Way Debt & Max-DTI Buying-Power Engine",
+                subtitle = "Avalanche vs. Snowball vs. highest monthly-payment-per-dollar mortgage booster",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = if (state.debtEliminationShowdownReport.hasActiveDebts) {
+                    "+${MoneyFormat.maskableWhole(state.debtEliminationShowdownReport.fullDebtFreeBuyingPowerBoostDollars, privacyBlur)}"
+                } else "Debt-Free",
+            ),
+            ToolDirectoryEntry(
+                key = "AZEO_STATEMENT_FICO",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
+                title = "Credit-Card Statement-Cut (\"AZEO\") FICO Optimizer",
+                subtitle = "Pay 3 days before statement closing dates to report <1% bureau utilization",
+                icon = Icons.Outlined.CreditCard,
+                badgeText = if (state.azeoStatementTimingReport.hasCreditCards) {
+                    String.format(Locale.US, "%.1f%% Util", state.azeoStatementTimingReport.currentAggregateUtilizationPercent)
+                } else null,
+                badgeColor = if (state.azeoStatementTimingReport.urgentCardsWithin5DaysCount > 0) AmberWarn else Emerald500,
+            ),
             ToolDirectoryEntry(
                 key = "LIVE_RATE_WATCH",
-                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
                 title = "Live Mortgage Rate Watch & Target Alert",
                 subtitle = "Track live Freddie Mac 30-yr/15-yr rates against your target rate",
                 icon = Icons.Outlined.TrendingUp,
@@ -463,14 +526,14 @@ fun BuyerToolsHubScreen(
             ),
             ToolDirectoryEntry(
                 key = "POINTS_VS_DOWN_ROI",
-                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
                 title = "Discount Points vs. Down Payment vs. HYSA ROI",
                 subtitle = "Compare buying points, 2-1 temporary buydowns, extra down payment & HYSA",
                 icon = Icons.Outlined.AutoGraph,
             ),
             ToolDirectoryEntry(
                 key = "RATE_LOCK_PLANNER",
-                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
                 title = "Rate-Lock Window (30d/45d/60d) & Float-Down",
                 subtitle = "Match lock expiration to closing date and model extension fees",
                 icon = Icons.Outlined.LockClock,
@@ -478,7 +541,7 @@ fun BuyerToolsHubScreen(
             ),
             ToolDirectoryEntry(
                 key = "LOAN_ESTIMATE",
-                category = "2. Rates, Points, Rate-Lock & Lender Quotes",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
                 title = "Loan Estimate OCR Scanner & Quote Comparator",
                 subtitle = "Scan a lender Loan Estimate with camera OCR and grade lender fees",
                 icon = Icons.Outlined.RequestQuote,
@@ -586,24 +649,32 @@ fun BuyerToolsHubScreen(
                 badgeText = "${state.paMovingUtilityAndTankReport.completedUtilitiesCount}/${state.paMovingUtilityAndTankReport.totalUtilitiesCount} Set",
             ),
 
-            // GROUP 5: Savings Speed, Life After Keys & Refinance
+            // GROUP 5: Savings Speed, Liquidity Tiers, Life After Keys & Refi
+            ToolDirectoryEntry(
+                key = "HOME_LIQUIDITY_TIERING",
+                category = "5. Savings Speed, Liquidity, Life After Keys & Refi",
+                title = "Home-Fund Liquidity & Share-Certificate Tiering",
+                subtitle = "Split Diamond house cash between instant EMD liquidity & promo certificates",
+                icon = Icons.Outlined.AccountBalance,
+                badgeText = String.format(Locale.US, "%.2f%% APY", state.homeFundLiquidityTierReport.blendedVaultApyPercent),
+            ),
             ToolDirectoryEntry(
                 key = "SAVE_FASTER_SIMULATOR",
-                category = "5. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Liquidity, Life After Keys & Refi",
                 title = "Save-Faster Spending Cutback Simulator",
                 subtitle = "Test flexible category trims & HYSA yield to move your keys date earlier",
                 icon = Icons.Outlined.Savings,
             ),
             ToolDirectoryEntry(
                 key = "AFTER_KEYS_BUDGET",
-                category = "5. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Liquidity, Life After Keys & Refi",
                 title = "Life After Keys Homeowner Budget & Stress Test",
                 subtitle = "See post-closing monthly cushion from your real verified spending",
                 icon = Icons.Outlined.AccountBalanceWallet,
             ),
             ToolDirectoryEntry(
                 key = "PMI_BIWEEKLY_REFI",
-                category = "5. Savings Speed, Life After Keys & Refinance",
+                category = "5. Savings Speed, Liquidity, Life After Keys & Refi",
                 title = "PMI Drop-Off, Bi-Weekly Payoff & Future Refi",
                 subtitle = "Exact 78% LTV PMI cancellation date, bi-weekly interest saved & refi break-even",
                 icon = Icons.Outlined.AccountBalance,
@@ -640,6 +711,8 @@ fun BuyerToolsHubScreen(
                     PaHomebuyerAssistanceAndTaxCard(state = state, viewModel = viewModel)
                     PaHomesteadAndEscrowGuardCard(state = state, viewModel = viewModel)
                 }
+                "THREE_WAY_DEBT_DTI" -> ThreeStrategyDebtShowdownCard(state = state, viewModel = viewModel)
+                "AZEO_STATEMENT_FICO" -> AzeoStatementTimingCard(state = state, viewModel = viewModel)
                 "LIVE_RATE_WATCH" -> TargetMortgageRateWatchCard(state = state, viewModel = viewModel)
                 "POINTS_VS_DOWN_ROI" -> {
                     PointsVsDownVsHysaRoiCard(state = state, viewModel = viewModel)
@@ -659,6 +732,7 @@ fun BuyerToolsHubScreen(
                 "HO3_INSURANCE_COMPARATOR" -> HomeownersInsuranceComparatorCard(state = state, viewModel = viewModel)
                 "FINAL_WALKTHROUGH_PUNCHLIST" -> FinalWalkthroughPunchListCard(state = state, viewModel = viewModel)
                 "PA_UTILITY_AND_TANK" -> PaMovingUtilityAndTankCard(state = state, viewModel = viewModel)
+                "HOME_LIQUIDITY_TIERING" -> HomeFundLiquidityTierCard(state = state, viewModel = viewModel)
                 "AFTER_KEYS_BUDGET" -> {
                     AfterKeysHomeownerBudgetCard(state = state)
                     NeverHousePoorStressTestAndCoBuyerCard(state = state, viewModel = viewModel)
@@ -676,7 +750,7 @@ fun BuyerToolsHubScreen(
     CategorizedToolDirectoryList(
         headerTitle = "PA Homebuyer Calculators",
         headerSubtitle = "Organized by home-buying stage — tap any calculator to open a focused view with zero clutter.",
-        searchPlaceholder = "Search calculators (e.g. wire, TRID, deadline, walkthrough, school tax)…",
+        searchPlaceholder = "Search calculators (e.g. AZEO, debt DTI, wire, TRID, deadline, school tax)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,

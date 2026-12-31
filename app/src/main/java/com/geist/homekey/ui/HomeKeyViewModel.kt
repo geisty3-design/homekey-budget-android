@@ -745,6 +745,54 @@ data class HomeKeyUiState(
             verifiedKeysCsv = "",
             flaggedIssuesJson = "[]",
         ),
+    val debtEliminationShowdownReport: com.geist.homekey.domain.DebtEliminationShowdownReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateThreeStrategyDebtShowdown(
+            eligibleAccounts = emptyList(),
+            extraMonthlyAttackDollars = 200.0,
+            activeMortgageRatePercent = 6.38,
+            termYears = 30,
+        ),
+    val azeoStatementTimingReport: com.geist.homekey.domain.AzeoStatementTimingReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateAzeoStatementTiming(
+            eligibleAccounts = emptyList(),
+            rawCutDaysJson = "{}",
+        ),
+    val homeFundLiquidityTierReport: com.geist.homekey.domain.HomeFundLiquidityTierReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateHomeFundLiquidityTiers(
+            verifiedDiamondHouseCashDollars = 0.0,
+            emdRequiredDollars = 0.0,
+            monthsToBuyingHorizon = 12,
+            baseHysaApyPercent = 4.35,
+            configuredCertificateApyPercent = 0.0,
+        ),
+    val dualEmergencyRunwayReport: com.geist.homekey.domain.DualEmergencyRunwayReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateDualEmergencySurvivalRunway(
+            verifiedDiamondLiquidCashDollars = 0.0,
+            postClosingRemainingDiamondCashDollars = 0.0,
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            newMonthlyPitiDollars = 0.0,
+        ),
+    val roundUpAndPulseSkimReport: com.geist.homekey.domain.RoundUpAndPulseSkimReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateRoundUpAndSundayPulseSkim(
+            monthTransactions = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            dailySafeAllowanceDollars = 0.0,
+            selectedStepDollars = 5,
+            sundaySkimPercent = 50,
+            goal = SeedData.zeroSlateHouseGoal(),
+            totalCashToCloseTargetDollars = 0.0,
+        ),
+    val verifiedNetWorthCurveReport: com.geist.homekey.domain.VerifiedNetWorthCurveReport =
+        com.geist.homekey.domain.FlagshipV410Engine.evaluateVerifiedNetWorthCurve(
+            rawHistoryJson = "[]",
+            eligibleAccounts = emptyList(),
+            currentLiquidCashDollars = 0.0,
+            currentHouseCashDollars = 0.0,
+            currentTotalDebtDollars = 0.0,
+        ),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -1357,6 +1405,49 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             propertyLabel = savedProps.firstOrNull()?.address ?: effectiveGoal.goalName,
         )
 
+        val debtEliminationShowdownReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateThreeStrategyDebtShowdown(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            extraMonthlyAttackDollars = meta.settings["debtExtraMonthlyAttackDollars"]?.toDoubleOrNull() ?: 200.0,
+            activeMortgageRatePercent = mortgage.interestRatePercent,
+            termYears = mortgage.termYears,
+        )
+        val azeoStatementTimingReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateAzeoStatementTiming(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            rawCutDaysJson = meta.settings["cardStatementCutDaysJson"],
+        )
+        val homeFundLiquidityTierReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateHomeFundLiquidityTiers(
+            verifiedDiamondHouseCashDollars = cash.currentSaved,
+            emdRequiredDollars = earnestMoneyWireReport.emdDollars,
+            monthsToBuyingHorizon = timeline.monthsToGoal,
+            baseHysaApyPercent = effectiveGoal.hysaApyPercent,
+            configuredCertificateApyPercent = meta.settings["shareCertPromoApyPct"]?.toDoubleOrNull() ?: 0.0,
+        )
+        val dualEmergencyRunwayReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateDualEmergencySurvivalRunway(
+            verifiedDiamondLiquidCashDollars = standings.totalLiquidCash,
+            postClosingRemainingDiamondCashDollars = exactClosingWireReport.postWireDiamondCashRemainingDollars,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            goal = effectiveGoal,
+            newMonthlyPitiDollars = mortgage.totalMonthlyPayment,
+        )
+        val roundUpAndPulseSkimReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateRoundUpAndSundayPulseSkim(
+            monthTransactions = monthTxs,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            dailySafeAllowanceDollars = budgetSummary.dailySafeAllowance,
+            selectedStepDollars = meta.settings["roundUpStepDollars"]?.toIntOrNull() ?: 5,
+            sundaySkimPercent = meta.settings["sundayPulseSkimPct"]?.toIntOrNull() ?: 50,
+            goal = effectiveGoal,
+            totalCashToCloseTargetDollars = cash.totalCashNeeded,
+        )
+        val verifiedNetWorthCurveReport = com.geist.homekey.domain.FlagshipV410Engine.evaluateVerifiedNetWorthCurve(
+            rawHistoryJson = meta.settings["verifiedNetWorthHistoryJson"],
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            currentLiquidCashDollars = standings.totalLiquidCash,
+            currentHouseCashDollars = standings.totalHouseFundCash,
+            currentTotalDebtDollars = standings.totalDebt,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
         val savedWorkspaceMode = if (meta.settings["activeWorkspaceMode"] == "HOMEBUYER") {
             WorkspaceMode.HOMEBUYER
@@ -1465,6 +1556,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             paContingencyShieldReport = paContingencyShieldReport,
             ho3InsuranceComparatorReport = ho3InsuranceComparatorReport,
             finalWalkthroughReport = finalWalkthroughReport,
+            debtEliminationShowdownReport = debtEliminationShowdownReport,
+            azeoStatementTimingReport = azeoStatementTimingReport,
+            homeFundLiquidityTierReport = homeFundLiquidityTierReport,
+            dualEmergencyRunwayReport = dualEmergencyRunwayReport,
+            roundUpAndPulseSkimReport = roundUpAndPulseSkimReport,
+            verifiedNetWorthCurveReport = verifiedNetWorthCurveReport,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -1751,6 +1848,31 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         if (changed) {
             dao.upsertHouseGoal(updated.copy(updatedAt = System.currentTimeMillis()))
         }
+        recordVerifiedNetWorthCheckpointFromAccountsInternal(accounts, "Verified Sync")
+    }
+
+    private suspend fun recordVerifiedNetWorthCheckpointFromAccountsInternal(
+        eligibleAccounts: List<FinancialAccountEntity>,
+        sourceLabel: String,
+    ) {
+        if (eligibleAccounts.none { !it.id.endsWith("_sample") }) return
+        val liquidTypes = setOf("CHECKING", "HOUSE_HYSA", "EMERGENCY_SAVINGS")
+        val debtTypes = setOf("CREDIT_CARD", "LOAN")
+        val liquidCash = eligibleAccounts.filter { it.accountType in liquidTypes }
+            .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+        val houseCash = eligibleAccounts.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
+            .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+        val totalDebt = eligibleAccounts.filter { it.accountType in debtTypes }
+            .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+        val updatedJson = com.geist.homekey.domain.FlagshipV410Engine.upsertNetWorthCheckpointJson(
+            existingRawJson = dao.getSettingValue("verifiedNetWorthHistoryJson"),
+            dateIso = LocalDate.now().toString(),
+            liquidCashDollars = liquidCash,
+            houseCashDollars = houseCash,
+            totalDebtDollars = totalDebt,
+            sourceLabel = sourceLabel,
+        )
+        dao.upsertSetting(AppSettingEntity("verifiedNetWorthHistoryJson", updatedJson))
     }
 
     // 1. Official Plaid Bank Linking (In-App Plaid Link Modal, Chrome Hosted OAuth, & Sandbox Instant Demo)
@@ -5440,6 +5562,106 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             if (note.isBlank()) obj.remove(slotKey) else obj.put(slotKey, note.trim())
             dao.upsertSetting(AppSettingEntity("paMovingUtilityNotesJson", obj.toString()))
             markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE 6 (v4.10.0) — DEBT ELIMINATION, AZEO FICO & RESERVE OPTIMIZATION
+    // ========================================================================
+
+    fun updateDebtExtraMonthlyAttack(extraMonthlyDollars: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val clean = extraMonthlyDollars.coerceIn(0.0, 25_000.0)
+            dao.upsertSetting(AppSettingEntity("debtExtraMonthlyAttackDollars", clean.toString()))
+            markDirtyAndSync()
+        }
+    }
+
+    fun saveCardStatementCutDay(accountId: String, cutDayOfMonth: Int) {
+        if (accountId.isBlank() || cutDayOfMonth !in 1..28) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = com.geist.homekey.domain.FlagshipV410Engine.parseCardStatementCutDays(
+                dao.getSettingValue("cardStatementCutDaysJson")
+            ).toMutableMap()
+            map[accountId] = cutDayOfMonth
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "cardStatementCutDaysJson",
+                    com.geist.homekey.domain.FlagshipV410Engine.serializeCardStatementCutDays(map),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved statement cut Day $cutDayOfMonth — AZEO pre-cut paydown date armed (3 days prior).")
+        }
+    }
+
+    fun updateShareCertificatePromoApy(apyPercent: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val clean = apyPercent.coerceIn(0.0, 15.0)
+            dao.upsertSetting(AppSettingEntity("shareCertPromoApyPct", clean.toString()))
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateRoundUpAndSundaySkimConfig(stepDollars: Int, sundaySkimPct: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val cleanStep = if (stepDollars in setOf(1, 5, 10)) stepDollars else 5
+            val cleanPct = sundaySkimPct.coerceIn(0, 100)
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("roundUpStepDollars", cleanStep.toString()),
+                    AppSettingEntity("sundayPulseSkimPct", cleanPct.toString()),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun sweepRoundUpToHouseFund(amount: Double, labelPrefix: String) {
+        if (amount <= 0.0) return
+        logTransaction(
+            type = "HOUSE_DEPOSIT",
+            title = "$labelPrefix Sweep to House HYSA",
+            amount = amount,
+            categoryId = "house_fund",
+            note = "Automated $labelPrefix transfer from verified checkbook activity",
+            depositSourceType = "BUDGET_SWEEP",
+        )
+        postBanner("Swept ${com.geist.homekey.ui.theme.MoneyFormat.exactCents(amount)} ($labelPrefix) into your House HYSA!")
+    }
+
+    fun captureVerifiedNetWorthCheckpointNow() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val allAccounts = dao.getAllFinancialAccounts()
+            val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+            val eligible = allAccounts.filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) }
+            val liquidTypes = setOf("CHECKING", "HOUSE_HYSA", "EMERGENCY_SAVINGS")
+            val debtTypes = setOf("CREDIT_CARD", "LOAN")
+            val liquidCash = eligible.filter { it.accountType in liquidTypes }
+                .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+            val houseCash = eligible.filter { it.accountType == "HOUSE_HYSA" || it.includeInHouseFund }
+                .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+            val totalDebt = eligible.filter { it.accountType in debtTypes }
+                .sumOf { it.currentBalance.coerceAtLeast(0.0) }
+            val updatedJson = com.geist.homekey.domain.FlagshipV410Engine.upsertNetWorthCheckpointJson(
+                existingRawJson = dao.getSettingValue("verifiedNetWorthHistoryJson"),
+                dateIso = LocalDate.now().toString(),
+                liquidCashDollars = liquidCash,
+                houseCashDollars = houseCash,
+                totalDebtDollars = totalDebt,
+                sourceLabel = "Manual Snapshot",
+            )
+            dao.upsertSetting(AppSettingEntity("verifiedNetWorthHistoryJson", updatedJson))
+            markDirtyAndSync()
+            postBanner("Recorded verified Diamond Net-Worth checkpoint for ${LocalDate.now()}.")
+        }
+    }
+
+    fun clearNetWorthCheckpointHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("verifiedNetWorthHistoryJson", "[]"))
+            markDirtyAndSync()
+            postBanner("Cleared recorded Net-Worth checkpoint history.")
         }
     }
 }

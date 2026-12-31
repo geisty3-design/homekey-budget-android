@@ -261,6 +261,26 @@ fun HouseFundScreen(
             )
         }
 
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = { viewModel.openBuyerTool("HOME_LIQUIDITY_TIERING") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Liquidity & CD Tiers", fontWeight = FontWeight.Bold)
+                }
+                FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("ROUNDUP_PULSE_SKIM") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Round-Ups & Skims", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         // 2. Complete Cash-to-Close Breakdown Card
         item {
             Card(
