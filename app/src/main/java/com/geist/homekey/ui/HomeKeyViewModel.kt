@@ -6847,25 +6847,36 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             val csv = VaultSerializer.exportCsvReport(dao)
             val seasonedLines = buildList {
-                add("Seasoned Ratio: ${String.format(Locale.US, "%.0f%%", st.underwritingSeasonedReport.seasonedRatioPercent)} (${st.underwritingSeasonedReport.readinessLabel})")
-                st.underwritingSeasonedReport.flaggedLargeDeposits.forEach { d ->
-                    add("• ${d.dateIso} | ${d.title} | ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(d.amountDollars)} | Tag: ${d.assignedSourceTag}")
+                add("Seasoned Status: ${st.underwritingSeasonedReport.readinessStatus} — ${st.underwritingSeasonedReport.headlineSummary}")
+                st.underwritingSeasonedReport.flaggedDeposits.forEach { d ->
+                    add("• ${d.dateIso} | ${d.title} | ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(d.amount)} | Tag: ${d.explanationLabel}")
+                }
+                if (st.underwritingSeasonedReport.letterOfExplanationDraft.isNotBlank()) {
+                    add("")
+                    add(st.underwritingSeasonedReport.letterOfExplanationDraft)
                 }
                 if (st.familyGiftReport.rows.isNotEmpty()) {
                     add("")
                     add("Tracked Family Gifts (${st.familyGiftReport.rows.size}):")
                     st.familyGiftReport.rows.forEach { g ->
-                        add("• ${g.record.donorName} (${g.record.relationship}): ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(g.record.pledgedDollars)} — ${g.readinessBadge}")
+                        val docBadge = if (g.isFullyDocumentedForUnderwriting) "Ready ✓" else g.missingStepsSummary
+                        add("• ${g.record.donorName} (${g.record.relationship}): ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(g.record.pledgedDollars)} — $docBadge")
                     }
                 }
             }
             val paWireLines = buildList {
-                add("County Transfer-Tax Profile: ${st.paCountyClosingReport.profileDisplayName}")
+                add("County Transfer-Tax Profile: ${st.paCountyClosingReport.selectedProfile.displayName}")
                 add("Estimated Total Cash-to-Close: ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.cashToClose.totalCashNeeded)}")
                 add("Exact Final Settlement Wire:   ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.exactClosingWireReport.exactFinalWireDollars)}")
                 add("Covered By Verified Diamond Cash: ${if (st.exactClosingWireReport.coveredByVerifiedDiamondCash) "YES" else "NO (Gap Remaining)"}")
-                add("Recommended Offer Price:       ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.strategicOfferPrice)}")
-                add("Requested PA Seller Assist:    ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.sellerAssistDollars)}")
+                add("Target Home / Asking Price:    ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.askingPrice)}")
+                add("Effective PA Seller Assist:    ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.effectiveSellerAssistDollars)}")
+                add("Offer Strategy Note:           ${st.paOfferAndGapReport.recommendationHeadline}")
+            }
+            val verifiedOcrAnnualGross = if (st.paystubW2IncomeReport.has24MonthVariableHistoryConfirmed) {
+                st.paystubW2IncomeReport.annualizedFullQualifyingGrossDollars
+            } else {
+                st.paystubW2IncomeReport.annualizedBaseOnlyGrossDollars
             }
             val packet = com.geist.homekey.domain.CompleteDossierPacketInput(
                 generatedDateIso = LocalDate.now().toString(),
@@ -6875,11 +6886,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 verifiedLiquidCashDollars = st.whereIStand.totalLiquidCash,
                 verifiedHouseSavedDollars = st.cashToClose.currentSaved,
                 cashToCloseNeededDollars = st.cashToClose.totalCashNeeded,
-                ficoScore = st.ficoAndUnderwriting.currentFico,
+                ficoScore = st.ficoAndUnderwriting.currentFicoScore,
                 frontEndDtiPercent = st.mortgageBreakdown.frontEndDtiPercent,
                 backEndDtiPercent = st.mortgageBreakdown.backEndDtiPercent,
-                qualifyingAnnualGrossDollars = if (st.paystubW2IncomeReport.hasScannedText && st.paystubW2IncomeReport.totalQualifyingAnnualGrossDollars > 0.0) {
-                    st.paystubW2IncomeReport.totalQualifyingAnnualGrossDollars
+                qualifyingAnnualGrossDollars = if (st.paystubW2IncomeReport.hasScannedText && verifiedOcrAnnualGross > 0.0) {
+                    verifiedOcrAnnualGross
                 } else {
                     st.houseGoal.grossAnnualIncome
                 },
