@@ -401,7 +401,7 @@ object FlagshipV50Engine {
                 closedPurchasePriceDollars = defaultPrice,
                 estimatedCurrentValueDollars = defaultPrice,
                 initialLoanPrincipalDollars = defaultLoan,
-                closedInterestRatePercent = goal.estimatedMortgageRatePercent,
+                closedInterestRatePercent = goal.mortgageRate30Yr,
                 loanTermYears = goal.loanTermYears.coerceIn(10, 40),
                 closedAnnualPropertyTaxDollars = defaultTax,
                 closedAnnualHomeInsuranceDollars = goal.homeInsuranceAnnual,

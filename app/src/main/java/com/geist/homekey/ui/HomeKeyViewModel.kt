@@ -1557,7 +1557,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             profile = closedProfile,
             liveRemainingPrincipalDollars = liveMortgageEquityReport.currentRemainingPrincipalDollars,
             remainingMonthsOnLoan = liveMortgageEquityReport.remainingMonthsToFullPayoff,
-            liveMarket30YrRatePercent = session.cloud.liveRates?.rate30YrFixed,
+            liveMarket30YrRatePercent = session.cloud.liveRates?.rate30Yr,
             liveRateDateLabel = session.cloud.liveRates?.asOfDate,
             fallbackWatchedRatePercent = meta.settings["refiFutureTargetRatePct"]?.toDoubleOrNull() ?: 5.25,
             estimatedRefiClosingCostsDollars = meta.settings["refiEstimatedClosingCosts"]?.toDoubleOrNull() ?: 3_800.0,
