@@ -497,8 +497,43 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
             }
         }
 
-        // 4b. v3.0.0 Custom Dollar Stepper on the Wrist
         item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                WatchActionPill(
+                    label = "-$35 Groc",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_EXPENSE", "Groceries", 35.0, "cat_groceries") },
+                )
+                WatchActionPill(
+                    label = "-$25 Fun",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1f),
+                    onClick = { triggerQuickCommand("LOG_EXPENSE", "Weekend Fun", 25.0, "cat_fun") },
+                )
+            }
+        }
+
+        // 4b. Wave 10 Custom Dollar Stepper + 6 Selectable Wrist Category Chips
+        item {
+            val wristCategories = remember {
+                listOf(
+                    Triple("Dining", "cat_dining", "Watch Dining"),
+                    Triple("Groc", "cat_groceries", "Watch Groceries"),
+                    Triple("Gas", "cat_transport", "Watch Gas/Transit"),
+                    Triple("Shop", "cat_shopping", "Watch Shopping"),
+                    Triple("Fun", "cat_fun", "Watch Fun"),
+                    Triple("Bills", "cat_utilities", "Watch Utility/Bill"),
+                )
+            }
+            var selectedCatIdx by remember { mutableStateOf(0) }
+            val activeCat = wristCategories[selectedCatIdx]
+
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = Color(0xFF14211B),
@@ -510,11 +545,29 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                 ) {
                     Text(
-                        text = "CUSTOM $ STEPPER",
+                        text = "CUSTOM $ + CATEGORY",
                         color = Color(0xFFA6B8AE),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                    wristCategories.chunked(3).forEachIndexed { rowIdx, rowList ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowList.forEachIndexed { colIdx, item ->
+                                val idx = rowIdx * 3 + colIdx
+                                val isSel = idx == selectedCatIdx
+                                WatchActionPill(
+                                    label = item.first,
+                                    bg = if (isSel) Color(0xFFE9BC62) else Color(0xFF1F3128),
+                                    fg = if (isSel) Color(0xFF071913) else Color.White,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { selectedCatIdx = idx },
+                                )
+                            }
+                        }
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -548,12 +601,12 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         WatchActionPill(
-                            label = "Spend ${WatchDiamondSnapshot.fmtWhole(customAmount)}",
+                            label = "${activeCat.first} ${WatchDiamondSnapshot.fmtWhole(customAmount)}",
                             bg = Color(0xFF2A3A33),
                             fg = Color.White,
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                triggerQuickCommand("LOG_EXPENSE", "Watch Custom Spend", customAmount, "cat_shopping")
+                                triggerQuickCommand("LOG_EXPENSE", activeCat.third, customAmount, activeCat.second)
                             },
                         )
                         WatchActionPill(

@@ -299,6 +299,14 @@ fun BudgetScreen(
             }
         }
 
+        // 2b. Live-Account 3-Account Smart Budget & Debt-Kill Quick Launch Banner
+        item {
+            com.geist.homekey.ui.components.ThreeAccountQuickLaunchBannerCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // Clean 2-Pill Switcher: Envelopes vs. Monthly Bills
         item {
             val effectivePinnedBudget =

@@ -3,5 +3,6 @@
     <cache-path name="apk_updates" path="updates/" />
     <cache-path name="pdf_reports" path="reports/" />
     <cache-path name="camera_captures" path="captures/" />
+    <cache-path name="dossier_exports" path="exports/" />
     <files-path name="captured_media" path="media/" />
 </paths>

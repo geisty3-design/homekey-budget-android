@@ -192,3 +192,105 @@ class HomeKeyCheckingComplicationService : SuspendingComplicationDataSourceServi
     }
 }
 
+class HomeKeyStreakAndBillComplicationService : SuspendingComplicationDataSourceService() {
+
+    override fun getPreviewData(type: ComplicationType): ComplicationData? {
+        return buildStreakAndBillComplication(
+            type = type,
+            shortText = "5d Streak",
+            title = "Next Bill",
+            longText = "5d No-Spend · Electric $118 due 15th",
+            streakDays = 5,
+            tapIntent = null,
+        )
+    }
+
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+        WatchStoreAndClient.ensureLoaded(applicationContext)
+        val snap = WatchStoreAndClient.snapshot.value
+        val streak = snap.noSpendStreakDays.coerceAtLeast(0)
+
+        val shortText = if (snap.hasSyncedOnce) {
+            "${streak}d Streak"
+        } else {
+            "Sync"
+        }
+        val compactBillTitle = if (snap.hasSyncedOnce) {
+            snap.nextBillLabel
+                .removePrefix("Next:")
+                .removePrefix("Next ")
+                .trim()
+                .take(12)
+                .ifBlank { "HomeKey" }
+        } else {
+            "HomeKey"
+        }
+        val longText = if (snap.hasSyncedOnce) {
+            "${streak}d No-Spend · ${snap.nextBillLabel}"
+        } else {
+            "Tap to sync Streak & Next Bill"
+        }
+
+        val openIntent = Intent(applicationContext, WatchMainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val tapPi = PendingIntent.getActivity(
+            applicationContext,
+            9621,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return buildStreakAndBillComplication(
+            type = request.complicationType,
+            shortText = shortText,
+            title = compactBillTitle,
+            longText = longText,
+            streakDays = streak,
+            tapIntent = tapPi,
+        )
+    }
+
+    private fun buildStreakAndBillComplication(
+        type: ComplicationType,
+        shortText: String,
+        title: String,
+        longText: String,
+        streakDays: Int,
+        tapIntent: PendingIntent?,
+    ): ComplicationData? {
+        val desc = PlainComplicationText.Builder(longText).build()
+        return when (type) {
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(shortText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder(title).build())
+                .setTapAction(tapIntent)
+                .build()
+
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
+                text = PlainComplicationText.Builder(longText).build(),
+                contentDescription = desc,
+            )
+                .setTitle(PlainComplicationText.Builder("Streak & Bills").build())
+                .setTapAction(tapIntent)
+                .build()
+
+            ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(
+                value = streakDays.toFloat().coerceIn(0f, 14f),
+                min = 0f,
+                max = 14f,
+                contentDescription = desc,
+            )
+                .setText(PlainComplicationText.Builder("${streakDays}d").build())
+                .setTitle(PlainComplicationText.Builder("Streak").build())
+                .setTapAction(tapIntent)
+                .build()
+
+            else -> null
+        }
+    }
+}
+
+

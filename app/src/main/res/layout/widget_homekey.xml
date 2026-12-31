@@ -76,8 +76,46 @@
         android:textColor="#A7F3D0"
         android:textSize="10.5sp" />
 
+    <!-- Wave 10 Expanded 3-Account Smart Split Row (Revealed automatically at 3x3 / 4x3 size) -->
+    <LinearLayout
+        android:id="@+id/widget_expanded_3acct_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/widget_pill_bg"
+        android:orientation="vertical"
+        android:paddingLeft="10dp"
+        android:paddingTop="6dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/widget_3acct_headline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="3-ACCT PLAN · BILLS $0 · FUN $0 · SAVE $0"
+            android:textColor="#E9BC62"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_3acct_subline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Tap to view exact today transfers &amp; debt-kill split"
+            android:textColor="#D8F3E5"
+            android:textSize="10sp" />
+    </LinearLayout>
+
     <!-- Bottom Row: Daily Safe-to-Spend + 1-Tap Quick Actions -->
     <LinearLayout
+        android:id="@+id/widget_bottom_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="7dp"
@@ -105,7 +143,7 @@
             android:paddingTop="5dp"
             android:paddingRight="9dp"
             android:paddingBottom="5dp"
-            android:text="Log"
+            android:text="3-Acct"
             android:textColor="#FFFFFF"
             android:textSize="10.5sp"
             android:textStyle="bold" />

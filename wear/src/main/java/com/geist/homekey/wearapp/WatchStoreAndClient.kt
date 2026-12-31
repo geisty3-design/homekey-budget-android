@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.geist.homekey.wearapp.complication.HomeKeyCheckingComplicationService
+import com.geist.homekey.wearapp.complication.HomeKeyStreakAndBillComplicationService
 import com.geist.homekey.wearapp.complication.HomeKeyWatchComplicationService
 import com.geist.homekey.wearapp.tile.HomeKeyWatchTileService
 import kotlinx.coroutines.Dispatchers
@@ -263,6 +264,12 @@ object WatchStoreAndClient {
             ComplicationDataSourceUpdateRequester.create(
                 appCtx,
                 ComponentName(appCtx, HomeKeyCheckingComplicationService::class.java)
+            ).requestUpdateAll()
+        }
+        runCatching {
+            ComplicationDataSourceUpdateRequester.create(
+                appCtx,
+                ComponentName(appCtx, HomeKeyStreakAndBillComplicationService::class.java)
             ).requestUpdateAll()
         }
     }

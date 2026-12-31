@@ -917,6 +917,19 @@ data class HomeKeyUiState(
             goal = SeedData.zeroSlateHouseGoal(),
             verifiedAvgMonthlyIncomeDollars = 0.0,
         ),
+    val threeAccountSmartBudgetReport: com.geist.homekey.domain.ThreeAccountSmartBudgetReport =
+        com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+            eligibleAccounts = emptyList(),
+            recurringBills = emptyList(),
+            detectedRecurringBills = emptyList(),
+            monthTransactions = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            selectedMonthKey = YearMonth.now().toString(),
+        ),
+    val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
+    val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -956,6 +969,7 @@ private data class LocalSessionState(
     val coachMessages: List<com.geist.homekey.domain.CoachChatMessage> = emptyList(),
     val coachBusy: Boolean = false,
     val scannedLoanEstimate: com.geist.homekey.domain.ParsedLoanEstimateScan? = null,
+    val rollingSnapshotsVersion: Int = 0,
     val cloud: CloudAndUpdateUiState = CloudAndUpdateUiState(),
     val googleHub: GoogleWorkspaceUiState = GoogleWorkspaceUiState(),
 )
@@ -1706,6 +1720,36 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             referenceMonth = activeSelectedYm,
         )
 
+        val threeAccountSmartBudgetReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+            monthTransactions = monthTxs,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            goal = effectiveGoal,
+            selectedMonthKey = session.selectedMonthKey,
+            strategyModeRaw = meta.settings["threeAccountStrategyMode"] ?: "BALANCED_DEBT_AND_SAVE",
+            funAllowancePercentRaw = meta.settings["threeAccountFunAllowancePct"]?.toIntOrNull() ?: 15,
+            starterEmergencyShieldRaw = meta.settings["threeAccountStarterShieldDollars"]?.toDoubleOrNull() ?: 1_000.0,
+            rawRoleAssignmentsJson = meta.settings["threeAccountRoleAssignmentsJson"],
+        )
+        val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
+            hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
+            isHomeownerModeActive = isHomeownerGraduated,
+            hasActiveDebts = threeAccountSmartBudgetReport.activeDebts.isNotEmpty(),
+            hasSavedProperties = savedProps.any { !it.id.startsWith("prop_sample_") },
+        )
+        com.geist.homekey.util.DynamicLauncherShortcutHelper.syncContextSmartShortcuts(
+            application,
+            dynamicPixelShortcuts,
+        )
+        val rollingVaultSnapshots = if (session.rollingSnapshotsVersion >= 0) {
+            com.geist.homekey.util.RollingVaultSnapshotManager.listSnapshots(application)
+        } else {
+            emptyList()
+        }
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
@@ -1839,6 +1883,9 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             paSellerDisclosureOcrReport = paSellerDisclosureOcrReport,
             weeklyThreeSmartMovesReport = weeklyThreeSmartMovesReport,
             trailing3MonthAutoTunerReport = trailing3MonthAutoTunerReport,
+            threeAccountSmartBudgetReport = threeAccountSmartBudgetReport,
+            rollingVaultSnapshots = rollingVaultSnapshots,
+            dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -2000,6 +2047,32 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     if (mode in setOf("RECEIPT", "LOAN_ESTIMATE")) {
                         if (mode == "LOAN_ESTIMATE") openBuyerTool("LOAN_ESTIMATE") else selectTab(AppTab.CHECKBOOK)
                         requestQuickScanner(mode)
+                    }
+                }
+                "tool" -> {
+                    val toolKey = uri.lastPathSegment.orEmpty().uppercase()
+                    if (toolKey.isNotBlank()) {
+                        val buyerKeys = setOf(
+                            "PA_CLR_SCHOOL_TAX", "PA_LOCATION_STUDIO", "PA_PHFA_HOMESTEAD",
+                            "PA_SELLER_DISCLOSURE_OCR", "PAYSTUB_W2_OCR_VERIFIER", "THREE_WAY_DEBT_DTI",
+                            "AZEO_STATEMENT_FICO", "LIVE_RATE_WATCH", "POINTS_VS_DOWN_ROI",
+                            "RATE_LOCK_PLANNER", "LOAN_ESTIMATE", "INSPECTION_BRI",
+                            "LEASE_VS_CLOSING", "MOVE_IN_EQUIPMENT", "TRID_CD_AUDITOR",
+                            "EXACT_CLOSING_WIRE", "PA_CONTINGENCY_SHIELD", "HO3_INSURANCE_COMPARATOR",
+                            "FINAL_WALKTHROUGH_PUNCHLIST", "PA_UTILITY_AND_TANK", "HOME_LIQUIDITY_TIERING",
+                            "SAVE_FASTER_SIMULATOR", "AFTER_KEYS_BUDGET", "PMI_BIWEEKLY_REFI",
+                            "HOMEOWNER_GRADUATION_SWITCH", "HOMEOWNER_LIVE_PRINCIPAL_PMI",
+                            "HOMEOWNER_ESCROW_RADAR", "HOMEOWNER_SYSTEMS_CAPEX",
+                            "HOMEOWNER_BASIS_WARRANTY", "HOMEOWNER_TAX_SHIELD_1098",
+                            "HOMEOWNER_REFI_AUTOPILOT", "EQUITABLE_HOUSEHOLD_SPLIT",
+                            "DUAL_BUYER_TOUR_SCORECARD", "FAMILY_GIFT_TRACKER",
+                            "ENCRYPTED_SHORTLIST_SHARE", "PRIVACY_SAFE_MILESTONES",
+                        )
+                        if (toolKey in buyerKeys) {
+                            openBuyerTool(toolKey)
+                        } else {
+                            openMoneyTool(toolKey)
+                        }
                     }
                 }
                 "section" -> {
@@ -2372,7 +2445,19 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
+    private suspend fun captureAutoSnapshotInternal(reasonLabel: String) {
+        com.geist.homekey.util.RollingVaultSnapshotManager.captureSnapshot(
+            context = getApplication(),
+            dao = dao,
+            reasonLabel = reasonLabel,
+        )
+        _session.value = _session.value.copy(
+            rollingSnapshotsVersion = _session.value.rollingSnapshotsVersion + 1,
+        )
+    }
+
     private suspend fun persistPlaidSyncBatch(batch: PlaidSyncBatchResult, removeSampleDataFirst: Boolean) {
+        captureAutoSnapshotInternal("Before Plaid Bank Sync (${batch.updatedItem.institutionName})")
         if (removeSampleDataFirst && batch.accounts.isNotEmpty()) {
             dao.getAllFinancialAccounts().filter { it.id.endsWith("_sample") }
                 .forEach { dao.deleteFinancialAccount(it.id) }
@@ -2490,6 +2575,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 val rawText = appCtx.contentResolver.openInputStream(uri)?.use { stream ->
                     BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).readText()
                 } ?: throw IllegalStateException("Could not open selected statement file.")
+
+                captureAutoSnapshotInternal("Before Statement CSV/OFX Import")
 
                 if (clearSampleDataFirst) {
                     dao.getAllFinancialAccounts().filter { it.id.endsWith("_sample") }
@@ -6444,6 +6531,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     fun importParsedStatementOcrRows(rows: List<com.geist.homekey.domain.ParsedStatementOcrRow>) {
         if (rows.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Statement Table OCR Import (${rows.size} rows)")
             val diamondChecking = dao.getAllFinancialAccounts()
                 .firstOrNull { it.isDiamondAccount() && it.accountType == "CHECKING" }
                 ?.id
@@ -6501,6 +6589,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         val rows = uiState.value.trailing3MonthAutoTunerReport.rows
         if (rows.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Trailing 3-Mo Envelope Auto-Tune")
             val recById = rows.associate { it.categoryId to it.recommendedLimitDollars }
             val now = System.currentTimeMillis()
             val updated = dao.getAllCategories().map { cat ->
@@ -6513,6 +6602,328 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             markDirtyAndSync()
             postBanner("Applied trailing-3-month auto-tuned limits across ${updated.size} envelopes (Home HYSA locked first)!")
         }
+    }
+
+    // ========================================================================
+    // WAVE 10 (v5.3.0) — 3-ACCOUNT SMART BUDGET & PIXEL ECOSYSTEM MASTERY
+    // ========================================================================
+
+    fun setThreeAccountStrategyMode(mode: String) {
+        val clean = when (mode.uppercase(Locale.US)) {
+            "AGGRESSIVE_DEBT_KILL" -> "AGGRESSIVE_DEBT_KILL"
+            "MAX_HOUSE_SAVINGS" -> "MAX_HOUSE_SAVINGS"
+            else -> "BALANCED_DEBT_AND_SAVE"
+        }
+        saveSetting("threeAccountStrategyMode", clean)
+    }
+
+    fun setThreeAccountFunAllowancePercent(percent: Int) {
+        saveSetting("threeAccountFunAllowancePct", percent.coerceIn(5, 35).toString())
+    }
+
+    fun setThreeAccountStarterShieldDollars(dollars: Double) {
+        saveSetting("threeAccountStarterShieldDollars", dollars.coerceIn(0.0, 25_000.0).toInt().toString())
+    }
+
+    fun assignThreeAccountBucketRole(roleKey: String, accountId: String) {
+        if (roleKey !in setOf("BILLS", "FUN", "SAVINGS")) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val map = com.geist.homekey.domain.FlagshipV53Engine.parseRoleAssignments(
+                dao.getSettingValue("threeAccountRoleAssignmentsJson")
+            ).toMutableMap()
+            if (accountId.isBlank() || accountId == "AUTO") {
+                map.remove(roleKey)
+            } else {
+                // Ensure an account isn't assigned to two roles simultaneously
+                map.entries.removeAll { it.value == accountId && it.key != roleKey }
+                map[roleKey] = accountId
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "threeAccountRoleAssignmentsJson",
+                    com.geist.homekey.domain.FlagshipV53Engine.serializeRoleAssignments(map),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun applyThreeAccountSmartBudgetToEnvelopes() {
+        val report = uiState.value.threeAccountSmartBudgetReport
+        val recMap = report.recommendedCategoryLimits
+        if (recMap.isEmpty()) {
+            postBanner("Link or add your Diamond account balances first so envelopes can be sized from live cash.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Applying 3-Account Smart Budget")
+            val now = System.currentTimeMillis()
+            val updatedCats = dao.getAllCategories().map { cat ->
+                val newLim = recMap[cat.id]
+                if (newLim != null && newLim > 0.0) {
+                    cat.copy(monthlyLimit = newLim, updatedAt = now)
+                } else cat
+            }
+            dao.upsertCategories(updatedCats)
+
+            if (report.monthlySavingsTransferDollars > 0.0) {
+                val g = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+                dao.upsertHouseGoal(
+                    g.copy(
+                        plannedMonthlyContribution = report.monthlySavingsTransferDollars,
+                        updatedAt = now,
+                    )
+                )
+            }
+            markDirtyAndSync()
+            postBanner(
+                "Applied 3-Account Smart Budget! Bills ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(report.monthlyBillsTransferDollars)}/mo · " +
+                    "Fun ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(report.monthlyFunTransferDollars)}/mo · " +
+                    "Save ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(report.monthlySavingsTransferDollars)}/mo."
+            )
+        }
+    }
+
+    fun logTodayThreeAccountDebtKillTransfer() {
+        val report = uiState.value.threeAccountSmartBudgetReport
+        val targetDebt = report.primaryTargetDebt ?: return
+        val amount = report.immediateExtraDebtKillTodayDollars
+        if (amount < 1.0) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Logging Debt-Kill Extra Payment")
+            val now = System.currentTimeMillis()
+            val todayIso = LocalDate.now().toString()
+            val checkingId = report.billsBucket.assignedAccountId
+
+            // Log expense in Checkbook under Debt Payments category
+            val debtCatId = dao.getAllCategories()
+                .firstOrNull { it.groupType !in setOf("NEED", "WANT") || it.id.contains("debt", ignoreCase = true) }
+                ?.id ?: "cat_debt"
+
+            dao.upsertTransaction(
+                BudgetTransactionEntity(
+                    id = "tx_debtkill_$now",
+                    dateIso = todayIso,
+                    monthKey = todayIso.take(7),
+                    type = "EXPENSE",
+                    categoryId = debtCatId,
+                    title = "Extra Debt-Kill -> ${targetDebt.accountLabel}",
+                    amount = amount,
+                    note = "3-Account Smart Budget extra principal transfer",
+                    accountId = checkingId,
+                    merchantRaw = targetDebt.accountLabel,
+                    sourceChannel = "MANUAL",
+                    isCleared = true,
+                    updatedAt = now,
+                )
+            )
+
+            // Update manual / cached balances immediately so the user sees the new balances right away
+            val accts = dao.getAllFinancialAccounts()
+            accts.firstOrNull { it.id == targetDebt.accountId }?.let { debtEntity ->
+                dao.upsertFinancialAccount(
+                    debtEntity.copy(
+                        currentBalance = (debtEntity.currentBalance - amount).coerceAtLeast(0.0),
+                        updatedAt = now,
+                    )
+                )
+            }
+            if (checkingId.isNotBlank()) {
+                accts.firstOrNull { it.id == checkingId }?.let { chkEntity ->
+                    dao.upsertFinancialAccount(
+                        chkEntity.copy(
+                            currentBalance = (chkEntity.currentBalance - amount).coerceAtLeast(0.0),
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner(
+                "Logged ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(amount)} Debt-Kill payment toward ${targetDebt.accountLabel}!"
+            )
+        }
+    }
+
+    fun logTodayThreeAccountSavingsTransfer() {
+        val report = uiState.value.threeAccountSmartBudgetReport
+        val delta = report.savingsBucket.transferDeltaTodayDollars
+        if (delta < 1.0) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Logging 3-Account Savings Transfer")
+            val now = System.currentTimeMillis()
+            val todayIso = LocalDate.now().toString()
+            val checkingId = report.billsBucket.assignedAccountId
+            val savingsId = report.savingsBucket.assignedAccountId
+
+            dao.upsertHouseDeposit(
+                HouseDepositEntity(
+                    id = "dep_3acct_$now",
+                    dateIso = todayIso,
+                    sourceType = "MONTHLY_CONTRIBUTION",
+                    title = "3-Account Smart Savings Transfer",
+                    amount = delta,
+                    note = "Transferred from Bills Checking -> Savings Account",
+                    updatedAt = now,
+                )
+            )
+
+            val accts = dao.getAllFinancialAccounts()
+            if (checkingId.isNotBlank()) {
+                accts.firstOrNull { it.id == checkingId }?.let { chk ->
+                    dao.upsertFinancialAccount(
+                        chk.copy(
+                            currentBalance = (chk.currentBalance - delta).coerceAtLeast(0.0),
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            if (savingsId.isNotBlank()) {
+                accts.firstOrNull { it.id == savingsId }?.let { sav ->
+                    dao.upsertFinancialAccount(
+                        sav.copy(
+                            currentBalance = sav.currentBalance + delta,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            syncHouseGoalFromLinkedAccountsInternal()
+            markDirtyAndSync()
+            postBanner(
+                "Logged ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(delta)} transfer into ${report.savingsBucket.assignedAccountLabel}!"
+            )
+        }
+    }
+
+    fun createManualSafetySnapshot(reasonLabel: String = "Manual Safety Restore Point") {
+        viewModelScope.launch(Dispatchers.IO) {
+            val meta = com.geist.homekey.util.RollingVaultSnapshotManager.captureSnapshot(
+                context = getApplication(),
+                dao = dao,
+                reasonLabel = reasonLabel,
+            )
+            _session.value = _session.value.copy(
+                rollingSnapshotsVersion = _session.value.rollingSnapshotsVersion + 1,
+            )
+            if (meta != null) {
+                postBanner("Saved local restore point: ${meta.reasonLabel} (${meta.createdAtDisplayLabel}).")
+            } else {
+                postBanner("Could not write local restore point.")
+            }
+        }
+    }
+
+    fun restoreFromRollingSnapshot(snapshotId: String) {
+        if (snapshotId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = com.geist.homekey.util.RollingVaultSnapshotManager.restoreSnapshot(
+                context = getApplication(),
+                dao = dao,
+                snapshotId = snapshotId,
+            )
+            _session.value = _session.value.copy(
+                rollingSnapshotsVersion = _session.value.rollingSnapshotsVersion + 1,
+            )
+            res.fold(
+                onSuccess = { summary ->
+                    HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+                    markDirtyAndSync()
+                    postBanner("Undo Restore complete: $summary")
+                },
+                onFailure = { err ->
+                    postBanner("Restore failed: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun exportAndShareCompleteDossierZip() {
+        val st = uiState.value
+        viewModelScope.launch(Dispatchers.IO) {
+            val csv = VaultSerializer.exportCsvReport(dao)
+            val seasonedLines = buildList {
+                add("Seasoned Ratio: ${String.format(Locale.US, "%.0f%%", st.underwritingSeasonedReport.seasonedRatioPercent)} (${st.underwritingSeasonedReport.readinessLabel})")
+                st.underwritingSeasonedReport.flaggedLargeDeposits.forEach { d ->
+                    add("• ${d.dateIso} | ${d.title} | ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(d.amountDollars)} | Tag: ${d.assignedSourceTag}")
+                }
+                if (st.familyGiftReport.rows.isNotEmpty()) {
+                    add("")
+                    add("Tracked Family Gifts (${st.familyGiftReport.rows.size}):")
+                    st.familyGiftReport.rows.forEach { g ->
+                        add("• ${g.record.donorName} (${g.record.relationship}): ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(g.record.pledgedDollars)} — ${g.readinessBadge}")
+                    }
+                }
+            }
+            val paWireLines = buildList {
+                add("County Transfer-Tax Profile: ${st.paCountyClosingReport.profileDisplayName}")
+                add("Estimated Total Cash-to-Close: ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.cashToClose.totalCashNeeded)}")
+                add("Exact Final Settlement Wire:   ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.exactClosingWireReport.exactFinalWireDollars)}")
+                add("Covered By Verified Diamond Cash: ${if (st.exactClosingWireReport.coveredByVerifiedDiamondCash) "YES" else "NO (Gap Remaining)"}")
+                add("Recommended Offer Price:       ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.strategicOfferPrice)}")
+                add("Requested PA Seller Assist:    ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(st.paOfferAndGapReport.sellerAssistDollars)}")
+            }
+            val packet = com.geist.homekey.domain.CompleteDossierPacketInput(
+                generatedDateIso = LocalDate.now().toString(),
+                goalName = st.houseGoal.goalName,
+                targetHomePriceDollars = st.houseGoal.targetHomePrice,
+                downPaymentPercent = st.houseGoal.downPaymentPercent,
+                verifiedLiquidCashDollars = st.whereIStand.totalLiquidCash,
+                verifiedHouseSavedDollars = st.cashToClose.currentSaved,
+                cashToCloseNeededDollars = st.cashToClose.totalCashNeeded,
+                ficoScore = st.ficoAndUnderwriting.currentFico,
+                frontEndDtiPercent = st.mortgageBreakdown.frontEndDtiPercent,
+                backEndDtiPercent = st.mortgageBreakdown.backEndDtiPercent,
+                qualifyingAnnualGrossDollars = if (st.paystubW2IncomeReport.hasScannedText && st.paystubW2IncomeReport.totalQualifyingAnnualGrossDollars > 0.0) {
+                    st.paystubW2IncomeReport.totalQualifyingAnnualGrossDollars
+                } else {
+                    st.houseGoal.grossAnnualIncome
+                },
+                verifiedMonthlyNetDollars = st.threeAccountSmartBudgetReport.verifiedMonthlyTakeHomeDollars,
+                seasonedFundsSummaryLines = seasonedLines,
+                paClosingAndWireLines = paWireLines,
+                threeAccountBudgetReport = st.threeAccountSmartBudgetReport,
+                checkbookCsvContent = csv,
+            )
+            com.geist.homekey.util.CompleteDossierZipExporter.writeAndShareDossierZip(
+                context = getApplication(),
+                input = packet,
+            ).fold(
+                onSuccess = { f ->
+                    postBanner("Exported 5-file Realtor & Loan-Officer Dossier (${f.name})!")
+                },
+                onFailure = { err ->
+                    postBanner("Dossier .zip export failed: ${err.message}")
+                }
+            )
+        }
+    }
+
+    fun triggerLockScreenActionableNotificationPreview() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val posted = com.geist.homekey.autopilot.SetAsideReminderScheduler.postSetAsideNotification(
+                context = getApplication(),
+                isTest = true,
+            )
+            if (posted) {
+                postBanner("Sent actionable Lock-Screen notification (Log Set-Aside · 3-Acct Plan · Spend Check)!")
+            } else {
+                postBanner("Enable Android Notification permission for HomeKey to preview lock-screen actions.")
+            }
+        }
+    }
+
+    fun syncPixelLauncherShortcutsAndWidgetsNow() {
+        val count = com.geist.homekey.util.DynamicLauncherShortcutHelper.syncContextSmartShortcuts(
+            context = getApplication(),
+            specs = uiState.value.dynamicPixelShortcuts,
+        )
+        HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+        postBanner("Synced $count dynamic Pixel Launcher long-press shortcuts & refreshed resizable widgets!")
     }
 }
 

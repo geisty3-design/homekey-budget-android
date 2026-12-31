@@ -184,9 +184,28 @@ fun MoneyToolsHubScreen(
         state.verifiedNetWorthCurveReport,
         state.monthlyGuidedCheckInReport,
         state.trailing3MonthAutoTunerReport,
+        state.threeAccountSmartBudgetReport,
+        state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // FEATURED #1: Live-Account 3-Account Smart Budget & Debt-Kill Router (Wave 10 v5.3.0)
+            ToolDirectoryEntry(
+                key = "THREE_ACCOUNT_SMART_BUDGET",
+                category = "Smart 3-Account Budget & Debt-Kill",
+                title = "3-Account Smart Budget & Transfer Router",
+                subtitle = "Exact live transfers for 1. Bills Account, 2. Fun/Spending Account & 3. Savings + Debt-Kill",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                badgeText = if (!state.threeAccountSmartBudgetReport.hasVerifiedLiveAccounts) {
+                    "Link Acct"
+                } else if (state.threeAccountSmartBudgetReport.activeDebts.isNotEmpty()) {
+                    "${state.threeAccountSmartBudgetReport.projectedMonthsToDebtFree}m Debt-Free"
+                } else {
+                    "Debt-Free"
+                },
+                badgeColor = if (state.threeAccountSmartBudgetReport.activeDebts.isNotEmpty()) AmberWarn else Emerald500,
+            ),
+
             // GROUP A: Checkbook & Receipts
             ToolDirectoryEntry(
                 key = "FLOAT_SHIELD",
@@ -396,6 +415,14 @@ fun MoneyToolsHubScreen(
                 icon = Icons.Outlined.AutoAwesome,
             ),
             ToolDirectoryEntry(
+                key = "PIXEL_ECOSYSTEM_V53",
+                category = "Assistant, Sync & Devices",
+                title = "7-Day Undo Vault, .zip Dossier & Resizable Widgets",
+                subtitle = "1-tap Undo Restore snapshots, 5-file Realtor/LO .zip packet, lock-screen actions & Watch 4",
+                icon = Icons.Outlined.Shield,
+                badgeText = "${state.rollingVaultSnapshots.size}/7 Undo",
+            ),
+            ToolDirectoryEntry(
                 key = "WATCH_SECURITY_REMINDERS",
                 category = "Assistant, Sync & Devices",
                 title = "Pixel Watch 4, Biometric Lock & Reminders",
@@ -415,6 +442,14 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "THREE_ACCOUNT_SMART_BUDGET" -> com.geist.homekey.ui.components.ThreeAccountSmartBudgetCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PIXEL_ECOSYSTEM_V53" -> com.geist.homekey.ui.components.PixelEcosystemMasteryV53Card(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "FLOAT_SHIELD" -> PendingFloatShieldCard(state = state, viewModel = viewModel)
                 "REFUND_TRACKER" -> SmartRefundAndReimbursementCard(state = state, viewModel = viewModel)
                 "RECEIPT_SPLITTER" -> MultiCategoryReceiptSplitterCard(state = state, viewModel = viewModel)
@@ -912,6 +947,15 @@ fun BuyerToolsHubScreen(
                 icon = Icons.Outlined.Stars,
                 badgeText = "${state.privacySafeMilestoneReport.overallProgressPercent}%",
             ),
+            // GROUP 8: Realtor/LO .zip Packet, 7-Day Undo Vault & Pixel Ecosystem (Wave 10 v5.3.0)
+            ToolDirectoryEntry(
+                key = "PIXEL_ECOSYSTEM_V53",
+                category = "8. Realtor/LO .zip Dossier, Undo Vault & Pixel Ecosystem (v5.3)",
+                title = "1-Tap Realtor & Loan-Officer 5-File .zip Dossier + Undo Vault",
+                subtitle = "Share complete Pre-Approval, 60-Day LOE, PA Closing Wire & 3-Account Plan .zip + 7-day Undo Restore",
+                icon = Icons.Outlined.Shield,
+                badgeText = "5-File .zip",
+            ),
         )
     }
 
@@ -937,6 +981,10 @@ fun BuyerToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "PIXEL_ECOSYSTEM_V53" -> com.geist.homekey.ui.components.PixelEcosystemMasteryV53Card(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "PA_CLR_SCHOOL_TAX" -> PaClrSchoolTaxAppealCard(state = state, viewModel = viewModel)
                 "PA_LOCATION_STUDIO" -> PaLocationIntelligenceStudioCard(state = state, viewModel = viewModel)
                 "PA_PHFA_HOMESTEAD" -> {

@@ -192,13 +192,28 @@ object SetAsideReminderScheduler {
                     } else {
                         "${topDup.merchantTitle} posted ${MoneyFormat.dollarsAndCents(topDup.amount)} twice (${topDup.firstDateIso} & ${topDup.secondDateIso})."
                     }
+                    val watchdogPi = PendingIntent.getActivity(
+                        context,
+                        REQUEST_CODE + 11,
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("com.geist.homekey://tool/WATCHDOG_DUPLICATES"),
+                            context,
+                            MainActivity::class.java,
+                        ).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
                     val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
                         .setSmallIcon(android.R.drawable.ic_dialog_alert)
                         .setContentTitle("Possible 48-Hour Duplicate Charge")
                         .setContentText(body)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setAutoCancel(true)
-                        .setContentIntent(openAppPi)
+                        .setContentIntent(watchdogPi)
+                        .addAction(0, "Inspect Watchdog", watchdogPi)
                         .build()
                     runCatching {
                         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_DUP, notif)
@@ -233,13 +248,42 @@ object SetAsideReminderScheduler {
                     } else {
                         "Bills on ${fiveDayDip.shortDateLabel} project Checking down to ${MoneyFormat.wholeDollars(fiveDayDip.projectedBalance)} — hold extra transfers."
                     }
+                    val radarPi = PendingIntent.getActivity(
+                        context,
+                        REQUEST_CODE + 12,
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("com.geist.homekey://tool/FORECAST_30D"),
+                            context,
+                            MainActivity::class.java,
+                        ).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val threeAcctPi = PendingIntent.getActivity(
+                        context,
+                        REQUEST_CODE + 13,
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("com.geist.homekey://tool/THREE_ACCOUNT_SMART_BUDGET"),
+                            context,
+                            MainActivity::class.java,
+                        ).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
                     val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
                         .setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle("5-Day Checking Cushion Alert")
                         .setContentText(body)
                         .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                         .setAutoCancel(true)
-                        .setContentIntent(openAppPi)
+                        .setContentIntent(radarPi)
+                        .addAction(0, "30-Day Radar", radarPi)
+                        .addAction(0, "3-Acct Plan", threeAcctPi)
                         .build()
                     runCatching {
                         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_CUSHION, notif)
@@ -291,42 +335,53 @@ object SetAsideReminderScheduler {
         }
 
         val body = when {
-            privacyBlur -> "Tap to review your checking cushion and log a transfer."
+            privacyBlur -> "Tap a lock-screen button below to log a set-aside, open your 3-Account Plan, or run a Spend Check."
             safePlan.diamondCheckingAvailable > 0.0 ->
                 "Checking has ${MoneyFormat.wholeDollars(safePlan.diamondCheckingAvailable)} (${MoneyFormat.wholeDollars(safePlan.upcomingBillsBeforeNextPayday)} reserved for upcoming bills)."
-            else -> "Tap to open HomeKey and log a transfer toward your down payment."
+            else -> "Tap below to open your 3-Account Smart Budget or log a House set-aside."
         }
 
-        val openIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("com.geist.homekey://quick/HOUSE_DEPOSIT"),
-            context,
-            MainActivity::class.java,
-        ).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        fun buildDeepLinkPi(reqOffset: Int, uriStr: String): PendingIntent {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse(uriStr),
+                context,
+                MainActivity::class.java,
+            ).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            return PendingIntent.getActivity(
+                context,
+                REQUEST_CODE + reqOffset,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
-        val contentPi = PendingIntent.getActivity(
-            context,
-            REQUEST_CODE + 1,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
 
-        val setAsideAction = NotificationCompat.Action.Builder(
-            0,
-            "Set Aside Now",
-            contentPi,
-        ).build()
+        val contentPi = buildDeepLinkPi(1, "com.geist.homekey://quick/HOUSE_DEPOSIT")
+        val threeAcctPi = buildDeepLinkPi(2, "com.geist.homekey://tool/THREE_ACCOUNT_SMART_BUDGET")
+        val spendCheckPi = buildDeepLinkPi(3, "com.geist.homekey://section/GUARDRAILS")
+
+        val setAsideAction = NotificationCompat.Action.Builder(0, "Log Set-Aside", contentPi).build()
+        val threeAcctAction = NotificationCompat.Action.Builder(0, "3-Acct Plan", threeAcctPi).build()
+        val spendCheckAction = NotificationCompat.Action.Builder(0, "Spend Check", spendCheckPi).build()
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setVisibility(if (privacyBlur) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            .setContentIntent(contentPi)
+            .setContentIntent(threeAcctPi)
             .addAction(setAsideAction)
-            .extend(NotificationCompat.WearableExtender().addAction(setAsideAction))
+            .addAction(threeAcctAction)
+            .addAction(spendCheckAction)
+            .extend(
+                NotificationCompat.WearableExtender()
+                    .addAction(setAsideAction)
+                    .addAction(threeAcctAction)
+            )
             .build()
 
         return runCatching {

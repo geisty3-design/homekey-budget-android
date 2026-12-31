@@ -324,6 +324,13 @@ fun StandingsAndAccountsScreen(
         // ====================================================================
         if (overviewSection == "SNAPSHOT") {
             item {
+                com.geist.homekey.ui.components.ThreeAccountQuickLaunchBannerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+
+            item {
                 com.geist.homekey.ui.components.WeeklyMoneyPulseCard(state = state)
             }
 

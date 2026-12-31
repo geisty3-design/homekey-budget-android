@@ -7,13 +7,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.geist.homekey.MainActivity
 import com.geist.homekey.R
 import com.geist.homekey.data.HomeKeyDatabase
 import com.geist.homekey.data.SeedData
 import com.geist.homekey.domain.CheckbookAndCashFlowEngine
+import com.geist.homekey.domain.FlagshipV53Engine
 import com.geist.homekey.domain.HomeBuyerPowerTools
+import com.geist.homekey.domain.HomeKeyPowerPlusEngine
 import com.geist.homekey.domain.HomeSavingsCalculator
 import com.geist.homekey.domain.VirtualBucketsEngine
 import com.geist.homekey.ui.theme.MoneyFormat
@@ -37,6 +41,21 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             runCatching {
                 renderWidgets(context, appWidgetManager, appWidgetIds)
+            }
+            pending.finish()
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                renderWidgets(context, appWidgetManager, intArrayOf(appWidgetId))
             }
             pending.finish()
         }
@@ -86,6 +105,7 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
             val goal = rawGoal.copy(currentSavedAmount = effectiveSaved)
 
             val categories = dao.getAllCategories()
+            val bills = dao.getAllRecurringBills()
             val today = LocalDate.now()
             val ym = YearMonth.from(today).toString()
             val allEligibleTxs = HomeBuyerPowerTools.filterEligibleTransactions(
@@ -99,6 +119,22 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
                 allEligibleTransactions = allEligibleTxs,
                 eligibleAccounts = scope.eligibleAccounts,
                 categories = categories,
+            )
+            val detectedBills = HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(allEligibleTxs, bills)
+            val threeAcct = FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = scope.eligibleAccounts,
+                recurringBills = bills,
+                detectedRecurringBills = detectedBills,
+                monthTransactions = monthTxs,
+                allEligibleTransactions = allEligibleTxs,
+                categories = categories,
+                goal = goal,
+                selectedMonthKey = ym,
+                strategyModeRaw = settings["threeAccountStrategyMode"] ?: "BALANCED_DEBT_AND_SAVE",
+                funAllowancePercentRaw = settings["threeAccountFunAllowancePct"]?.toIntOrNull() ?: 15,
+                starterEmergencyShieldRaw = settings["threeAccountStarterShieldDollars"]?.toDoubleOrNull() ?: 1_000.0,
+                rawRoleAssignmentsJson = settings["threeAccountRoleAssignmentsJson"],
+                today = today,
             )
 
             val cash = HomeSavingsCalculator.computeCashToClose(goal)
@@ -121,11 +157,20 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
             val eyebrow = "CHECKING ${MoneyFormat.maskableWhole(checkbook.currentCheckingBalance, privacyBlur)}"
             val headline = "${MoneyFormat.maskableWhole(cash.currentSaved, privacyBlur)} / ${MoneyFormat.wholeDollars(cash.totalCashNeeded)} Home"
             val pillText = "$pctInt% · ${timeline.projectedBuyMonthLabel}"
-            val nextBillLine = PhoneWatchSyncServer.findNextBillLabel(dao.getAllRecurringBills(), today)
+            val nextBillLine = PhoneWatchSyncServer.findNextBillLabel(bills, today)
             val safeSubline = if (budget.safeToSpendRemaining >= 0) {
                 "Left: ${MoneyFormat.maskableWhole(budget.dailySafeAllowance, privacyBlur)}/day"
             } else {
                 "Over by ${MoneyFormat.maskableWhole(-budget.safeToSpendRemaining, privacyBlur)}"
+            }
+
+            val threeAcctHeadline = "BILLS ${MoneyFormat.maskableWhole(threeAcct.billsBucket.recommendedTodayBalanceDollars, privacyBlur)} · " +
+                "FUN ${MoneyFormat.maskableWhole(threeAcct.funBucket.recommendedTodayBalanceDollars, privacyBlur)} · " +
+                "SAVE ${MoneyFormat.maskableWhole(threeAcct.savingsBucket.recommendedTodayBalanceDollars, privacyBlur)}"
+            val threeAcctSubline = if (threeAcct.immediateExtraDebtKillTodayDollars >= 1.0 && threeAcct.primaryTargetDebt != null) {
+                "Debt-Kill Today: ${MoneyFormat.maskableWhole(threeAcct.immediateExtraDebtKillTodayDollars, privacyBlur)} -> ${threeAcct.primaryTargetDebt.accountLabel}"
+            } else {
+                "Fun Safe Limit: ${MoneyFormat.maskableWhole(threeAcct.funWeeklySafeLimitDollars, privacyBlur)}/wk · Tap for transfers"
             }
 
             fun deepLinkPi(reqCode: Int, uriStr: String): PendingIntent {
@@ -143,21 +188,46 @@ class HomeKeyWidgetProvider : AppWidgetProvider() {
             }
 
             val openOverviewPi = deepLinkPi(4100, "com.geist.homekey://tab/STANDINGS")
-            val openCheckbookPi = deepLinkPi(4103, "com.geist.homekey://tab/CHECKBOOK")
+            val openThreeAcctPi = deepLinkPi(4103, "com.geist.homekey://tool/THREE_ACCOUNT_SMART_BUDGET")
             val addExpensePi = deepLinkPi(4101, "com.geist.homekey://quick/EXPENSE")
             val addHousePi = deepLinkPi(4102, "com.geist.homekey://quick/HOUSE_DEPOSIT")
 
             for (id in appWidgetIds) {
+                val opts = appWidgetManager.getAppWidgetOptions(id)
+                val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+                val isCompact2x2 = minW < 200
+                val isTallExpanded = minH >= 165
+
                 val views = RemoteViews(context.packageName, R.layout.widget_homekey)
                 views.setTextViewText(R.id.widget_eyebrow, eyebrow)
-                views.setTextViewText(R.id.widget_pill_eta, pillText)
-                views.setTextViewText(R.id.widget_house_headline, headline)
+                views.setTextViewText(R.id.widget_pill_eta, if (isCompact2x2) "$pctInt%" else pillText)
+                views.setTextViewText(
+                    R.id.widget_house_headline,
+                    if (isCompact2x2) safeSubline else headline,
+                )
                 views.setProgressBar(R.id.widget_house_progress, 100, pctInt, false)
                 views.setTextViewText(R.id.widget_next_bill_line, nextBillLine)
                 views.setTextViewText(R.id.widget_safe_subline, safeSubline)
+                views.setTextViewText(R.id.widget_3acct_headline, threeAcctHeadline)
+                views.setTextViewText(R.id.widget_3acct_subline, threeAcctSubline)
+
+                views.setViewVisibility(
+                    R.id.widget_btn_checkbook,
+                    if (isCompact2x2) View.GONE else View.VISIBLE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_btn_expense,
+                    if (isCompact2x2) View.GONE else View.VISIBLE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_expanded_3acct_box,
+                    if (isTallExpanded) View.VISIBLE else View.GONE,
+                )
 
                 views.setOnClickPendingIntent(R.id.widget_root, openOverviewPi)
-                views.setOnClickPendingIntent(R.id.widget_btn_checkbook, openCheckbookPi)
+                views.setOnClickPendingIntent(R.id.widget_expanded_3acct_box, openThreeAcctPi)
+                views.setOnClickPendingIntent(R.id.widget_btn_checkbook, openThreeAcctPi)
                 views.setOnClickPendingIntent(R.id.widget_btn_expense, addExpensePi)
                 views.setOnClickPendingIntent(R.id.widget_btn_deposit, addHousePi)
                 appWidgetManager.updateAppWidget(id, views)

@@ -540,5 +540,9 @@ object SeedData {
         AppSettingEntity("lastPaystubOcrText", ""),
         AppSettingEntity("lastPaDisclosureOcrText", ""),
         AppSettingEntity("lastAskCheckbookQuery", ""),
+        AppSettingEntity("threeAccountStrategyMode", "BALANCED_DEBT_AND_SAVE"),
+        AppSettingEntity("threeAccountFunAllowancePct", "15"),
+        AppSettingEntity("threeAccountStarterShieldDollars", "1000"),
+        AppSettingEntity("threeAccountRoleAssignmentsJson", "{}"),
     )
 }
