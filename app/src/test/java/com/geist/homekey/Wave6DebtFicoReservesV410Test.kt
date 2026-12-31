@@ -82,7 +82,7 @@ class Wave6DebtFicoReservesV410Test {
             currentBalance = 600.0,
             creditLimitOrOriginalPrincipal = 3_000.0,
         )
-        val cutJson = FlagshipV410Engine.serializeCardStatementCutDays(mapOf("c1" to 20, "c2" to 15))
+        val cutJson = FlagshipV410Engine.serializeCardStatementCutDays(mapOf("c1" to 25, "c2" to 15))
         val report = FlagshipV410Engine.evaluateAzeoStatementTiming(
             eligibleAccounts = listOf(card1, card2),
             rawCutDaysJson = cutJson,
