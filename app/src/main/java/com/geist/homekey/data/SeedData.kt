@@ -544,5 +544,9 @@ object SeedData {
         AppSettingEntity("threeAccountFunAllowancePct", "15"),
         AppSettingEntity("threeAccountStarterShieldDollars", "1000"),
         AppSettingEntity("threeAccountRoleAssignmentsJson", "{}"),
+        AppSettingEntity("payday3AcctCheckedJson", "{}"),
+        AppSettingEntity("extraInflowCandidateDollars", "0"),
+        AppSettingEntity("extraInflowFunRewardPct", "15"),
+        AppSettingEntity("guardrailFunFreezeAlertEnabled", "true"),
     )
 }

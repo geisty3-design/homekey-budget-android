@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 class HomeKeyWatchTileService : TileService() {
 
-    private val resourcesVersion = "homekey_tile_v440"
+    private val resourcesVersion = "homekey_tile_v540"
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<Tile> {
         WatchStoreAndClient.ensureLoaded(applicationContext)
@@ -106,7 +106,12 @@ class HomeKeyWatchTileService : TileService() {
             "HOMEKEY · DIAMOND"
         }
         val checkingLabel = "CHK ${WatchDiamondSnapshot.fmtWhole(effChecking)} · 30d ${WatchDiamondSnapshot.fmtWhole(snap.lowestBalance30d)}"
-        val pulseLine = "7d ${WatchDiamondSnapshot.fmtWhole(snap.sevenDaySpent)} · ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/d · Home $homePct%"
+        val hasThreeAcct = snap.threeAcctBillsDollars > 0.0 || snap.threeAcctFunLeftDollars > 0.0 || snap.threeAcctSaveDebtDollars > 0.0
+        val pulseLine = if (hasThreeAcct) {
+            "Fun ${WatchDiamondSnapshot.fmtWhole(snap.threeAcctFunLeftDollars)} · Bills ${WatchDiamondSnapshot.fmtWhole(snap.threeAcctBillsDollars)} · Home $homePct%"
+        } else {
+            "7d ${WatchDiamondSnapshot.fmtWhole(snap.sevenDaySpent)} · ${WatchDiamondSnapshot.fmtWhole(snap.leftToSpendPerDay)}/d · Home $homePct%"
+        }
         val billLine = if (snap.nextBillLabel.isNotBlank()) {
             "Next: ${snap.nextBillLabel.take(24)}"
         } else {

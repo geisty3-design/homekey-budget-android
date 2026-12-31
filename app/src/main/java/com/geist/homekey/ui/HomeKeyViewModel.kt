@@ -928,6 +928,25 @@ data class HomeKeyUiState(
             goal = SeedData.zeroSlateHouseGoal(),
             selectedMonthKey = YearMonth.now().toString(),
         ),
+    val wave1ThreeAccountAutopilot: com.geist.homekey.domain.Wave1ThreeAccountAutopilotBundle =
+        com.geist.homekey.domain.FlagshipV54Engine.evaluateWave1ThreeAccountAutopilot(
+            threeAcctReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                monthTransactions = emptyList(),
+                allEligibleTransactions = emptyList(),
+                categories = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                selectedMonthKey = YearMonth.now().toString(),
+            ),
+            allEligibleTransactions = emptyList(),
+            recurringBills = emptyList(),
+            detectedRecurringBills = emptyList(),
+            houseDeposits = emptyList(),
+            categories = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1734,6 +1753,18 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             starterEmergencyShieldRaw = meta.settings["threeAccountStarterShieldDollars"]?.toDoubleOrNull() ?: 1_000.0,
             rawRoleAssignmentsJson = meta.settings["threeAccountRoleAssignmentsJson"],
         )
+        val wave1ThreeAccountAutopilot = com.geist.homekey.domain.FlagshipV54Engine.evaluateWave1ThreeAccountAutopilot(
+            threeAcctReport = threeAccountSmartBudgetReport,
+            allEligibleTransactions = eligibleTxs,
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+            houseDeposits = core.deposits,
+            categories = core.categories,
+            goal = effectiveGoal,
+            rawCheckedPaydayJson = meta.settings["payday3AcctCheckedJson"],
+            customExtraInflowDollars = meta.settings["extraInflowCandidateDollars"]?.toDoubleOrNull() ?: 0.0,
+            extraInflowFunRewardPercentRaw = meta.settings["extraInflowFunRewardPct"]?.toIntOrNull() ?: 15,
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -1884,6 +1915,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             weeklyThreeSmartMovesReport = weeklyThreeSmartMovesReport,
             trailing3MonthAutoTunerReport = trailing3MonthAutoTunerReport,
             threeAccountSmartBudgetReport = threeAccountSmartBudgetReport,
+            wave1ThreeAccountAutopilot = wave1ThreeAccountAutopilot,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -6935,6 +6967,40 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
         HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
         postBanner("Synced $count dynamic Pixel Launcher long-press shortcuts & refreshed resizable widgets!")
+    }
+
+    // ========================================================================
+    // SEASON 2 · WAVE 1 (v5.4.0) — 3-ACCOUNT AUTOPILOT, FUN RUNWAY & CLIPBOARD
+    // ========================================================================
+
+    fun togglePaydayThreeAccountStep(paydayTxId: String, stepKey: String) {
+        if (paydayTxId.isBlank() || stepKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = com.geist.homekey.domain.FlagshipV54Engine.toggleCheckedPaydayStepJson(
+                existingRawJson = dao.getSettingValue("payday3AcctCheckedJson"),
+                paydayTxId = paydayTxId,
+                stepKey = stepKey,
+            )
+            dao.upsertSetting(AppSettingEntity("payday3AcctCheckedJson", updated))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setExtraInflowCandidateDollars(dollars: Double) {
+        saveSetting("extraInflowCandidateDollars", dollars.coerceIn(0.0, 250_000.0).toInt().toString())
+    }
+
+    fun setExtraInflowFunRewardPercent(percent: Int) {
+        saveSetting("extraInflowFunRewardPct", percent.coerceIn(5, 35).toString())
+    }
+
+    fun copyTransferToPixelClipboard(label: String, textToCopy: String) {
+        if (textToCopy.isBlank()) return
+        runCatching {
+            val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, textToCopy))
+            postBanner("Copied $label to clipboard: $textToCopy")
+        }
     }
 }
 

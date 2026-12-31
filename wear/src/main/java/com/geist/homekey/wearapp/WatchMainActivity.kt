@@ -281,6 +281,80 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
             }
         }
 
+        // 2a. Wave 1 (v5.4.0) Pixel Watch 4 "3-Account Glance" & Fun Weekend Runway Card
+        item {
+            val freezeWarn = snap.funFreezeStatusCode == "FREEZE_UNTIL_PAYDAY"
+            val watchWarn = snap.funFreezeStatusCode == "WATCH_80_PCT"
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = when {
+                    freezeWarn -> Color(0xFF2D1917)
+                    watchWarn -> Color(0xFF292214)
+                    else -> Color(0xFF15261F)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = when {
+                            freezeWarn -> "3-ACCT · FUN CARD AT $0"
+                            watchWarn -> "3-ACCT · FUN >80% USED"
+                            else -> "3-ACCOUNT LIVE GLANCE"
+                        },
+                        color = if (freezeWarn) Color(0xFFFCA5A5) else Color(0xFFE9BC62),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("Bills", color = Color(0xFFA6B8AE), fontSize = 8.5.sp)
+                            Text(
+                                text = WatchDiamondSnapshot.fmtWhole(snap.threeAcctBillsDollars),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("Fun Left", color = Color(0xFFE9BC62), fontSize = 8.5.sp)
+                            Text(
+                                text = WatchDiamondSnapshot.fmtWhole(snap.threeAcctFunLeftDollars),
+                                color = if (freezeWarn) Color(0xFFF87171) else Color(0xFFE9BC62),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("Save/Debt", color = Color(0xFFA7F3D0), fontSize = 8.5.sp)
+                            Text(
+                                text = WatchDiamondSnapshot.fmtWhole(snap.threeAcctSaveDebtDollars),
+                                color = Color(0xFF52B788),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Weekend Fun Cap: ${WatchDiamondSnapshot.fmtWhole(snap.threeAcctFunWeekendDollars)}",
+                        color = Color(0xFFD8F3E5),
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
         // 2b. v3.0.0 30-Day Lowest Balance Radar & Duplicate-Charge Watchdog Card
         item {
             Surface(

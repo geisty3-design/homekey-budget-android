@@ -48,6 +48,11 @@ data class WatchDiamondSnapshot(
     val duplicateAlertCount: Int = 0,
     val nextBillLabel: String = "Sync with Pixel phone",
     val upcomingBillsLines: List<String> = emptyList(),
+    val threeAcctBillsDollars: Double = 0.0,
+    val threeAcctFunLeftDollars: Double = 0.0,
+    val threeAcctFunWeekendDollars: Double = 0.0,
+    val threeAcctSaveDebtDollars: Double = 0.0,
+    val funFreezeStatusCode: String = "HEALTHY",
     val phoneHostIp: String = "",
     val updatedAtEpochMs: Long = 0L,
 ) {
@@ -240,6 +245,11 @@ object WatchStoreAndClient {
             .put("duplicateAlertCount", snap.duplicateAlertCount)
             .put("nextBillLabel", snap.nextBillLabel)
             .put("upcomingBillsLines", billsArr)
+            .put("threeAcctBillsDollars", snap.threeAcctBillsDollars)
+            .put("threeAcctFunLeftDollars", snap.threeAcctFunLeftDollars)
+            .put("threeAcctFunWeekendDollars", snap.threeAcctFunWeekendDollars)
+            .put("threeAcctSaveDebtDollars", snap.threeAcctSaveDebtDollars)
+            .put("funFreezeStatusCode", snap.funFreezeStatusCode)
             .put("updatedAtEpochMs", snap.updatedAtEpochMs)
             .toString()
 
@@ -306,6 +316,11 @@ object WatchStoreAndClient {
             duplicateAlertCount = obj.optInt("duplicateAlertCount", 0),
             nextBillLabel = obj.optString("nextBillLabel", "Synced"),
             upcomingBillsLines = billLines,
+            threeAcctBillsDollars = obj.optDouble("threeAcctBillsDollars", 0.0),
+            threeAcctFunLeftDollars = obj.optDouble("threeAcctFunLeftDollars", 0.0),
+            threeAcctFunWeekendDollars = obj.optDouble("threeAcctFunWeekendDollars", 0.0),
+            threeAcctSaveDebtDollars = obj.optDouble("threeAcctSaveDebtDollars", 0.0),
+            funFreezeStatusCode = obj.optString("funFreezeStatusCode", "HEALTHY"),
             phoneHostIp = ip,
             updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis()),
         )

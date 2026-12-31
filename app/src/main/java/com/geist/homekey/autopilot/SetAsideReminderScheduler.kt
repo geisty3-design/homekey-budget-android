@@ -293,6 +293,87 @@ object SetAsideReminderScheduler {
             }
         }
 
+        val funFreezeEnabled = settings["guardrailFunFreezeAlertEnabled"] != "false"
+        if (funFreezeEnabled && scope.eligibleAccounts.isNotEmpty()) {
+            val bills = dao.getAllRecurringBills()
+            val detected = HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(eligibleTxs, bills)
+            val categories = dao.getAllCategories()
+            val goal = dao.getHouseGoal() ?: SeedData.zeroSlateHouseGoal()
+            val ym = YearMonth.from(today).toString()
+            val threeAcct = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = scope.eligibleAccounts,
+                recurringBills = bills,
+                detectedRecurringBills = detected,
+                monthTransactions = eligibleTxs.filter { it.monthKey == ym },
+                allEligibleTransactions = eligibleTxs,
+                categories = categories,
+                goal = goal,
+                selectedMonthKey = ym,
+                strategyModeRaw = settings["threeAccountStrategyMode"] ?: "BALANCED_DEBT_AND_SAVE",
+                funAllowancePercentRaw = settings["threeAccountFunAllowancePct"]?.toIntOrNull() ?: 15,
+                starterEmergencyShieldRaw = settings["threeAccountStarterShieldDollars"]?.toDoubleOrNull() ?: 1_000.0,
+                rawRoleAssignmentsJson = settings["threeAccountRoleAssignmentsJson"],
+                today = today,
+            )
+            if (threeAcct.hasVerifiedLiveAccounts) {
+                val autopilot = com.geist.homekey.domain.FlagshipV54Engine.evaluateWave1ThreeAccountAutopilot(
+                    threeAcctReport = threeAcct,
+                    allEligibleTransactions = eligibleTxs,
+                    recurringBills = bills,
+                    detectedRecurringBills = detected,
+                    houseDeposits = dao.getAllHouseDeposits(),
+                    categories = categories,
+                    goal = goal,
+                    rawCheckedPaydayJson = settings["payday3AcctCheckedJson"],
+                    today = today,
+                )
+                val funRep = autopilot.funRunwayAndFreeze
+                if (funRep.freezeStatusCode in setOf("WATCH_80_PCT", "FREEZE_UNTIL_PAYDAY")) {
+                    val periodAlertKey = "${funRep.payPeriodStartIso}|${funRep.freezeStatusCode}"
+                    if (forceTestPreview || periodAlertKey != settings["lastFunFreezeAlertKey"]) {
+                        dao.upsertSetting(AppSettingEntity("lastFunFreezeAlertKey", periodAlertKey))
+                        val title = if (funRep.freezeStatusCode == "FREEZE_UNTIL_PAYDAY") {
+                            "Fun Account At $0 — Hold Wants Until Payday"
+                        } else {
+                            "Fun Account ${funRep.funPercentUsed}% Used (${funRep.daysUntilNextPayday}d to Payday)"
+                        }
+                        val body = if (privacyBlur) {
+                            "Tap to review your Fun / Spending runway and keep your Bills & Savings untouched."
+                        } else {
+                            funRep.freezeGuidanceMessage
+                        }
+                        val autopilotPi = PendingIntent.getActivity(
+                            context,
+                            REQUEST_CODE + 14,
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("com.geist.homekey://tool/THREE_ACCOUNT_AUTOPILOT_V54"),
+                                context,
+                                MainActivity::class.java,
+                            ).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            },
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                        )
+                        val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setContentTitle(title)
+                            .setContentText(body)
+                            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                            .setVisibility(if (privacyBlur) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+                            .setAutoCancel(true)
+                            .setContentIntent(autopilotPi)
+                            .addAction(0, "Fun Runway & 3-Acct", autopilotPi)
+                            .build()
+                        runCatching {
+                            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_CUSHION + 20, notif)
+                            postedCount += 1
+                        }
+                    }
+                }
+            }
+        }
+
         return postedCount
     }
 

@@ -318,6 +318,34 @@ object PhoneWatchSyncServer {
             allEligibleTransactions = allEligibleTxs,
             today = today,
         )
+        val threeAcct = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+            eligibleAccounts = scope.eligibleAccounts,
+            recurringBills = bills,
+            detectedRecurringBills = detected,
+            monthTransactions = monthTxs,
+            allEligibleTransactions = allEligibleTxs,
+            categories = categories,
+            goal = effectiveGoal,
+            selectedMonthKey = currentMonthKey,
+            strategyModeRaw = settings["threeAccountStrategyMode"] ?: "BALANCED_DEBT_AND_SAVE",
+            funAllowancePercentRaw = settings["threeAccountFunAllowancePct"]?.toIntOrNull() ?: 15,
+            starterEmergencyShieldRaw = settings["threeAccountStarterShieldDollars"]?.toDoubleOrNull() ?: 1_000.0,
+            rawRoleAssignmentsJson = settings["threeAccountRoleAssignmentsJson"],
+            today = today,
+        )
+        val wave1Autopilot = com.geist.homekey.domain.FlagshipV54Engine.evaluateWave1ThreeAccountAutopilot(
+            threeAcctReport = threeAcct,
+            allEligibleTransactions = allEligibleTxs,
+            recurringBills = bills,
+            detectedRecurringBills = detected,
+            houseDeposits = dao.getAllHouseDeposits(),
+            categories = categories,
+            goal = effectiveGoal,
+            rawCheckedPaydayJson = settings["payday3AcctCheckedJson"],
+            customExtraInflowDollars = settings["extraInflowCandidateDollars"]?.toDoubleOrNull() ?: 0.0,
+            extraInflowFunRewardPercentRaw = settings["extraInflowFunRewardPct"]?.toIntOrNull() ?: 15,
+            today = today,
+        )
 
         return JSONObject()
             .put("ok", true)
@@ -339,6 +367,11 @@ object PhoneWatchSyncServer {
             .put("duplicateAlertCount", watchdog.duplicateAlerts.size)
             .put("nextBillLabel", nextBillLabel)
             .put("upcomingBillsLines", upcomingTop3Arr)
+            .put("threeAcctBillsDollars", threeAcct.billsBucket.recommendedTodayBalanceDollars)
+            .put("threeAcctFunLeftDollars", wave1Autopilot.funRunwayAndFreeze.funRemainingUntilPaydayDollars)
+            .put("threeAcctFunWeekendDollars", wave1Autopilot.funRunwayAndFreeze.weekendFriSunSafeBudgetDollars)
+            .put("threeAcctSaveDebtDollars", threeAcct.savingsBucket.recommendedTodayBalanceDollars + threeAcct.immediateExtraDebtKillTodayDollars)
+            .put("funFreezeStatusCode", wave1Autopilot.funRunwayAndFreeze.freezeStatusCode)
             .put("updatedAtEpochMs", System.currentTimeMillis())
     }
 

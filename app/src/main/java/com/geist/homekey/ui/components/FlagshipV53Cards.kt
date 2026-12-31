@@ -169,6 +169,43 @@ fun ThreeAccountQuickLaunchBannerCard(
                         modifier = Modifier.weight(1f),
                     )
                 }
+
+                val autopilot = state.wave1ThreeAccountAutopilot
+                val funRep = autopilot.funRunwayAndFreeze
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = buildString {
+                            append("Weekend Fun: ${MoneyFormat.maskableWhole(funRep.weekendFriSunSafeBudgetDollars, privacyBlur)}")
+                            if (autopilot.paydayChecklist.hasDetectedPaycheck) {
+                                append(" · Payday ${autopilot.paydayChecklist.completedStepsCount}/3")
+                            }
+                            if (autopilot.billsTimingGuardrail.guardrailStatusCode == "HOLD_EXTRA_IN_BILLS") {
+                                append(" · Hold +${MoneyFormat.maskableWhole(autopilot.billsTimingGuardrail.extraHoldbackRequiredForFloorDollars, privacyBlur)}")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (funRep.freezeStatusCode == "FREEZE_UNTIL_PAYDAY") CoralWarn
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { viewModel.openMoneyTool("THREE_ACCOUNT_AUTOPILOT_V54") },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = "Autopilot & Copy",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Emerald500,
+                        )
+                    }
+                }
             }
         }
     }
@@ -651,8 +688,26 @@ fun ThreeAccountSmartBudgetCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("THREE_ACCOUNT_AUTOPILOT_V54") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Open Payday Checklist, Weekend Fun Runway & Mid-Cycle Guardrail",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
+
+        // 5. Inline 1-Tap Bank Transfer Amount & Memo Clipboard Helper
+        TransferClipboardHelperSubCard(
+            clipRows = state.wave1ThreeAccountAutopilot.clipboardRows,
+            privacyBlur = privacyBlur,
+            viewModel = viewModel,
+        )
     }
 }
 

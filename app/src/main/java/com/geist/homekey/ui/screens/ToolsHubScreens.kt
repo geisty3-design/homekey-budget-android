@@ -185,6 +185,7 @@ fun MoneyToolsHubScreen(
         state.monthlyGuidedCheckInReport,
         state.trailing3MonthAutoTunerReport,
         state.threeAccountSmartBudgetReport,
+        state.wave1ThreeAccountAutopilot,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
@@ -204,6 +205,24 @@ fun MoneyToolsHubScreen(
                     "Debt-Free"
                 },
                 badgeColor = if (state.threeAccountSmartBudgetReport.activeDebts.isNotEmpty()) AmberWarn else Emerald500,
+            ),
+            // FEATURED #2: Season 2 Wave 1 (v5.4.0) 3-Account Payday Autopilot, Fun Weekend Runway & Bank Copy
+            ToolDirectoryEntry(
+                key = "THREE_ACCOUNT_AUTOPILOT_V54",
+                category = "Smart 3-Account Budget & Debt-Kill",
+                title = "3-Account Payday Autopilot, Weekend Fun & Bank Copy",
+                subtitle = "3-step payday verifier, Fri–Sun Fun cap, mid-cycle bill timing, overtime splitter & 1-tap bank copy",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.wave1ThreeAccountAutopilot.paydayChecklist.hasDetectedPaycheck) {
+                    "${state.wave1ThreeAccountAutopilot.paydayChecklist.completedStepsCount}/3 Payday"
+                } else {
+                    state.wave1ThreeAccountAutopilot.funRunwayAndFreeze.freezeBadgeLabel.take(12)
+                },
+                badgeColor = when (state.wave1ThreeAccountAutopilot.funRunwayAndFreeze.freezeStatusCode) {
+                    "FREEZE_UNTIL_PAYDAY" -> CoralWarn
+                    "WATCH_80_PCT" -> AmberWarn
+                    else -> Emerald500
+                },
             ),
 
             // GROUP A: Checkbook & Receipts
@@ -443,6 +462,10 @@ fun MoneyToolsHubScreen(
         ) {
             when (selectedEntry.key) {
                 "THREE_ACCOUNT_SMART_BUDGET" -> com.geist.homekey.ui.components.ThreeAccountSmartBudgetCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "THREE_ACCOUNT_AUTOPILOT_V54" -> com.geist.homekey.ui.components.Wave1ThreeAccountAutopilotSuiteCard(
                     state = state,
                     viewModel = viewModel,
                 )
