@@ -331,13 +331,13 @@ object FlagshipV53Engine {
         }.sumOf { it.amount.coerceAtLeast(0.0) }
 
         val unpaidDetectedBills = detectedRecurringBills.filter { cand ->
-            val dueStillAhead = activeYm != YearMonth.from(today) || cand.typicalDayOfMonth >= today.dayOfMonth
+            val dueStillAhead = activeYm != YearMonth.from(today) || cand.estimatedDueDay >= today.dayOfMonth
             val matchedInLedger = monthExpenseTitlesLower.any { t ->
-                val prefix = cand.title.lowercase(Locale.US).take(6).trim()
+                val prefix = cand.displayTitle.lowercase(Locale.US).take(6).trim()
                 prefix.length >= 3 && t.contains(prefix)
             }
             dueStillAhead && !matchedInLedger
-        }.sumOf { it.estimatedMonthlyAmount.coerceAtLeast(0.0) }
+        }.sumOf { it.averageAmount.coerceAtLeast(0.0) }
 
         val unpaidBillsRemaining = roundCents(unpaidExplicitBills + unpaidDetectedBills)
 
@@ -506,7 +506,7 @@ object FlagshipV53Engine {
         // 5. PART B: GOING-FORWARD MONTHLY & BI-WEEKLY PAYCHECK 3-ACCOUNT SPLIT
         val fullMonthlyFixedBills = roundCents(
             cleanBills.sumOf { it.amount.coerceAtLeast(0.0) } +
-                detectedRecurringBills.sumOf { it.estimatedMonthlyAmount.coerceAtLeast(0.0) }
+                detectedRecurringBills.sumOf { it.averageAmount.coerceAtLeast(0.0) }
         ).let { explicit ->
             if (explicit > 0.0) explicit
             else if (hasRealNonSampleAccount) goal.currentMonthlyRent.coerceAtLeast(0.0)
