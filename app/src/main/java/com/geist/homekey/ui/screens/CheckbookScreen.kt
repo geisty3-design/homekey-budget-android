@@ -232,6 +232,31 @@ fun CheckbookScreen(
             }
         }
 
+        // Compact 1-Row Quick Launch: Instant Offline "Ask My Checkbook" & Statement Table OCR
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("ASK_MY_CHECKBOOK_OFFLINE") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ask Checkbook", maxLines = 1)
+                }
+                FilledTonalButton(
+                    onClick = { viewModel.openMoneyTool("STATEMENT_TABLE_OCR_IMPORT") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Statement OCR", maxLines = 1)
+                }
+            }
+        }
+
         // Clean 2-Pill Switcher: Transactions vs. By Merchant
         item {
             val effectivePinnedCheckbook =

@@ -537,5 +537,8 @@ object SeedData {
         AppSettingEntity("dualBuyerTourRatingsJson", "{}"),
         AppSettingEntity("familyGiftRecordsJson", "[]"),
         AppSettingEntity("completedMonthlyCheckInsCsv", ""),
+        AppSettingEntity("lastPaystubOcrText", ""),
+        AppSettingEntity("lastPaDisclosureOcrText", ""),
+        AppSettingEntity("lastAskCheckbookQuery", ""),
     )
 }

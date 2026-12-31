@@ -890,6 +890,33 @@ data class HomeKeyUiState(
             currentNoSpendStreakDays = 0,
             goalName = "PA Home Goal",
         ),
+    val paystubW2IncomeReport: com.geist.homekey.domain.PaystubW2QualifyingIncomeReport =
+        com.geist.homekey.domain.FlagshipV52Engine.parseAndVerifyPaystubOrW2Income(""),
+    val offlineCheckbookQueryAnswer: com.geist.homekey.domain.OfflineCheckbookQueryAnswer =
+        com.geist.homekey.domain.FlagshipV52Engine.answerOfflineCheckbookQuery(
+            rawQuery = "",
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
+    val paSellerDisclosureOcrReport: com.geist.homekey.domain.PaSellerDisclosureOcrReport =
+        com.geist.homekey.domain.FlagshipV52Engine.scanPaSellerDisclosureRedFlags(""),
+    val weeklyThreeSmartMovesReport: com.geist.homekey.domain.WeeklyThreeSmartMovesReport =
+        com.geist.homekey.domain.FlagshipV52Engine.evaluateWeeklyThreeSmartMoves(
+            selectedMonthKey = YearMonth.now().toString(),
+            verifiedCheckingCashDollars = 0.0,
+            recurringBills = emptyList(),
+            monthTransactions = emptyList(),
+            categories = emptyList(),
+            unspent7DayPulseSurplusDollars = 0.0,
+            currentNoWantStreakDays = 0,
+        ),
+    val trailing3MonthAutoTunerReport: com.geist.homekey.domain.Trailing3MonthAutoTunerReport =
+        com.geist.homekey.domain.FlagshipV52Engine.evaluateTrailing3MonthEnvelopeAutoTuner(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            verifiedAvgMonthlyIncomeDollars = 0.0,
+        ),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
     val requestedToolKey: String? = null,
     val phoneLanIp: String = "",
@@ -1647,6 +1674,38 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             goalName = effectiveGoal.goalName,
         )
 
+        val paystubW2IncomeReport = com.geist.homekey.domain.FlagshipV52Engine.parseAndVerifyPaystubOrW2Income(
+            rawOcrText = meta.settings["lastPaystubOcrText"],
+            existingMonthlyDebtsDollars = effectiveGoal.existingMonthlyDebts,
+            activeMortgageRatePercent = mortgage.interestRatePercent,
+            downPaymentPercent = effectiveGoal.downPaymentPercent,
+        )
+        val offlineCheckbookQueryAnswer = com.geist.homekey.domain.FlagshipV52Engine.answerOfflineCheckbookQuery(
+            rawQuery = meta.settings["lastAskCheckbookQuery"],
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+        )
+        val paSellerDisclosureOcrReport = com.geist.homekey.domain.FlagshipV52Engine.scanPaSellerDisclosureRedFlags(
+            rawDisclosureText = meta.settings["lastPaDisclosureOcrText"],
+        )
+        val weeklyThreeSmartMovesReport = com.geist.homekey.domain.FlagshipV52Engine.evaluateWeeklyThreeSmartMoves(
+            selectedMonthKey = session.selectedMonthKey,
+            verifiedCheckingCashDollars = checkbookReport.currentCheckingBalance,
+            recurringBills = core.bills,
+            monthTransactions = monthTxs,
+            categories = core.categories,
+            unspent7DayPulseSurplusDollars = roundUpAndPulseSkimReport.weeklyUnspentPulseSurplusDollars,
+            currentNoWantStreakDays = noSpendStreakReport.currentNoWantStreakDays,
+        )
+        val activeSelectedYm = runCatching { YearMonth.parse(session.selectedMonthKey) }.getOrElse { YearMonth.now() }
+        val trailing3MonthAutoTunerReport = com.geist.homekey.domain.FlagshipV52Engine.evaluateTrailing3MonthEnvelopeAutoTuner(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            goal = effectiveGoal,
+            verifiedAvgMonthlyIncomeDollars = standings.avgMonthlyIncome,
+            referenceMonth = activeSelectedYm,
+        )
+
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
@@ -1775,6 +1834,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             familyGiftReport = familyGiftReport,
             monthlyGuidedCheckInReport = monthlyGuidedCheckInReport,
             privacySafeMilestoneReport = privacySafeMilestoneReport,
+            paystubW2IncomeReport = paystubW2IncomeReport,
+            offlineCheckbookQueryAnswer = offlineCheckbookQueryAnswer,
+            paSellerDisclosureOcrReport = paSellerDisclosureOcrReport,
+            weeklyThreeSmartMovesReport = weeklyThreeSmartMovesReport,
+            trailing3MonthAutoTunerReport = trailing3MonthAutoTunerReport,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
             phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
@@ -6350,6 +6414,104 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             if (nowDone) {
                 postBanner("Locked in $monthKey 3-Minute Money & House Check-In!")
             }
+        }
+    }
+
+    // ========================================================================
+    // WAVE 9 (v5.2.0) — ON-DEVICE DOCUMENT OCR & OFFLINE CHECKBOOK ANALYST
+    // ========================================================================
+
+    fun applyVerifiedPaystubIncomeToGoal(
+        qualifyingAnnualGross: Double,
+        verifiedMonthlyNetTakeHome: Double,
+    ) {
+        if (qualifyingAnnualGross <= 0.0) return
+        updateHouseGoal { g ->
+            g.copy(
+                grossAnnualIncome = qualifyingAnnualGross,
+                monthlyNetTakeHome = if (verifiedMonthlyNetTakeHome > 0.0) {
+                    verifiedMonthlyNetTakeHome
+                } else {
+                    g.monthlyNetTakeHome
+                },
+            )
+        }
+        postBanner(
+            "Applied OCR-verified qualifying gross (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(qualifyingAnnualGross)}/yr) to your House Goal DTI!"
+        )
+    }
+
+    fun importParsedStatementOcrRows(rows: List<com.geist.homekey.domain.ParsedStatementOcrRow>) {
+        if (rows.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val diamondChecking = dao.getAllFinancialAccounts()
+                .firstOrNull { it.isDiamondAccount() && it.accountType == "CHECKING" }
+                ?.id
+                .orEmpty()
+            val now = System.currentTimeMillis()
+            val entities = rows.mapIndexed { idx, r ->
+                val monthKey = r.dateIso.take(7)
+                BudgetTransactionEntity(
+                    id = "ocr_stmt_${now}_$idx",
+                    dateIso = r.dateIso,
+                    monthKey = monthKey,
+                    type = r.txType,
+                    categoryId = r.suggestedCategoryId,
+                    title = r.merchantTitle,
+                    amount = r.amountDollars,
+                    note = "Imported via on-device Statement Table OCR",
+                    accountId = diamondChecking,
+                    merchantRaw = r.merchantTitle,
+                    sourceChannel = "CSV_OFX",
+                    externalSyncId = "stmt_ocr_${r.dateIso}_${r.amountDollars}_${r.merchantTitle.take(12)}",
+                    isCleared = true,
+                    updatedAt = now + idx,
+                )
+            }
+            dao.upsertTransactions(entities)
+            markDirtyAndSync()
+            postBanner("Imported ${entities.size} statement OCR transaction(s) into your Diamond checkbook!")
+        }
+    }
+
+    fun updateOfflineCheckbookQuery(query: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("lastAskCheckbookQuery", query))
+        }
+    }
+
+    fun applySingleAutoTunedCategoryLimit(categoryId: String, recommendedLimitDollars: Double) {
+        if (categoryId.isBlank() || recommendedLimitDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val cat = dao.getAllCategories().firstOrNull { it.id == categoryId } ?: return@launch
+            dao.upsertCategory(
+                cat.copy(
+                    monthlyLimit = recommendedLimitDollars,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
+            postBanner(
+                "Tuned ${cat.name} to ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(recommendedLimitDollars)}/mo."
+            )
+        }
+    }
+
+    fun applyAllAutoTunedCategoryLimits() {
+        val rows = uiState.value.trailing3MonthAutoTunerReport.rows
+        if (rows.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val recById = rows.associate { it.categoryId to it.recommendedLimitDollars }
+            val now = System.currentTimeMillis()
+            val updated = dao.getAllCategories().map { cat ->
+                val newLimit = recById[cat.id]
+                if (newLimit != null && newLimit > 0.0) {
+                    cat.copy(monthlyLimit = newLimit, updatedAt = now)
+                } else cat
+            }
+            dao.upsertCategories(updated)
+            markDirtyAndSync()
+            postBanner("Applied trailing-3-month auto-tuned limits across ${updated.size} envelopes (Home HYSA locked first)!")
         }
     }
 }

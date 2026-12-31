@@ -183,6 +183,7 @@ fun MoneyToolsHubScreen(
         state.roundUpAndPulseSkimReport,
         state.verifiedNetWorthCurveReport,
         state.monthlyGuidedCheckInReport,
+        state.trailing3MonthAutoTunerReport,
         privacyBlur,
     ) {
         listOf(
@@ -337,6 +338,40 @@ fun MoneyToolsHubScreen(
 
             // GROUP D: Assistant, Sync & Devices
             ToolDirectoryEntry(
+                key = "ASK_MY_CHECKBOOK_OFFLINE",
+                category = "Assistant, Sync & Devices",
+                title = "Instant Offline \"Ask My Checkbook\" Analyst",
+                subtitle = "Ask natural questions (\"Total at Wawa in 2026\", \"Top 5 merchants\") 100% offline",
+                icon = Icons.Outlined.Search,
+                badgeText = "Offline",
+            ),
+            ToolDirectoryEntry(
+                key = "STATEMENT_TABLE_OCR_IMPORT",
+                category = "Assistant, Sync & Devices",
+                title = "Printed / PDF Bank Statement Table OCR Importer",
+                subtitle = "Photograph or paste bank statement pages to import checkbook rows with dedup",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = "ML Kit",
+            ),
+            ToolDirectoryEntry(
+                key = "WEEKLY_THREE_SMART_MOVES",
+                category = "Assistant, Sync & Devices",
+                title = "Weekly \"3 Smart Moves\" Deterministic Briefing",
+                subtitle = "Top 3 data-backed moves from 14-day bills, MTD envelope pace & 7-day pulse",
+                icon = Icons.Outlined.AutoAwesome,
+                badgeText = "3 Moves",
+            ),
+            ToolDirectoryEntry(
+                key = "ENVELOPE_AUTO_TUNER",
+                category = "Assistant, Sync & Devices",
+                title = "Trailing-3-Month Envelope Auto-Tuner",
+                subtitle = "Right-size category caps from 90-day spending while locking Home HYSA first",
+                icon = Icons.Outlined.AutoFixHigh,
+                badgeText = if (state.trailing3MonthAutoTunerReport.monthsAnalyzedCount > 0) {
+                    "${state.trailing3MonthAutoTunerReport.monthsAnalyzedCount}m Data"
+                } else null,
+            ),
+            ToolDirectoryEntry(
                 key = "MONTHLY_GUIDED_CHECKIN",
                 category = "Assistant, Sync & Devices",
                 title = "3-Minute Monthly Money & House Check-In",
@@ -421,6 +456,22 @@ fun MoneyToolsHubScreen(
                     MultiMonthFinancialWrappedCard(state = state)
                 }
                 "TAX_1099_INT" -> TaxYearAnd1099IntExporterCard(state = state, viewModel = viewModel)
+                "ASK_MY_CHECKBOOK_OFFLINE" -> com.geist.homekey.ui.components.AskMyCheckbookOfflineAnalystCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "STATEMENT_TABLE_OCR_IMPORT" -> com.geist.homekey.ui.components.StatementTableOcrImporterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "WEEKLY_THREE_SMART_MOVES" -> com.geist.homekey.ui.components.WeeklyThreeSmartMovesBriefingCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ENVELOPE_AUTO_TUNER" -> com.geist.homekey.ui.components.Trailing3MonthEnvelopeAutoTunerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "MONTHLY_GUIDED_CHECKIN" -> com.geist.homekey.ui.components.MonthlyGuidedCheckInCard(
                     state = state,
                     viewModel = viewModel,
@@ -445,8 +496,8 @@ fun MoneyToolsHubScreen(
 
     CategorizedToolDirectoryList(
         headerTitle = "Daily Money Tools",
-        headerSubtitle = "All specialized checkbook, forecast, payday, round-up, net-worth & tax tools in one tidy place — tap any tool to open it.",
-        searchPlaceholder = "Search money tools (e.g. check-in, encrypted backup, runway, round-up, tax)…",
+        headerSubtitle = "All specialized checkbook, OCR, offline analyst, forecast, payday, round-up & tax tools — tap any tool to open it.",
+        searchPlaceholder = "Search money tools (e.g. ask checkbook, statement OCR, smart moves, auto-tuner)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,
@@ -508,6 +559,8 @@ fun BuyerToolsHubScreen(
         state.dualBuyerTourScorecardReport,
         state.familyGiftReport,
         state.privacySafeMilestoneReport,
+        state.paystubW2IncomeReport,
+        state.paSellerDisclosureOcrReport,
         privacyBlur,
     ) {
         listOf(
@@ -535,8 +588,29 @@ fun BuyerToolsHubScreen(
                 subtitle = "PHFA K-FIT 5% forgivable aid, Act 1 property-tax relief & Year-2 escrow guard",
                 icon = Icons.Outlined.HomeWork,
             ),
+            ToolDirectoryEntry(
+                key = "PA_SELLER_DISCLOSURE_OCR",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA Seller's Property Disclosure OCR Red-Flag Scanner",
+                subtitle = "Scan PA Seller Disclosure pages on-device for oil tanks, seepage, knob-and-tube & stucco",
+                icon = Icons.Outlined.Gavel,
+                badgeText = state.paSellerDisclosureOcrReport.riskBadgeLabel,
+                badgeColor = when (state.paSellerDisclosureOcrReport.riskGrade) {
+                    "HIGH_RISK_INSPECT" -> CoralWarn
+                    "MODERATE_FOLLOWUP" -> AmberWarn
+                    else -> Emerald500
+                },
+            ),
 
             // GROUP 2: Credit, Debt-to-DTI, Rates, Points & Lender Quotes
+            ToolDirectoryEntry(
+                key = "PAYSTUB_W2_OCR_VERIFIER",
+                category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
+                title = "Paystub & W-2 Camera OCR Qualifying-Income Verifier",
+                subtitle = "Separate base salary/hourly pay from 24-mo overtime/bonus per Fannie/Freddie rules",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = if (state.paystubW2IncomeReport.hasScannedText) "Verified" else "ML Kit",
+            ),
             ToolDirectoryEntry(
                 key = "THREE_WAY_DEBT_DTI",
                 category = "2. Credit, Debt-to-DTI, Rates & Lender Quotes",
@@ -869,6 +943,14 @@ fun BuyerToolsHubScreen(
                     PaHomebuyerAssistanceAndTaxCard(state = state, viewModel = viewModel)
                     PaHomesteadAndEscrowGuardCard(state = state, viewModel = viewModel)
                 }
+                "PA_SELLER_DISCLOSURE_OCR" -> com.geist.homekey.ui.components.PaSellerDisclosureOcrRedFlagCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PAYSTUB_W2_OCR_VERIFIER" -> com.geist.homekey.ui.components.PaystubW2OcrIncomeVerifierCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "THREE_WAY_DEBT_DTI" -> ThreeStrategyDebtShowdownCard(state = state, viewModel = viewModel)
                 "AZEO_STATEMENT_FICO" -> AzeoStatementTimingCard(state = state, viewModel = viewModel)
                 "LIVE_RATE_WATCH" -> TargetMortgageRateWatchCard(state = state, viewModel = viewModel)
@@ -959,7 +1041,7 @@ fun BuyerToolsHubScreen(
             "PA Homebuyer & Homeowner Calculators"
         },
         headerSubtitle = "Organized by stage — tap any calculator to open a focused view with zero clutter.",
-        searchPlaceholder = "Search calculators (e.g. partner split, tour score, gift, AES share, homeowner)…",
+        searchPlaceholder = "Search calculators (e.g. paystub OCR, seller disclosure, tour score, homeowner)…",
         searchQuery = searchQuery,
         onSearchChange = { searchQuery = it },
         entries = entries,
