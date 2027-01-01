@@ -8297,7 +8297,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
     ) {
         if (stapleName.isBlank() || storeName.isBlank() || unitPriceDollars <= 0.0) return
         viewModelScope.launch(Dispatchers.IO) {
-            val list = com.geist.homekey.domain.FlagshipV61Engine.parseGroceryStapleObservations(
+            val list = com.geist.homekey.domain.FlagshipV61Engine.parseManualStapleLogs(
                 dao.getSettingValue("groceryStapleLogJson")
             ).toMutableList()
             list.add(
@@ -8313,7 +8313,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dao.upsertSetting(
                 AppSettingEntity(
                     "groceryStapleLogJson",
-                    com.geist.homekey.domain.FlagshipV61Engine.serializeGroceryStapleObservations(list),
+                    com.geist.homekey.domain.FlagshipV61Engine.serializeManualStapleLogs(list),
                 )
             )
             markDirtyAndSync()

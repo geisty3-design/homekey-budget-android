@@ -969,7 +969,7 @@ private fun QuickLogBottomSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                 )
-                FilledTonalButton(
+                androidx.compose.material3.FilledTonalButton(
                     onClick = {
                         val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(

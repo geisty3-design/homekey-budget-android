@@ -209,7 +209,7 @@ object FlagshipV64Engine {
                         rawQuery = clean,
                         allEligibleTransactions = allEligibleTransactions,
                         categories = categories,
-                    ).answerHeadline
+                    ).headlineAnswer
                 }
             }
             return SpokenVoiceCommandResult(
@@ -263,7 +263,7 @@ object FlagshipV64Engine {
                 rawQuery = clean,
                 allEligibleTransactions = allEligibleTransactions,
                 categories = categories,
-            ).answerHeadline,
+            ).headlineAnswer,
             isReadyToCommitTx = false,
         )
     }
@@ -422,9 +422,9 @@ object FlagshipV64Engine {
         }
 
         val funRep = wave1Autopilot.funRunwayAndFreeze
-        val funBudget = funRep.funCycleAllowanceDollars
-        val funSpent = (funBudget - funRep.funRemainingUntilPaydayDollars).coerceAtLeast(0.0)
-        val funUsedPct = if (funBudget > 1.0) ((funSpent / funBudget) * 100.0).coerceIn(0.0, 200.0) else 0.0
+        val funBudget = funRep.payPeriodFunAllowanceDollars
+        val funSpent = funRep.payPeriodFunSpentDollars.coerceAtLeast(0.0)
+        val funUsedPct = if (funBudget > 1.0) ((funSpent / funBudget) * 100.0).coerceIn(0.0, 200.0) else funRep.funPercentUsed.toDouble()
         val fun85Hit = funBudget > 10.0 && funUsedPct >= 85.0
 
         val hasBillEve = billEve != null
