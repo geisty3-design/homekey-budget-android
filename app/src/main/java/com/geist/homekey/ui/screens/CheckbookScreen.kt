@@ -22,11 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
@@ -53,16 +57,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.geist.homekey.R
 import com.geist.homekey.domain.CheckbookLedgerEntry
+import com.geist.homekey.domain.FlagshipV56Engine
 import com.geist.homekey.domain.SpendingDestinationSlice
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
 import com.geist.homekey.ui.components.CheckbookTransactionEditorSheet
+import com.geist.homekey.ui.components.MultiBranchChainConsolidatorCard
 import com.geist.homekey.ui.components.PhotoHeroCard
 import com.geist.homekey.ui.components.SpendWatchdogAndPaceCard
 import com.geist.homekey.ui.components.StatementReconciliationSheet
@@ -71,6 +78,7 @@ import com.geist.homekey.ui.theme.Brass400
 import com.geist.homekey.ui.theme.CoralWarn
 import com.geist.homekey.ui.theme.Emerald500
 import com.geist.homekey.ui.theme.MoneyFormat
+import com.geist.homekey.util.HomeKeyCsvAndDossierExporter
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -84,8 +92,10 @@ fun CheckbookScreen(
     onOpenReceiptScanner: () -> Unit = {},
     onOpenMoneyCoach: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val report = state.checkbookReport
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
+    val ocrTextMap = state.wave3SmartCheckbook.receiptOcrVaultReport.ocrTextByTxId
 
     var breakdownMode by remember { mutableStateOf("CATEGORIES") }
     var filterMode by remember { mutableStateOf("ALL") }
@@ -93,6 +103,9 @@ fun CheckbookScreen(
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var batchSelectMode by remember { mutableStateOf(false) }
+    var selectedBatchTxIds by remember { mutableStateOf(emptySet<String>()) }
+    var showBatchCategoryPicker by remember { mutableStateOf(false) }
     val pinnedCheckbook = state.settings["pinnedCheckbookSection"]
     var checkbookSection by remember {
         mutableStateOf(
@@ -123,7 +136,7 @@ fun CheckbookScreen(
         }.getOrDefault(state.selectedMonthKey)
     }
 
-    val visibleEntries = remember(report.entries, filterMode, searchQuery) {
+    val visibleEntries = remember(report.entries, filterMode, searchQuery, ocrTextMap) {
         val q = searchQuery.trim().lowercase(Locale.US)
         report.entries.filter { entry ->
             val typeOk = when (filterMode) {
@@ -137,7 +150,8 @@ fun CheckbookScreen(
                 entry.displayTitle.lowercase(Locale.US).contains(q) ||
                     entry.categoryLabel.lowercase(Locale.US).contains(q) ||
                     entry.transaction.note.lowercase(Locale.US).contains(q) ||
-                    entry.sourceBadge.lowercase(Locale.US).contains(q)
+                    entry.sourceBadge.lowercase(Locale.US).contains(q) ||
+                    (ocrTextMap[entry.transaction.id]?.lowercase(Locale.US)?.contains(q) == true)
             }
             typeOk && searchOk
         }
@@ -373,6 +387,36 @@ fun CheckbookScreen(
                         }
                     }
 
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.openMoneyTool("BALANCE_DISCREPANCY_V56") },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Gap Pinpointer", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.openMoneyTool("SHARED_IOU_MATCHER_V56") },
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Outlined.Group, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            val iouOpen = state.wave3SmartCheckbook.sharedIouReport.openRecords.size
+                            Text(
+                                text = if (iouOpen > 0) "Shared IOUs ($iouOpen)" else "Shared IOUs",
+                                maxLines = 1,
+                                softWrap = false,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
                     state.reconciledMonthsMap[state.selectedMonthKey]?.takeIf { it.isNotBlank() }?.let { stamp ->
                         Surface(
                             color = Emerald500.copy(alpha = 0.14f),
@@ -400,29 +444,158 @@ fun CheckbookScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Checkbook Log (${visibleEntries.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Tap any entry to edit, split, mark pending, or attach a receipt",
+                                text = if (batchSelectMode) {
+                                    "Tap rows to multi-select for bulk clear, category, or CSV slice"
+                                } else {
+                                    "Tap any entry to edit, split, mark pending, or attach a receipt"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Add Entry")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    batchSelectMode = !batchSelectMode
+                                    if (!batchSelectMode) {
+                                        selectedBatchTxIds = emptySet()
+                                        showBatchCategoryPicker = false
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Outlined.Checklist, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (batchSelectMode) "Done" else "Select")
+                            }
+                            TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Add")
+                            }
+                        }
+                    }
+
+                    if (batchSelectMode) {
+                        val selectedEntries = remember(visibleEntries, selectedBatchTxIds) {
+                            visibleEntries.filter { it.transaction.id in selectedBatchTxIds }
+                        }
+                        val batchSummary = remember(selectedEntries, state.selectedMonthKey) {
+                            FlagshipV56Engine.evaluateBatchSelectionSummary(selectedEntries, state.selectedMonthKey)
+                        }
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(12.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "${batchSummary.selectedCount} selected · Out ${MoneyFormat.maskableWhole(batchSummary.grossExpensesDollars, privacyBlur)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    Row {
+                                        TextButton(
+                                            onClick = {
+                                                selectedBatchTxIds = visibleEntries.map { it.transaction.id }.toSet()
+                                            }
+                                        ) {
+                                            Text("All (${visibleEntries.size})")
+                                        }
+                                        if (selectedBatchTxIds.isNotEmpty()) {
+                                            TextButton(onClick = { selectedBatchTxIds = emptySet() }) {
+                                                Text("None")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            viewModel.batchSetTransactionsCleared(selectedBatchTxIds, true)
+                                            selectedBatchTxIds = emptySet()
+                                            batchSelectMode = false
+                                        },
+                                        enabled = selectedBatchTxIds.isNotEmpty(),
+                                    ) {
+                                        Text("Mark Cleared")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            viewModel.batchSetTransactionsCleared(selectedBatchTxIds, false)
+                                            selectedBatchTxIds = emptySet()
+                                            batchSelectMode = false
+                                        },
+                                        enabled = selectedBatchTxIds.isNotEmpty(),
+                                    ) {
+                                        Text("Mark Pending")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showBatchCategoryPicker = !showBatchCategoryPicker },
+                                        enabled = selectedBatchTxIds.isNotEmpty(),
+                                    ) {
+                                        Text("Bulk Category")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            HomeKeyCsvAndDossierExporter.exportAndShareCheckbookCsv(
+                                                context = context,
+                                                entries = selectedEntries,
+                                                scopeLabel = batchSummary.suggestedSliceFilename,
+                                                maskAmounts = privacyBlur,
+                                            )
+                                        },
+                                        enabled = selectedEntries.isNotEmpty(),
+                                    ) {
+                                        Text("Export CSV Slice")
+                                    }
+                                }
+
+                                if (showBatchCategoryPicker && selectedBatchTxIds.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        state.categories.forEach { cat ->
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    viewModel.batchRecategorizeTransactions(selectedBatchTxIds, cat.id)
+                                                    showBatchCategoryPicker = false
+                                                    selectedBatchTxIds = emptySet()
+                                                    batchSelectMode = false
+                                                },
+                                                label = { Text(cat.name, style = MaterialTheme.typography.labelSmall) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search place, category, check #, or memo") },
+                        placeholder = { Text("Search place, category, memo, or receipt OCR text") },
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -458,7 +631,7 @@ fun CheckbookScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add Entry to start your checkbook log.",
+                            text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add to start your checkbook log.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(18.dp),
@@ -466,11 +639,32 @@ fun CheckbookScreen(
                     }
                 }
             } else {
+                val activeQueryLower = searchQuery.trim().lowercase(Locale.US)
                 items(visibleEntries, key = { it.transaction.id }) { entry ->
+                    val matchedByReceiptOcr = activeQueryLower.isNotEmpty() &&
+                        !entry.displayTitle.lowercase(Locale.US).contains(activeQueryLower) &&
+                        !entry.categoryLabel.lowercase(Locale.US).contains(activeQueryLower) &&
+                        !entry.transaction.note.lowercase(Locale.US).contains(activeQueryLower) &&
+                        (ocrTextMap[entry.transaction.id]?.lowercase(Locale.US)?.contains(activeQueryLower) == true)
+
                     CheckbookLedgerRow(
                         entry = entry,
                         privacyBlur = privacyBlur,
-                        onClick = { editingEntry = entry },
+                        batchSelectMode = batchSelectMode,
+                        isBatchSelected = entry.transaction.id in selectedBatchTxIds,
+                        matchedByReceiptOcr = matchedByReceiptOcr,
+                        onClick = {
+                            if (batchSelectMode) {
+                                val id = entry.transaction.id
+                                selectedBatchTxIds = if (id in selectedBatchTxIds) {
+                                    selectedBatchTxIds - id
+                                } else {
+                                    selectedBatchTxIds + id
+                                }
+                            } else {
+                                editingEntry = entry
+                            }
+                        },
                         onDelete = { viewModel.deleteTransaction(entry.transaction) },
                     )
                 }
@@ -569,6 +763,15 @@ fun CheckbookScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (state.wave3SmartCheckbook.multiBranchAnalyticsReport.consolidatedBrands.isNotEmpty()) {
+                item {
+                    MultiBranchChainConsolidatorCard(
+                        report = state.wave3SmartCheckbook.multiBranchAnalyticsReport,
+                        privacyBlur = privacyBlur,
+                    )
                 }
             }
 
@@ -684,6 +887,9 @@ fun CheckbookScreen(
 private fun CheckbookLedgerRow(
     entry: CheckbookLedgerEntry,
     privacyBlur: Boolean,
+    batchSelectMode: Boolean = false,
+    isBatchSelected: Boolean = false,
+    matchedByReceiptOcr: Boolean = false,
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -703,7 +909,13 @@ private fun CheckbookLedgerRow(
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(
+            containerColor = if (batchSelectMode && isBatchSelected) {
+                Emerald500.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -715,6 +927,15 @@ private fun CheckbookLedgerRow(
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
         ) {
+            if (batchSelectMode) {
+                Icon(
+                    imageVector = if (isBatchSelected) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                    contentDescription = if (isBatchSelected) "Selected" else "Not selected",
+                    tint = if (isBatchSelected) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -748,6 +969,21 @@ private fun CheckbookLedgerRow(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CoralWarn,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (matchedByReceiptOcr) {
+                        Spacer(Modifier.width(4.dp))
+                        Surface(
+                            color = Brass400.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = "OCR Match",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Emerald500,
+                                fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }

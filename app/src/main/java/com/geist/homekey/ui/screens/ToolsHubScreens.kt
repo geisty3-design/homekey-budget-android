@@ -27,10 +27,12 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Gavel
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Handyman
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Splitscreen
 import androidx.compose.material.icons.outlined.Stars
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -187,6 +190,7 @@ fun MoneyToolsHubScreen(
         state.threeAccountSmartBudgetReport,
         state.wave1ThreeAccountAutopilot,
         state.wave2DebtKillMastery,
+        state.wave3SmartCheckbook,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
@@ -241,6 +245,58 @@ fun MoneyToolsHubScreen(
             ),
 
             // GROUP A: Checkbook & Receipts
+            ToolDirectoryEntry(
+                key = "SMART_CHECKBOOK_V56",
+                category = "Checkbook & Receipts",
+                title = "Smart Checkbook Suite: Gap Pinpointer, OCR Vault & IOUs",
+                subtitle = "All Wave 3 tools in one view: 1-click bank discrepancy pinpointer, full-text receipt OCR, shared IOUs & chains",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.wave3SmartCheckbook.balanceDiscrepancyReport.statusCode == "ALIGNED_EXACT") "Aligned ✓"
+                else if (!state.wave3SmartCheckbook.balanceDiscrepancyReport.hasLiveCheckingAccount) "Wave 3"
+                else "${state.wave3SmartCheckbook.balanceDiscrepancyReport.suspectItems.size} Suspect",
+                badgeColor = if (state.wave3SmartCheckbook.balanceDiscrepancyReport.statusCode == "ALIGNED_EXACT") Emerald500 else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "BALANCE_DISCREPANCY_V56",
+                category = "Checkbook & Receipts",
+                title = "1-Click Checkbook-vs-Bank Discrepancy Pinpointer",
+                subtitle = "Compares your Checkbook register vs. live Diamond Checking & isolates exact float or duplicate entries",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.wave3SmartCheckbook.balanceDiscrepancyReport.statusCode == "ALIGNED_EXACT") "$0.00 Gap"
+                else MoneyFormat.maskableCents(state.wave3SmartCheckbook.balanceDiscrepancyReport.rawDiscrepancyDollars, privacyBlur),
+                badgeColor = if (state.wave3SmartCheckbook.balanceDiscrepancyReport.statusCode == "ALIGNED_EXACT") Emerald500 else AmberWarn,
+            ),
+            ToolDirectoryEntry(
+                key = "RECEIPT_OCR_VAULT_V56",
+                category = "Checkbook & Receipts",
+                title = "Offline Full-Text Receipt OCR Vault & Search",
+                subtitle = "Indexes ML Kit receipt text offline so searching 'brake pads', 'router', or 'pharmacy' finds the exact receipt",
+                icon = Icons.Outlined.DocumentScanner,
+                badgeText = "${state.wave3SmartCheckbook.receiptOcrVaultReport.indexedOcrReceiptsCount} Indexed",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "SHARED_IOU_MATCHER_V56",
+                category = "Checkbook & Receipts",
+                title = "Split-With-Friends IOUs & Venmo/Zelle Payback Matcher",
+                subtitle = "Protects your Fun Account from someone else's half of shared tabs & matches incoming reimbursements in 1 tap",
+                icon = Icons.Outlined.Group,
+                badgeText = if (state.wave3SmartCheckbook.sharedIouReport.openUnsettledTotalDollars > 0.0) {
+                    MoneyFormat.maskableWhole(state.wave3SmartCheckbook.sharedIouReport.openUnsettledTotalDollars, privacyBlur)
+                } else "0 Open",
+                badgeColor = if (state.wave3SmartCheckbook.sharedIouReport.suggestedPaybackMatches.isNotEmpty()) Emerald500 else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "MULTI_BRANCH_BRANDS_V56",
+                category = "Checkbook & Receipts",
+                title = "Multi-Branch Chain Consolidator & 90d Visit Analytics",
+                subtitle = "Groups numbered branches (WAWA 8042 + WAWA 0193, GIANT #6421) into unified parent brands with avg ticket & drift",
+                icon = Icons.Outlined.Storefront,
+                badgeText = if (state.wave3SmartCheckbook.multiBranchAnalyticsReport.multiLocationBrandsCount > 0) {
+                    "${state.wave3SmartCheckbook.multiBranchAnalyticsReport.multiLocationBrandsCount} Chains"
+                } else null,
+                badgeColor = Brass500,
+            ),
             ToolDirectoryEntry(
                 key = "FLOAT_SHIELD",
                 category = "Checkbook & Receipts",
@@ -350,6 +406,21 @@ fun MoneyToolsHubScreen(
             ),
 
             // GROUP C: Subscriptions, Challenges & Taxes
+            ToolDirectoryEntry(
+                key = "FREE_TRIAL_ALARM_V56",
+                category = "Subscriptions, Challenges & Taxes",
+                title = "Free-Trial & Promo 'Cancel 48h Before Charge' Alarm",
+                subtitle = "Fires a Pixel 10 Pro XL lock-screen alert 48 hours before any 7-day or 30-day trial bills your card",
+                icon = Icons.Outlined.NotificationsActive,
+                badgeText = when {
+                    state.wave3SmartCheckbook.freeTrialAlarmReport.urgent48hAlertRows.isNotEmpty() ->
+                        "${state.wave3SmartCheckbook.freeTrialAlarmReport.urgent48hAlertRows.size} 48H!"
+                    state.wave3SmartCheckbook.freeTrialAlarmReport.activeTrialsCount > 0 ->
+                        "${state.wave3SmartCheckbook.freeTrialAlarmReport.activeTrialsCount} Armed"
+                    else -> "48h Shield"
+                },
+                badgeColor = if (state.wave3SmartCheckbook.freeTrialAlarmReport.urgent48hAlertRows.isNotEmpty()) CoralWarn else Emerald500,
+            ),
             ToolDirectoryEntry(
                 key = "VERIFIED_NET_WORTH_CURVE",
                 category = "Subscriptions, Challenges & Taxes",
@@ -500,6 +571,30 @@ fun MoneyToolsHubScreen(
                     viewModel = viewModel,
                 )
                 "FEE_LEAKAGE_AUDITOR_V55" -> com.geist.homekey.ui.components.FeeAndInterestLeakageAuditorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "SMART_CHECKBOOK_V56" -> com.geist.homekey.ui.components.Wave3SmartCheckbookSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "BALANCE_DISCREPANCY_V56" -> com.geist.homekey.ui.components.BalanceDiscrepancyPinpointerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "RECEIPT_OCR_VAULT_V56" -> com.geist.homekey.ui.components.ReceiptOcrVaultSearchCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "SHARED_IOU_MATCHER_V56" -> com.geist.homekey.ui.components.SharedIouAndPaybackMatcherCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "MULTI_BRANCH_BRANDS_V56" -> com.geist.homekey.ui.components.MultiBranchChainConsolidatorCard(
+                    report = state.wave3SmartCheckbook.multiBranchAnalyticsReport,
+                    privacyBlur = privacyBlur,
+                )
+                "FREE_TRIAL_ALARM_V56" -> com.geist.homekey.ui.components.FreeTrialCancel48hAlarmCard(
                     state = state,
                     viewModel = viewModel,
                 )

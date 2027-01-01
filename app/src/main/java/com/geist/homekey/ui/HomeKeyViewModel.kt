@@ -963,6 +963,13 @@ data class HomeKeyUiState(
             allEligibleTransactions = emptyList(),
             categories = emptyList(),
         ),
+    val wave3SmartCheckbook: com.geist.homekey.domain.Wave3SmartCheckbookBundle =
+        com.geist.homekey.domain.FlagshipV56Engine.evaluateWave3SmartCheckbook(
+            eligibleAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            selectedMonthKey = YearMonth.now().toString(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1780,6 +1787,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             rawCheckedPaydayJson = meta.settings["payday3AcctCheckedJson"],
             customExtraInflowDollars = meta.settings["extraInflowCandidateDollars"]?.toDoubleOrNull() ?: 0.0,
             extraInflowFunRewardPercentRaw = meta.settings["extraInflowFunRewardPct"]?.toIntOrNull() ?: 15,
+            rawSharedIousJson = meta.settings["sharedIouRecordsJson"],
         )
         val wave2DebtKillMastery = com.geist.homekey.domain.FlagshipV55Engine.evaluateWave2DebtKillMastery(
             threeAcctReport = threeAccountSmartBudgetReport,
@@ -1791,6 +1799,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             rawPromoCliffJson = meta.settings["promoAprCliffRecordsJson"],
             microPaymentCandidateRaw = meta.settings["debtMicroPayCandidateDollars"]?.toDoubleOrNull() ?: 50.0,
             rawAnnualFeeAuditsJson = meta.settings["annualFeeCardAuditsJson"],
+        )
+        val wave3SmartCheckbook = com.geist.homekey.domain.FlagshipV56Engine.evaluateWave3SmartCheckbook(
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            selectedMonthKey = session.selectedMonthKey,
+            rawReceiptOcrIndexJson = meta.settings["receiptOcrIndexJson"],
+            receiptSearchQuery = meta.settings["receiptOcrSearchQuery"].orEmpty(),
+            rawSharedIousJson = meta.settings["sharedIouRecordsJson"],
+            rawFreeTrialAlarmsJson = meta.settings["freeTrialAlarmsJson"],
+            rawBankBalanceOverride = meta.settings["discrepancyBankBalanceOverride"],
         )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
@@ -1944,6 +1963,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             threeAccountSmartBudgetReport = threeAccountSmartBudgetReport,
             wave1ThreeAccountAutopilot = wave1ThreeAccountAutopilot,
             wave2DebtKillMastery = wave2DebtKillMastery,
+            wave3SmartCheckbook = wave3SmartCheckbook,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -4437,17 +4457,21 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 "HOUSE_DEPOSIT" -> "house_fund"
                 else -> newCategoryId.ifBlank { existing.categoryId }
             }
+            val cleanReceipt = receiptUri.trim()
             dao.upsertTransaction(
                 existing.copy(
                     title = cleanTitle,
                     categoryId = resolvedCat,
                     note = newNote.trim(),
                     isCleared = isCleared,
-                    receiptUri = receiptUri.trim(),
+                    receiptUri = cleanReceipt,
                     pendingCloudSync = true,
                     updatedAt = System.currentTimeMillis(),
                 )
             )
+            if (cleanReceipt.isNotBlank() && cleanReceipt != existing.receiptUri) {
+                indexReceiptPhotoPathOfflineInternal(existing.id, cleanReceipt)
+            }
             if (alwaysApplyMerchantRule && existing.type == "EXPENSE") {
                 val matchKey = com.geist.homekey.domain.HomeKeyPowerPlusEngine.normalizeMerchantKey(
                     existing.merchantRaw.ifBlank { existing.title }
@@ -4515,6 +4539,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         dateIso: String,
         receiptPath: String,
         note: String,
+        rawOcrText: String = "",
     ) {
         if (amount <= 0.0) {
             postBanner("Enter a receipt total greater than $0.00.")
@@ -4526,9 +4551,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             val checkingAcct = dao.getAllFinancialAccounts()
                 .filter { HomeBuyerPowerTools.isAccountEligibleForMoney(it, diamondOnly) }
                 .firstOrNull { it.accountType == "CHECKING" }
+            val newTxId = "tx_rcpt_${UUID.randomUUID().toString().take(10)}"
             dao.upsertTransaction(
                 BudgetTransactionEntity(
-                    id = "tx_rcpt_${UUID.randomUUID().toString().take(10)}",
+                    id = newTxId,
                     dateIso = cleanDate,
                     monthKey = cleanDate.take(7),
                     type = "EXPENSE",
@@ -4544,9 +4570,26 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     updatedAt = System.currentTimeMillis(),
                 )
             )
+            if (rawOcrText.isNotBlank()) {
+                var updatedIndex = com.geist.homekey.domain.FlagshipV56Engine.upsertReceiptOcrIndexJson(
+                    dao.getSettingValue("receiptOcrIndexJson"),
+                    newTxId,
+                    rawOcrText,
+                )
+                if (receiptPath.isNotBlank()) {
+                    updatedIndex = com.geist.homekey.domain.FlagshipV56Engine.upsertReceiptOcrIndexJson(
+                        updatedIndex,
+                        receiptPath,
+                        rawOcrText,
+                    )
+                }
+                dao.upsertSetting(AppSettingEntity("receiptOcrIndexJson", updatedIndex))
+            } else if (receiptPath.isNotBlank()) {
+                indexReceiptPhotoPathOfflineInternal(newTxId, receiptPath)
+            }
             HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
             markDirtyAndSync()
-            postBanner("Logged scanned receipt '${merchantTitle.ifBlank { "Receipt" }}' (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(amount)}) with photo attached!")
+            postBanner("Logged & OCR-indexed receipt '${merchantTitle.ifBlank { "Receipt" }}' (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(amount)})!")
         }
     }
 
@@ -7208,6 +7251,329 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // SEASON 2 · WAVE 3 (v5.6.0) — RECEIPT OCR VAULT, SHARED IOUs, BALANCE
+    // DISCREPANCY PINPOINTER, 48H FREE-TRIAL ALARM & BATCH CHECKBOOK EDITOR
+    // ========================================================================
+
+    private suspend fun indexReceiptPhotoPathOfflineInternal(
+        txId: String,
+        storedPathOrUri: String,
+    ): Boolean {
+        val viewableUri = com.geist.homekey.util.MlKitDocumentScanner.resolveViewableUri(
+            getApplication(),
+            storedPathOrUri,
+        ) ?: return false
+        val text = com.geist.homekey.util.MlKitDocumentScanner.recognizeTextFromUri(
+            getApplication(),
+            viewableUri,
+        ).getOrNull()?.trim().orEmpty()
+        if (text.isBlank()) return false
+        var updated = com.geist.homekey.domain.FlagshipV56Engine.upsertReceiptOcrIndexJson(
+            dao.getSettingValue("receiptOcrIndexJson"),
+            txId,
+            text,
+        )
+        updated = com.geist.homekey.domain.FlagshipV56Engine.upsertReceiptOcrIndexJson(
+            updated,
+            storedPathOrUri,
+            text,
+        )
+        dao.upsertSetting(AppSettingEntity("receiptOcrIndexJson", updated))
+        return true
+    }
+
+    fun indexAllUnindexedReceiptsOffline() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existingIndex = com.geist.homekey.domain.FlagshipV56Engine.parseReceiptOcrIndex(
+                dao.getSettingValue("receiptOcrIndexJson")
+            )
+            val candidates = dao.getAllTransactions().filter { tx ->
+                tx.receiptUri.isNotBlank() &&
+                    !tx.accountId.endsWith("_sample") &&
+                    existingIndex[tx.id].isNullOrBlank() &&
+                    existingIndex[tx.receiptUri].isNullOrBlank()
+            }
+            if (candidates.isEmpty()) {
+                postBanner("All attached Checkbook receipt photos are already OCR-indexed offline!")
+                return@launch
+            }
+            var indexedCount = 0
+            candidates.forEach { tx ->
+                if (indexReceiptPhotoPathOfflineInternal(tx.id, tx.receiptUri)) {
+                    indexedCount++
+                }
+            }
+            markDirtyAndSync()
+            postBanner("Indexed $indexedCount/${candidates.size} attached receipt photo(s) into your offline OCR search vault!")
+        }
+    }
+
+    fun setReceiptOcrSearchQuery(query: String) {
+        saveSetting("receiptOcrSearchQuery", query)
+    }
+
+    fun saveManualReceiptOcrTags(transactionId: String, lineItemTags: String) {
+        if (transactionId.isBlank() || lineItemTags.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = com.geist.homekey.domain.FlagshipV56Engine.upsertReceiptOcrIndexJson(
+                dao.getSettingValue("receiptOcrIndexJson"),
+                transactionId,
+                lineItemTags,
+            )
+            dao.upsertSetting(AppSettingEntity("receiptOcrIndexJson", updated))
+            markDirtyAndSync()
+            postBanner("Saved offline searchable receipt tags for Checkbook search!")
+        }
+    }
+
+    fun addSharedIouRecord(
+        friendName: String,
+        title: String,
+        totalBillDollars: Double,
+        friendOwesDollars: Double,
+        dateIso: String = LocalDate.now().toString(),
+        categoryId: String = "cat_dining",
+        expenseTxId: String = "",
+    ) {
+        if (friendName.isBlank() || friendOwesDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseSharedIouRecords(
+                dao.getSettingValue("sharedIouRecordsJson")
+            ).toMutableList()
+            val cleanDate = runCatching { LocalDate.parse(dateIso.trim()).toString() }
+                .getOrElse { LocalDate.now().toString() }
+            list.add(
+                com.geist.homekey.domain.SharedIouRecord(
+                    id = "iou_${System.currentTimeMillis()}",
+                    expenseTxId = expenseTxId,
+                    friendName = friendName.trim(),
+                    title = title.trim().ifBlank { "Shared Tab" },
+                    dateIso = cleanDate,
+                    totalBillDollars = maxOf(totalBillDollars, friendOwesDollars),
+                    friendOwesDollars = friendOwesDollars,
+                    categoryId = categoryId.ifBlank { "cat_dining" },
+                    isSettled = false,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "sharedIouRecordsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeSharedIouRecords(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner(
+                "Logged IOU: ${friendName.trim()} owes ${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(friendOwesDollars)} (excluded from personal Fun spend!)."
+            )
+        }
+    }
+
+    fun settleSharedIouRecord(iouId: String, matchedIncomeTxId: String = "") {
+        if (iouId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val todayIso = LocalDate.now().toString()
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseSharedIouRecords(
+                dao.getSettingValue("sharedIouRecordsJson")
+            ).map { rec ->
+                if (rec.id == iouId) {
+                    rec.copy(
+                        isSettled = true,
+                        settledByIncomeTxId = matchedIncomeTxId,
+                        settledDateIso = todayIso,
+                    )
+                } else rec
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "sharedIouRecordsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeSharedIouRecords(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Marked shared IOU reimbursed & settled!")
+        }
+    }
+
+    fun deleteSharedIouRecord(iouId: String) {
+        if (iouId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseSharedIouRecords(
+                dao.getSettingValue("sharedIouRecordsJson")
+            ).filterNot { it.id == iouId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "sharedIouRecordsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeSharedIouRecords(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun setDiscrepancyBankBalanceOverride(rawInput: String) {
+        val clean = rawInput.trim()
+        if (clean.isEmpty()) {
+            saveSetting("discrepancyBankBalanceOverride", "")
+            return
+        }
+        val parsed = clean.replace("$", "").replace(",", "").toDoubleOrNull()
+        if (parsed != null) {
+            saveSetting("discrepancyBankBalanceOverride", String.format(Locale.US, "%.2f", parsed))
+        }
+    }
+
+    fun markDiscrepancyTransactionCleared(transactionId: String) {
+        if (transactionId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = dao.getAllTransactions().firstOrNull { it.id == transactionId } ?: return@launch
+            dao.upsertTransaction(
+                target.copy(
+                    isCleared = true,
+                    pendingCloudSync = true,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner("Marked '${target.title}' cleared in Checkbook!")
+        }
+    }
+
+    fun removeDuplicateManualDiscrepancyEntry(manualTxId: String) {
+        if (manualTxId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = dao.getAllTransactions().firstOrNull { it.id == manualTxId } ?: return@launch
+            captureAutoSnapshotInternal("Before Removing Duplicate Manual Entry (${target.title})")
+            dao.deleteTransaction(manualTxId)
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            markDirtyAndSync()
+            postBanner("Removed duplicate manual entry '${target.title}' (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(target.amount)}).")
+        }
+    }
+
+    fun addFreeTrialCancelAlarm(
+        serviceName: String,
+        firstChargeDateIso: String,
+        postTrialAmountDollars: Double,
+        billingCadence: String = "MONTHLY",
+        cancelNote: String = "",
+    ) {
+        if (serviceName.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseFreeTrialAlarms(
+                dao.getSettingValue("freeTrialAlarmsJson")
+            ).toMutableList()
+            val cleanDate = runCatching { LocalDate.parse(firstChargeDateIso.trim()).toString() }
+                .getOrElse { LocalDate.now().plusDays(7).toString() }
+            list.add(
+                com.geist.homekey.domain.FreeTrialCancelAlarmRecord(
+                    id = "trial_${System.currentTimeMillis()}",
+                    serviceName = serviceName.trim(),
+                    firstChargeDateIso = cleanDate,
+                    postTrialAmountDollars = postTrialAmountDollars.coerceAtLeast(0.0),
+                    billingCadence = if (billingCadence.equals("ANNUAL", ignoreCase = true)) "ANNUAL" else "MONTHLY",
+                    cancelNote = cancelNote.trim(),
+                    isCanceled = false,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "freeTrialAlarmsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeFreeTrialAlarms(list),
+                )
+            )
+            markDirtyAndSync()
+            com.geist.homekey.autopilot.SetAsideReminderScheduler.evaluateAndNotifySmartGuardrails(getApplication())
+            postBanner("Armed 48h cancel lock-screen alarm for ${serviceName.trim()} (first draft $cleanDate)!")
+        }
+    }
+
+    fun toggleFreeTrialCanceled(alarmId: String) {
+        if (alarmId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseFreeTrialAlarms(
+                dao.getSettingValue("freeTrialAlarmsJson")
+            ).map { rec ->
+                if (rec.id == alarmId) rec.copy(isCanceled = !rec.isCanceled) else rec
+            }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "freeTrialAlarmsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeFreeTrialAlarms(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun deleteFreeTrialCancelAlarm(alarmId: String) {
+        if (alarmId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV56Engine.parseFreeTrialAlarms(
+                dao.getSettingValue("freeTrialAlarmsJson")
+            ).filterNot { it.id == alarmId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "freeTrialAlarmsJson",
+                    com.geist.homekey.domain.FlagshipV56Engine.serializeFreeTrialAlarms(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun batchSetTransactionsCleared(transactionIds: Set<String>, isCleared: Boolean) {
+        if (transactionIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Batch Checkbook Clear (${transactionIds.size} rows)")
+            val now = System.currentTimeMillis()
+            val updated = dao.getAllTransactions()
+                .filter { it.id in transactionIds }
+                .map { tx ->
+                    tx.copy(
+                        isCleared = isCleared,
+                        pendingCloudSync = true,
+                        updatedAt = now,
+                    )
+                }
+            if (updated.isNotEmpty()) {
+                dao.upsertTransactions(updated)
+                HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+                markDirtyAndSync()
+                postBanner(
+                    "Batch marked ${updated.size} Checkbook row(s) ${if (isCleared) "Cleared ✓" else "Pending"}!"
+                )
+            }
+        }
+    }
+
+    fun batchRecategorizeTransactions(transactionIds: Set<String>, newCategoryId: String) {
+        if (transactionIds.isEmpty() || newCategoryId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            captureAutoSnapshotInternal("Before Batch Recategorize (${transactionIds.size} rows)")
+            val now = System.currentTimeMillis()
+            val catName = dao.getAllCategories().firstOrNull { it.id == newCategoryId }?.name ?: newCategoryId
+            val updated = dao.getAllTransactions()
+                .filter { it.id in transactionIds && it.type == "EXPENSE" }
+                .map { tx ->
+                    tx.copy(
+                        categoryId = newCategoryId,
+                        pendingCloudSync = true,
+                        updatedAt = now,
+                    )
+                }
+            if (updated.isNotEmpty()) {
+                dao.upsertTransactions(updated)
+                HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+                markDirtyAndSync()
+                postBanner("Batch recategorized ${updated.size} expense row(s) to '$catName'!")
+            } else {
+                postBanner("Select at least 1 Expense row to recategorize.")
+            }
         }
     }
 }

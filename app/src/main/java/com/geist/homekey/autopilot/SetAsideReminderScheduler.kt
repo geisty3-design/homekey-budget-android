@@ -325,6 +325,7 @@ object SetAsideReminderScheduler {
                     categories = categories,
                     goal = goal,
                     rawCheckedPaydayJson = settings["payday3AcctCheckedJson"],
+                    rawSharedIousJson = settings["sharedIouRecordsJson"],
                     today = today,
                 )
                 val funRep = autopilot.funRunwayAndFreeze
@@ -369,6 +370,58 @@ object SetAsideReminderScheduler {
                             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_CUSHION + 20, notif)
                             postedCount += 1
                         }
+                    }
+                }
+            }
+        }
+
+        val freeTrial48hEnabled = settings["guardrailFreeTrial48hAlertEnabled"] != "false"
+        if (freeTrial48hEnabled) {
+            val trialReport = com.geist.homekey.domain.FlagshipV56Engine.evaluateFreeTrialCancelAlarms(
+                rawFreeTrialAlarmsJson = settings["freeTrialAlarmsJson"],
+                today = today,
+            )
+            val topUrgentTrial = trialReport.urgent48hAlertRows.firstOrNull()
+            if (topUrgentTrial != null) {
+                val trialAlertKey = "${topUrgentTrial.record.id}|${topUrgentTrial.daysUntilFirstCharge}"
+                if (forceTestPreview || trialAlertKey != settings["lastFreeTrial48hAlertKey"]) {
+                    dao.upsertSetting(AppSettingEntity("lastFreeTrial48hAlertKey", trialAlertKey))
+                    val title = if (topUrgentTrial.daysUntilFirstCharge == 0) {
+                        "Cancel Today: ${topUrgentTrial.record.serviceName} Drafts Today!"
+                    } else {
+                        "48h Cancel Alarm: ${topUrgentTrial.record.serviceName} (${topUrgentTrial.daysUntilFirstCharge}d Left)"
+                    }
+                    val body = if (privacyBlur) {
+                        "A tracked free trial or promo rate drafts within 48 hours. Tap to cancel or mark canceled."
+                    } else {
+                        "${topUrgentTrial.record.serviceName} bills ${MoneyFormat.dollarsAndCents(topUrgentTrial.record.postTrialAmountDollars)} on ${topUrgentTrial.record.firstChargeDateIso} (${MoneyFormat.wholeDollars(topUrgentTrial.annualizedCostIfKeptDollars)}/yr). Cancel now to protect your budget!"
+                    }
+                    val trialPi = PendingIntent.getActivity(
+                        context,
+                        REQUEST_CODE + 15,
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("com.geist.homekey://tool/FREE_TRIAL_ALARM_V56"),
+                            context,
+                            MainActivity::class.java,
+                        ).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val notif = NotificationCompat.Builder(context, GUARDRAIL_CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setVisibility(if (privacyBlur) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+                        .setAutoCancel(true)
+                        .setContentIntent(trialPi)
+                        .addAction(0, "Open Trial Alarm", trialPi)
+                        .build()
+                    runCatching {
+                        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID_CUSHION + 25, notif)
+                        postedCount += 1
                     }
                 }
             }

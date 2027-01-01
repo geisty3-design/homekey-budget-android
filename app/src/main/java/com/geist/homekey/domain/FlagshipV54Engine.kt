@@ -171,6 +171,7 @@ object FlagshipV54Engine {
         rawCheckedPaydayJson: String? = "{}",
         customExtraInflowDollars: Double = 0.0,
         extraInflowFunRewardPercentRaw: Int = 15,
+        rawSharedIousJson: String? = "[]",
         today: LocalDate = LocalDate.now(),
     ): Wave1ThreeAccountAutopilotBundle {
         val cleanTxs = if (threeAcctReport.hasVerifiedLiveAccounts) {
@@ -199,6 +200,7 @@ object FlagshipV54Engine {
             goal = goal,
             paydayChecklist = paydayChecklist,
             nextPaydayDate = nextPaydayDate,
+            rawSharedIousJson = rawSharedIousJson,
             today = today,
         )
 
@@ -431,6 +433,7 @@ object FlagshipV54Engine {
         goal: HouseGoalEntity,
         paydayChecklist: PaydayThreeAccountChecklistReport,
         nextPaydayDate: LocalDate,
+        rawSharedIousJson: String? = "[]",
         today: LocalDate,
     ): FunAccountRunwayAndFreezeReport {
         val daysUntilPayday = ChronoUnit.DAYS.between(today, nextPaydayDate).toInt().coerceAtLeast(1)
@@ -463,14 +466,20 @@ object FlagshipV54Engine {
         }
 
         val wantCatIds = categories.filter { it.groupType == "WANT" }.map { it.id }.toSet()
-        val funSpentInPeriod = roundCents(
-            cleanTxs.filter {
-                it.type == "EXPENSE" &&
-                    it.dateIso >= periodStartIso &&
+        val rawFunSpentInPeriod = cleanTxs.filter {
+            it.type == "EXPENSE" &&
+                it.dateIso >= periodStartIso &&
+                it.dateIso <= today.toString() &&
+                it.categoryId in wantCatIds
+        }.sumOf { it.amount }
+        val iouFunOffsetInPeriod = FlagshipV56Engine.parseSharedIouRecords(rawSharedIousJson)
+            .filter {
+                it.dateIso >= periodStartIso &&
                     it.dateIso <= today.toString() &&
                     it.categoryId in wantCatIds
-            }.sumOf { it.amount }
-        )
+            }
+            .sumOf { it.friendOwesDollars }
+        val funSpentInPeriod = roundCents((rawFunSpentInPeriod - iouFunOffsetInPeriod).coerceAtLeast(0.0))
 
         val dedicatedFunAcct = !threeAcctReport.funBucket.isVirtualSubBucket
         val funPool = if (dedicatedFunAcct && threeAcctReport.funBucket.currentBalanceDollars > 0.0) {

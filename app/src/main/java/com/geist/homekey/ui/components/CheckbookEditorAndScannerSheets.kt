@@ -637,6 +637,7 @@ fun CameraOcrScannerSheet(
         dateIso: String,
         receiptPath: String,
         note: String,
+        rawOcrText: String,
     ) -> Unit,
     onLoadScannedLoanEstimate: (ParsedLoanEstimateScan) -> Unit,
 ) {
@@ -649,6 +650,7 @@ fun CameraOcrScannerSheet(
     var persistedPhotoPath by remember { mutableStateOf("") }
 
     var parsedReceipt by remember { mutableStateOf<ParsedReceiptScan?>(null) }
+    var latestReceiptRawOcrText by remember { mutableStateOf("") }
     var receiptMerchant by remember { mutableStateOf("") }
     var receiptAmountText by remember { mutableStateOf("") }
     var receiptDateIso by remember { mutableStateOf(LocalDate.now().toString()) }
@@ -682,6 +684,7 @@ fun CameraOcrScannerSheet(
                     if (scanMode == "LOAN_ESTIMATE") {
                         parsedLoanEstimate = DocumentOcrParser.parseLoanEstimateText(rawText)
                     } else {
+                        latestReceiptRawOcrText = rawText
                         val rec = DocumentOcrParser.parseReceiptText(rawText)
                         parsedReceipt = rec
                         receiptMerchant = rec.merchantName
@@ -901,6 +904,7 @@ fun CameraOcrScannerSheet(
                                     receiptDateIso,
                                     persistedPhotoPath,
                                     receiptNote,
+                                    latestReceiptRawOcrText,
                                 )
                                 onDismiss()
                             },

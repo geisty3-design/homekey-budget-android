@@ -623,7 +623,7 @@ fun HomeKeyApp(
             initialMode = activeScannerMode ?: "RECEIPT",
             categories = state.categories,
             onDismiss = { activeScannerMode = null },
-            onLogScannedReceipt = { merchant, amt, catId, dateIso, receiptPath, note ->
+            onLogScannedReceipt = { merchant, amt, catId, dateIso, receiptPath, note, rawOcrText ->
                 viewModel.logScannedReceiptTransaction(
                     merchantTitle = merchant,
                     amount = amt,
@@ -631,6 +631,7 @@ fun HomeKeyApp(
                     dateIso = dateIso,
                     receiptPath = receiptPath,
                     note = note,
+                    rawOcrText = rawOcrText,
                 )
             },
             onLoadScannedLoanEstimate = { parsedLe ->

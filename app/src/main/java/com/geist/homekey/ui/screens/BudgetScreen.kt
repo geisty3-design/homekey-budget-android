@@ -427,6 +427,49 @@ fun BudgetScreen(
         // SECTION 2: MONTHLY BILLS
         // ====================================================================
         if (budgetSection == "BILLS") {
+            item {
+                val trialRep = state.wave3SmartCheckbook.freeTrialAlarmReport
+                val hasUrgent48h = trialRep.urgent48hAlertRows.isNotEmpty()
+                val bannerColor = if (hasUrgent48h) CoralWarn else Brass500
+                Surface(
+                    color = bannerColor.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.openMoneyTool("FREE_TRIAL_ALARM_V56") },
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (hasUrgent48h) {
+                                    "⚠ 48h Cancel Alarm: ${trialRep.urgent48hAlertRows.first().record.serviceName} drafts soon!"
+                                } else {
+                                    "Free-Trial & Promo 'Cancel 48h Before Charge' Alarm (${trialRep.activeTrialsCount} active)"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (hasUrgent48h) CoralWarn else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Arm a Pixel lock-screen alert 48 hours before any 7-day or 30-day trial bills your card",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = "Manage →",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Emerald500,
+                        )
+                    }
+                }
+            }
+
             if (state.recurringBillAutoMatchReport.autoMarkableCount > 0 ||
                 state.recurringBillAutoMatchReport.spikeCount > 0
             ) {

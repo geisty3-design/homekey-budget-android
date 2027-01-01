@@ -553,5 +553,10 @@ object SeedData {
         AppSettingEntity("promoAprCliffRecordsJson", "[]"),
         AppSettingEntity("debtMicroPayCandidateDollars", "50"),
         AppSettingEntity("annualFeeCardAuditsJson", "[]"),
+        AppSettingEntity("receiptOcrIndexJson", "{}"),
+        AppSettingEntity("sharedIouRecordsJson", "[]"),
+        AppSettingEntity("freeTrialAlarmsJson", "[]"),
+        AppSettingEntity("guardrailFreeTrial48hAlertEnabled", "true"),
+        AppSettingEntity("discrepancyBankBalanceOverride", ""),
     )
 }
