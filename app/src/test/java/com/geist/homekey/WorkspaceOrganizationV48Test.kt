@@ -10,10 +10,11 @@ import org.junit.Test
 class WorkspaceOrganizationV48Test {
 
     @Test
-    fun `every AppTab belongs cleanly to Daily Money, Homebuyer, or Homeowner mode`() {
+    fun `every AppTab belongs cleanly to Daily Money, Homebuyer, Homeowner, or Wealth mode`() {
         val dailyTabs = AppTab.entries.filter { it.belongsToMode() == WorkspaceMode.DAILY_MONEY }.toSet()
         val buyerTabs = AppTab.entries.filter { it.belongsToMode() == WorkspaceMode.HOMEBUYER }.toSet()
         val ownerTabs = AppTab.entries.filter { it.belongsToMode() == WorkspaceMode.HOMEOWNER }.toSet()
+        val wealthTabs = AppTab.entries.filter { it.belongsToMode() == WorkspaceMode.WEALTH }.toSet()
 
         assertEquals(
             setOf(
@@ -47,10 +48,23 @@ class WorkspaceOrganizationV48Test {
             ownerTabs,
         )
 
+        assertEquals(
+            setOf(
+                AppTab.WEALTH_OVERVIEW,
+                AppTab.WEALTH_WATERFALL,
+                AppTab.WEALTH_TIMELINE,
+                AppTab.WEALTH_TOOLS,
+            ),
+            wealthTabs,
+        )
+
         assertTrue("Modes must partition all AppTab values cleanly", dailyTabs.intersect(buyerTabs).isEmpty())
         assertTrue("Modes must partition all AppTab values cleanly", dailyTabs.intersect(ownerTabs).isEmpty())
+        assertTrue("Modes must partition all AppTab values cleanly", dailyTabs.intersect(wealthTabs).isEmpty())
         assertTrue("Modes must partition all AppTab values cleanly", buyerTabs.intersect(ownerTabs).isEmpty())
-        assertEquals(AppTab.entries.size, dailyTabs.size + buyerTabs.size + ownerTabs.size)
+        assertTrue("Modes must partition all AppTab values cleanly", buyerTabs.intersect(wealthTabs).isEmpty())
+        assertTrue("Modes must partition all AppTab values cleanly", ownerTabs.intersect(wealthTabs).isEmpty())
+        assertEquals(AppTab.entries.size, dailyTabs.size + buyerTabs.size + ownerTabs.size + wealthTabs.size)
     }
 
     @Test
