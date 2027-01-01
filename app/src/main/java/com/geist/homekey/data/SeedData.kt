@@ -558,5 +558,11 @@ object SeedData {
         AppSettingEntity("freeTrialAlarmsJson", "[]"),
         AppSettingEntity("guardrailFreeTrial48hAlertEnabled", "true"),
         AppSettingEntity("discrepancyBankBalanceOverride", ""),
+        AppSettingEntity("paPropertyRiskConfigJson", "{}"),
+        AppSettingEntity("paUoFlaggedItemsCsv", ""),
+        AppSettingEntity("escalationOfferConfigJson", "{}"),
+        AppSettingEntity("finalistHomeIdsCsv", ""),
+        AppSettingEntity("paSolarEvaluatorConfigJson", "{}"),
+        AppSettingEntity("roomTaggedTourNotesJson", "[]"),
     )
 }

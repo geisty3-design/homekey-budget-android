@@ -749,10 +749,56 @@ fun BuyerToolsHubScreen(
         state.paystubW2IncomeReport,
         state.paSellerDisclosureOcrReport,
         state.wave2DebtKillMastery,
+        state.wave4PaHouseHuntEdge,
         privacyBlur,
     ) {
         listOf(
             // GROUP 1: PA Township, School-Tax & Location Calculators
+            ToolDirectoryEntry(
+                key = "PA_HOUSE_HUNT_EDGE_V57",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA House-Hunt Edge Suite: Risks, U&O, Escalation & Solar",
+                subtitle = "All Wave 4 tools: Finalist Matrix, Escalation vs. Assist, Sewer/Stucco/Radon, Municipal U&O, Solar & Room Photos",
+                icon = Icons.Outlined.Shield,
+                badgeText = "Wave 4",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_AGE_RISK_RESERVE_V57",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA Sewer-Lateral, Stucco, Radon & Well/Septic Risk Calc",
+                subtitle = "Estimates specialist inspection add-ons & realistic repair reserves by PA home era & exterior",
+                icon = Icons.Outlined.Shield,
+                badgeText = "Reserve ${MoneyFormat.maskableWhole(state.wave4PaHouseHuntEdge.ageRiskReserveReport.recommendedRiskReserveDollars, privacyBlur)}",
+                badgeColor = if (state.wave4PaHouseHuntEdge.ageRiskReserveReport.overallRiskGrade == "HIGH_SPECIALIST_INSPECT") CoralWarn else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_MUNICIPAL_UO_V57",
+                category = "1. PA Township, School-Tax & Location",
+                title = "PA Borough / Township Use & Occupancy (U&O) Checklist",
+                subtitle = "Checks sidewalk slabs, GFCIs, 10-yr smoke/CO, sump sewer disconnect, handrails & open permits",
+                icon = Icons.Outlined.Gavel,
+                badgeText = if (state.wave4PaHouseHuntEdge.municipalUoReport.flaggedCount == 0) "Clear U&O"
+                else "${state.wave4PaHouseHuntEdge.municipalUoReport.flaggedCount} Flagged",
+                badgeColor = if (state.wave4PaHouseHuntEdge.municipalUoReport.flaggedCount == 0) Emerald500 else CoralWarn,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_SOLAR_EVALUATOR_V57",
+                category = "1. PA Township, School-Tax & Location",
+                title = "Solar Roof Lease / PPA vs. Owned-Solar PA Evaluator",
+                subtitle = "Compare owned PA SREC/net-metering value vs. 20-yr solar leases that hurt DTI & re-roofing",
+                icon = Icons.Outlined.Stars,
+                badgeText = when (state.wave4PaHouseHuntEdge.solarEvaluationReport.verdictCode) {
+                    "ASSET_BOOSTER" -> "Owned ✓"
+                    "REQUIRE_SELLER_LOAN_PAYOFF" -> "UCC-1 Loan"
+                    else -> "Lease DTI!"
+                },
+                badgeColor = when (state.wave4PaHouseHuntEdge.solarEvaluationReport.verdictCode) {
+                    "ASSET_BOOSTER" -> Emerald500
+                    "REQUIRE_SELLER_LOAN_PAYOFF" -> AmberWarn
+                    else -> CoralWarn
+                },
+            ),
             ToolDirectoryEntry(
                 key = "PA_CLR_SCHOOL_TAX",
                 category = "1. PA Township, School-Tax & Location",
@@ -863,6 +909,36 @@ fun BuyerToolsHubScreen(
             ),
 
             // GROUP 3: Offer Negotiation, Lease Timing & Move-In
+            ToolDirectoryEntry(
+                key = "ESCALATION_VS_ASSIST_V57",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "Escalation-Clause Cap vs. Seller-Assist Net Simulator",
+                subtitle = "Model +$2,500 escalations up to your hard ceiling alongside seller assist, seller net & PITI cap",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = "Max ${state.wave4PaHouseHuntEdge.escalationOfferReport.maxLtvAllowedAssistPercent.toInt()}% Assist",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "FINALIST_HOME_MATRIX_V57",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "Head-to-Head PA Finalist Matrix (Top 2–3 Homes)",
+                subtitle = "Side-by-side Down Payment, Exact Wire, True Monthly Cost, Tour Consensus & Post-Close Runway",
+                icon = Icons.Outlined.HomeWork,
+                badgeText = if (state.wave4PaHouseHuntEdge.finalistMatrixReport.hasTwoOrMoreRealSavedHomes) {
+                    "${state.wave4PaHouseHuntEdge.finalistMatrixReport.finalistColumns.size} Homes"
+                } else "Shortlist",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "ROOM_TOUR_ORGANIZER_V57",
+                category = "3. Offer Negotiation, Lease Timing & Move-In",
+                title = "Showing Quick-Note & Room-Tagged Photo Organizer",
+                subtitle = "Tag open-house photos & notes by room (Basement, HVAC, Roof/Yard, Kitchen) offline",
+                icon = Icons.Outlined.HomeWork,
+                badgeText = if (state.wave4PaHouseHuntEdge.roomOrganizerReport.allNotes.isNotEmpty()) {
+                    "${state.wave4PaHouseHuntEdge.roomOrganizerReport.allNotes.size} Notes"
+                } else "Offline",
+            ),
             ToolDirectoryEntry(
                 key = "INSPECTION_BRI",
                 category = "3. Offer Negotiation, Lease Timing & Move-In",
@@ -1145,6 +1221,34 @@ fun BuyerToolsHubScreen(
         ) {
             when (selectedEntry.key) {
                 "PIXEL_ECOSYSTEM_V53" -> com.geist.homekey.ui.components.PixelEcosystemMasteryV53Card(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_HOUSE_HUNT_EDGE_V57" -> com.geist.homekey.ui.components.Wave4PaHouseHuntEdgeSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_AGE_RISK_RESERVE_V57" -> com.geist.homekey.ui.components.PaAgeBasedRiskReserveCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_MUNICIPAL_UO_V57" -> com.geist.homekey.ui.components.PaMunicipalUoResaleChecklistCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ESCALATION_VS_ASSIST_V57" -> com.geist.homekey.ui.components.EscalationVsSellerAssistOfferCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "FINALIST_HOME_MATRIX_V57" -> com.geist.homekey.ui.components.HeadToHeadFinalistMatrixCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_SOLAR_EVALUATOR_V57" -> com.geist.homekey.ui.components.PaSolarListingEvaluatorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ROOM_TOUR_ORGANIZER_V57" -> com.geist.homekey.ui.components.ShowingRoomTaggedPhotoOrganizerCard(
                     state = state,
                     viewModel = viewModel,
                 )

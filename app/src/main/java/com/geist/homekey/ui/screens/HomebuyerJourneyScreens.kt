@@ -286,7 +286,38 @@ fun HouseHuntStageScreen(
             }
         }
 
-        if (state.evaluatedProperties.size >= 2) {
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilledTonalButton(
+                    onClick = { viewModel.openBuyerTool("ESCALATION_VS_ASSIST_V57") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.Calculate, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Escalation & Assist")
+                }
+                FilledTonalButton(
+                    onClick = { viewModel.openBuyerTool("PA_HOUSE_HUNT_EDGE_V57") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.VerifiedUser, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("PA Risks, U&O & Rooms")
+                }
+            }
+        }
+
+        if (state.wave4PaHouseHuntEdge.finalistMatrixReport.hasTwoOrMoreRealSavedHomes) {
+            item {
+                com.geist.homekey.ui.components.HeadToHeadFinalistMatrixCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+            }
+        } else if (state.evaluatedProperties.size >= 2) {
             item {
                 SideBySidePropertyComparisonCard(
                     state = state,

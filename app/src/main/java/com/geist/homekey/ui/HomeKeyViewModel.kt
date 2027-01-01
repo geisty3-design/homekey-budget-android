@@ -970,6 +970,19 @@ data class HomeKeyUiState(
             categories = emptyList(),
             selectedMonthKey = YearMonth.now().toString(),
         ),
+    val wave4PaHouseHuntEdge: com.geist.homekey.domain.Wave4PaHouseHuntEdgeBundle =
+        com.geist.homekey.domain.FlagshipV57Engine.evaluateWave4PaHouseHuntEdge(
+            goal = SeedData.zeroSlateHouseGoal(),
+            eligibleAccounts = emptyList(),
+            evaluatedProperties = emptyList(),
+            dualBuyerTourReport = com.geist.homekey.domain.FlagshipV51Engine.evaluateDualBuyerTourScorecard(
+                savedProperties = emptyList(),
+                buyerANickname = "Buyer A",
+                buyerBNickname = "Partner",
+                rawRatingsJson = "{}",
+            ),
+            monthlyEssentialNeedsFloorDollars = 2_400.0,
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1811,6 +1824,20 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             rawFreeTrialAlarmsJson = meta.settings["freeTrialAlarmsJson"],
             rawBankBalanceOverride = meta.settings["discrepancyBankBalanceOverride"],
         )
+        val wave4PaHouseHuntEdge = com.geist.homekey.domain.FlagshipV57Engine.evaluateWave4PaHouseHuntEdge(
+            goal = effectiveGoal,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            evaluatedProperties = evaluatedProps,
+            dualBuyerTourReport = dualBuyerTourScorecardReport,
+            monthlyEssentialNeedsFloorDollars = threeAccountSmartBudgetReport.monthlyEssentialBillsAndNeedsDollars,
+            paTransferTaxBuyerPercent = paCountyClosingReport.buyerTransferTaxPercent,
+            rawRiskConfigJson = meta.settings["paPropertyRiskConfigJson"],
+            rawUoFlaggedCsv = meta.settings["paUoFlaggedItemsCsv"],
+            rawEscalationConfigJson = meta.settings["escalationOfferConfigJson"],
+            rawFinalistIdsCsv = meta.settings["finalistHomeIdsCsv"],
+            rawSolarConfigJson = meta.settings["paSolarEvaluatorConfigJson"],
+            rawRoomNotesJson = meta.settings["roomTaggedTourNotesJson"],
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -1964,6 +1991,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave1ThreeAccountAutopilot = wave1ThreeAccountAutopilot,
             wave2DebtKillMastery = wave2DebtKillMastery,
             wave3SmartCheckbook = wave3SmartCheckbook,
+            wave4PaHouseHuntEdge = wave4PaHouseHuntEdge,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -2148,6 +2176,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                             "DUAL_BUYER_TOUR_SCORECARD", "FAMILY_GIFT_TRACKER",
                             "ENCRYPTED_SHORTLIST_SHARE", "PRIVACY_SAFE_MILESTONES",
                             "BALANCE_TRANSFER_BREAK_EVEN_V55",
+                            "PA_HOUSE_HUNT_EDGE_V57", "PA_AGE_RISK_RESERVE_V57",
+                            "PA_MUNICIPAL_UO_V57", "ESCALATION_VS_ASSIST_V57",
+                            "FINALIST_HOME_MATRIX_V57", "PA_SOLAR_EVALUATOR_V57",
+                            "ROOM_TOUR_ORGANIZER_V57",
                         )
                         if (toolKey in buyerKeys) {
                             openBuyerTool(toolKey)
@@ -7574,6 +7606,101 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 postBanner("Select at least 1 Expense row to recategorize.")
             }
+        }
+    }
+
+    // ========================================================================
+    // SEASON 2 · WAVE 4 (v5.7.0) — PA HOUSE-HUNT EDGE, MUNICIPAL U&O,
+    // ESCALATION OFFER SIMULATOR, SOLAR EVALUATOR & ROOM-TAGGED TOUR ORGANIZER
+    // ========================================================================
+
+    fun updatePaPropertyRiskConfig(cfg: com.geist.homekey.domain.PaPropertyRiskConfig) {
+        saveSetting(
+            "paPropertyRiskConfigJson",
+            com.geist.homekey.domain.FlagshipV57Engine.serializePaPropertyRiskConfig(cfg),
+        )
+    }
+
+    fun togglePaUoFlaggedItem(itemKey: String) {
+        if (itemKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val current = (dao.getSettingValue("paUoFlaggedItemsCsv") ?: "")
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (!current.add(itemKey)) {
+                current.remove(itemKey)
+            }
+            dao.upsertSetting(AppSettingEntity("paUoFlaggedItemsCsv", current.joinToString(",")))
+            markDirtyAndSync()
+        }
+    }
+
+    fun updateEscalationOfferConfig(cfg: com.geist.homekey.domain.EscalationOfferConfig) {
+        saveSetting(
+            "escalationOfferConfigJson",
+            com.geist.homekey.domain.FlagshipV57Engine.serializeEscalationOfferConfig(cfg),
+        )
+        postBanner("Updated PA Escalation-Clause & Seller-Assist net-proceeds simulation!")
+    }
+
+    fun updatePaSolarConfig(cfg: com.geist.homekey.domain.PaSolarListingConfig) {
+        saveSetting(
+            "paSolarEvaluatorConfigJson",
+            com.geist.homekey.domain.FlagshipV57Engine.serializePaSolarConfig(cfg),
+        )
+    }
+
+    fun addRoomTaggedTourNote(
+        propertyId: String,
+        propertyLabel: String,
+        roomTag: String,
+        noteText: String,
+        photoUri: String = "",
+        isRedFlag: Boolean = false,
+    ) {
+        if (noteText.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV57Engine.parseRoomTaggedTourNotes(
+                dao.getSettingValue("roomTaggedTourNotesJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.RoomTaggedTourNote(
+                    id = "room_${System.currentTimeMillis()}",
+                    propertyId = propertyId.trim(),
+                    propertyLabel = propertyLabel.trim().ifBlank { "Open House Tour" },
+                    roomTag = roomTag.trim().ifBlank { "LIVING_LAYOUT" },
+                    noteText = noteText.trim(),
+                    photoUri = photoUri.trim(),
+                    isRedFlag = isRedFlag,
+                    createdDateIso = LocalDate.now().toString(),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "roomTaggedTourNotesJson",
+                    com.geist.homekey.domain.FlagshipV57Engine.serializeRoomTaggedTourNotes(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Saved room-tagged open-house note for '${propertyLabel.trim().ifBlank { "Tour" }}'!")
+        }
+    }
+
+    fun deleteRoomTaggedTourNote(noteId: String) {
+        if (noteId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV57Engine.parseRoomTaggedTourNotes(
+                dao.getSettingValue("roomTaggedTourNotesJson")
+            ).filterNot { it.id == noteId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "roomTaggedTourNotesJson",
+                    com.geist.homekey.domain.FlagshipV57Engine.serializeRoomTaggedTourNotes(list),
+                )
+            )
+            markDirtyAndSync()
         }
     }
 }
