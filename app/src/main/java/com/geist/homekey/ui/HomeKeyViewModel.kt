@@ -1043,6 +1043,11 @@ data class HomeKeyUiState(
             goal = SeedData.zeroSlateHouseGoal(),
             cashToClose = HomeSavingsCalculator.computeCashToClose(SeedData.zeroSlateHouseGoal()),
         ),
+    val wave7PaHomeownerOps: com.geist.homekey.domain.Wave7PaHomeownerOpsBundle =
+        com.geist.homekey.domain.FlagshipV62Engine.evaluateWave7PaHomeownerOps(
+            allEligibleTransactions = emptyList(),
+            closedProfile = com.geist.homekey.domain.ClosedHomeProfile(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1951,6 +1956,15 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             raiseLockPercentRaw = meta.settings["raiseLockToWealthPct"]?.toIntOrNull() ?: 80,
             selectedMonthKey = session.selectedMonthKey,
         )
+        val wave7PaHomeownerOps = com.geist.homekey.domain.FlagshipV62Engine.evaluateWave7PaHomeownerOps(
+            allEligibleTransactions = eligibleTxs,
+            closedProfile = closedProfile,
+            rawSeasonalMaintDoneCsv = meta.settings["paSeasonalMaintDoneCsv"],
+            rawContractorBidsJson = meta.settings["paContractorBidsJson"],
+            rawEnergy25cConfigJson = meta.settings["paEnergy25cConfigJson"],
+            rawHomeInventoryJson = meta.settings["homeInventoryVaultJson"],
+            rawAnnualTaxAppealJson = meta.settings["paAnnualTaxAppealConfigJson"],
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -2111,6 +2125,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             smartCheckbookBudgetReport = smartCheckbookBudgetReport,
             wave5WealthAndFreedom = wave5WealthAndFreedom,
             wave6InflationDefense = wave6InflationDefense,
+            wave7PaHomeownerOps = wave7PaHomeownerOps,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -2304,6 +2319,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                             "PA_MUNICIPAL_UO_V57", "ESCALATION_VS_ASSIST_V57",
                             "FINALIST_HOME_MATRIX_V57", "PA_SOLAR_EVALUATOR_V57",
                             "ROOM_TOUR_ORGANIZER_V57",
+                            "PA_HOMEOWNER_OPS_SUITE_V62", "PA_SEASONAL_MAINT_V62",
+                            "PA_UTILITY_LEAK_DETECTOR_V62", "PA_CONTRACTOR_HICPA_V62",
+                            "PA_ENERGY_25C_ROI_V62", "HO3_INVENTORY_VAULT_V62",
+                            "PA_ANNUAL_TAX_APPEAL_V62",
                         )
                         if (toolKey in buyerKeys) {
                             openBuyerTool(toolKey)
@@ -8249,6 +8268,158 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             }
             markDirtyAndSync()
             postBanner("Updated Zero Lifestyle Creep raise lock (${lockPercent.coerceIn(50, 100)}% → Savings/Debt-Kill)!")
+        }
+    }
+
+    // ========================================================================
+    // WAVE 7 (v6.2.0): PA HOMEOWNER SEASONAL OPS, 25C ENERGY & CONTRACTOR SHIELD
+    // ========================================================================
+
+    fun togglePaSeasonalMaintTask(taskKey: String) {
+        if (taskKey.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = com.geist.homekey.domain.FlagshipV62Engine.toggleSeasonalMaintCsv(
+                existingCsv = dao.getSettingValue("paSeasonalMaintDoneCsv"),
+                taskKey = taskKey,
+            )
+            dao.upsertSetting(AppSettingEntity("paSeasonalMaintDoneCsv", updated))
+            markDirtyAndSync()
+        }
+    }
+
+    fun addPaContractorBid(
+        contractorName: String,
+        projectScope: String,
+        totalBidDollars: Double,
+        upfrontDepositDollars: Double,
+        paHicNumber: String,
+        hasCoi: Boolean,
+        hasLienWaiver: Boolean,
+    ) {
+        if (contractorName.isBlank() || totalBidDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV62Engine.parseContractorBids(
+                dao.getSettingValue("paContractorBidsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.ContractorBidQuote(
+                    id = "bid_${System.currentTimeMillis()}",
+                    contractorName = contractorName.trim(),
+                    projectScope = projectScope.trim().ifBlank { "Home Improvement" },
+                    totalBidDollars = totalBidDollars,
+                    upfrontDepositDollars = upfrontDepositDollars.coerceAtLeast(0.0),
+                    paHicRegistrationNumber = paHicNumber.trim(),
+                    hasVerifiedCoiInsurance = hasCoi,
+                    includesFinalLienWaiver = hasLienWaiver,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "paContractorBidsJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeContractorBids(list),
+                )
+            )
+            markDirtyAndSync()
+            val depPct = (upfrontDepositDollars / totalBidDollars) * 100.0
+            if (depPct > 33.4) {
+                postBanner("⚠ PA HICPA Guardrail: ${contractorName.trim()} asks ${depPct.toInt()}% upfront (>33.3% PA 1/3 cap)!")
+            } else {
+                postBanner("Added ${contractorName.trim()} quote (${MoneyFormat.wholeDollars(totalBidDollars)}) to 3-Bid Comparator!")
+            }
+        }
+    }
+
+    fun deletePaContractorBid(bidId: String) {
+        if (bidId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV62Engine.parseContractorBids(
+                dao.getSettingValue("paContractorBidsJson")
+            ).filterNot { it.id == bidId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "paContractorBidsJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeContractorBids(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updatePaEnergy25cConfig(cfg: com.geist.homekey.domain.PaEnergy25cConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "paEnergy25cConfigJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeEnergy25cConfig(cfg),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated Federal 25C (30%) + ${cfg.paUtilityProviderKey} Act 129 rebate calculation!")
+        }
+    }
+
+    fun addHomeInventoryVaultItem(
+        roomTag: String,
+        itemName: String,
+        brandModel: String,
+        serialNumber: String,
+        replacementValueDollars: Double,
+        localPhotoPath: String,
+    ) {
+        if (itemName.isBlank() || replacementValueDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV62Engine.parseHomeInventoryItems(
+                dao.getSettingValue("homeInventoryVaultJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.HomeInventoryVaultItem(
+                    id = "inv_${System.currentTimeMillis()}",
+                    roomTag = roomTag.trim(),
+                    itemName = itemName.trim(),
+                    brandModel = brandModel.trim(),
+                    serialNumber = serialNumber.trim(),
+                    replacementValueDollars = replacementValueDollars,
+                    purchaseYear = LocalDate.now().year,
+                    localPhotoPath = localPhotoPath.trim(),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "homeInventoryVaultJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeHomeInventoryItems(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Vaulted '${itemName.trim()}' (${MoneyFormat.wholeDollars(replacementValueDollars)}) in offline HO-3 Claim Vault!")
+        }
+    }
+
+    fun deleteHomeInventoryVaultItem(itemId: String) {
+        if (itemId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV62Engine.parseHomeInventoryItems(
+                dao.getSettingValue("homeInventoryVaultJson")
+            ).filterNot { it.id == itemId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "homeInventoryVaultJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeHomeInventoryItems(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updatePaAnnualTaxAppealConfig(cfg: com.geist.homekey.domain.PaAnnualTaxAppealConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "paAnnualTaxAppealConfigJson",
+                    com.geist.homekey.domain.FlagshipV62Engine.serializeAnnualTaxAppealConfig(cfg),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated ${cfg.countyKey} County PA STEB CLR property-tax appeal worksheet!")
         }
     }
 }

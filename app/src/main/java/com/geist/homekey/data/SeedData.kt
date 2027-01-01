@@ -578,5 +578,10 @@ object SeedData {
         AppSettingEntity("vehicleAnnualMilesDriven", "12500"),
         AppSettingEntity("raisePreviewPerPaycheckDollars", "0"),
         AppSettingEntity("raiseLockToWealthPct", "80"),
+        AppSettingEntity("paSeasonalMaintDoneCsv", ""),
+        AppSettingEntity("paContractorBidsJson", "[]"),
+        AppSettingEntity("paEnergy25cConfigJson", "{}"),
+        AppSettingEntity("homeInventoryVaultJson", "[]"),
+        AppSettingEntity("paAnnualTaxAppealConfigJson", "{}"),
     )
 }

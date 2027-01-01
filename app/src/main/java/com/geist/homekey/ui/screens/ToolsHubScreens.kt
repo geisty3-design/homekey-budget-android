@@ -947,9 +947,82 @@ fun BuyerToolsHubScreen(
         state.paSellerDisclosureOcrReport,
         state.wave2DebtKillMastery,
         state.wave4PaHouseHuntEdge,
+        state.wave7PaHomeownerOps,
         privacyBlur,
     ) {
         listOf(
+            // GROUP 0 / WAVE 7 (v6.2.0): PA Homeowner Seasonal Ops, Energy 25C & Contractor Shield
+            ToolDirectoryEntry(
+                key = "PA_HOMEOWNER_OPS_SUITE_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "v6.2 PA Homeowner Operations Suite (All 6 Tools)",
+                subtitle = "PA 4-Season Checklist, Water/HVAC Leak Detector, 3-Bid HICPA Shield, Fed 25C + Act 129 ROI, HO-3 Vault & Tax Appeal",
+                icon = Icons.Outlined.Handyman,
+                badgeText = "Wave 7",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_SEASONAL_MAINT_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "PA 4-Season Preventative Maintenance Checklist",
+                subtitle = "Sump battery backup, hose-bib freeze shutoff, radon U-tube, stucco caulk & PA ice-dam checks",
+                icon = Icons.Outlined.Handyman,
+                badgeText = "${state.wave7PaHomeownerOps.seasonalMaintReport.currentSeasonCompletedCount}/${state.wave7PaHomeownerOps.seasonalMaintReport.currentSeasonTotalCount} ${state.wave7PaHomeownerOps.seasonalMaintReport.currentSeason}",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_UTILITY_LEAK_DETECTOR_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "PA Utility Weather-Anomaly & Water/HVAC Leak Detector",
+                subtitle = "Monitors real Checkbook PECO/PPL/UGI & Aqua PA bills for silent toilet/pipe leaks or aux-heat spikes",
+                icon = Icons.Outlined.NotificationsActive,
+                badgeText = if (state.wave7PaHomeownerOps.utilityLeakReport.activeAlertCount > 0) {
+                    "${state.wave7PaHomeownerOps.utilityLeakReport.activeAlertCount} Alert!"
+                } else "Clear ✓",
+                badgeColor = if (state.wave7PaHomeownerOps.utilityLeakReport.activeAlertCount > 0) CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_CONTRACTOR_HICPA_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "3-Bid Contractor Comparator & PA HICPA Deposit Shield",
+                subtitle = "Flags >33% upfront deposits under PA HICPA 1/3 rule + checks PA HIC#, COI insurance & lien waivers",
+                icon = Icons.Outlined.Shield,
+                badgeText = if (state.wave7PaHomeownerOps.contractorBidsReport.flaggedHicpaViolationCount > 0) {
+                    "${state.wave7PaHomeownerOps.contractorBidsReport.flaggedHicpaViolationCount} >33% Flag"
+                } else "${state.wave7PaHomeownerOps.contractorBidsReport.evaluatedBids.size} Bids",
+                badgeColor = if (state.wave7PaHomeownerOps.contractorBidsReport.flaggedHicpaViolationCount > 0) CoralWarn else Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_ENERGY_25C_ROI_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "Federal 25C (30%) & PA Act 129 Utility Rebate ROI",
+                subtitle = "Stacks \$2,000/\$1,200 IRS 25C credits with PECO, PPL, Met-Ed & Duquesne Light rebates",
+                icon = Icons.Outlined.AutoGraph,
+                badgeText = "-${MoneyFormat.maskableWhole(state.wave7PaHomeownerOps.energy25cReport.totalIncentivesStackedDollars, privacyBlur)}",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "HO3_INVENTORY_VAULT_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "Offline Room-by-Room Home Inventory & HO-3 Claim Vault",
+                subtitle = "Store serial numbers, replacement values, offline photos & 1-tap HO-3 insurance claim CSV",
+                icon = Icons.Outlined.Shield,
+                badgeText = "${state.wave7PaHomeownerOps.homeInventoryVaultReport.items.size} Items",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_ANNUAL_TAX_APPEAL_V62",
+                category = "0. PA Homeowner Seasonal Ops, 25C Energy & Contractor Shield (v6.2)",
+                title = "Annual PA County Property-Tax Appeal Checkup",
+                subtitle = "Tests Assessed Value ÷ County STEB CLR vs. comps ahead of PA Aug 1 / Sep 1 appeal deadline",
+                icon = Icons.Outlined.Gavel,
+                badgeText = when (state.wave7PaHomeownerOps.annualTaxAppealReport.verdictCode) {
+                    "APPEAL_STRONG_WIN" -> "Save ${MoneyFormat.maskableWhole(state.wave7PaHomeownerOps.annualTaxAppealReport.projectedAnnualTaxSavingsDollars, privacyBlur)}/y"
+                    "BORDERLINE_WATCH" -> "Watch CLR"
+                    else -> "Don't Appeal"
+                },
+                badgeColor = if (state.wave7PaHomeownerOps.annualTaxAppealReport.verdictCode == "APPEAL_STRONG_WIN") Emerald500 else Brass500,
+            ),
             // GROUP 1: PA Township, School-Tax & Location Calculators
             ToolDirectoryEntry(
                 key = "PA_HOUSE_HUNT_EDGE_V57",
@@ -1417,6 +1490,33 @@ fun BuyerToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "PA_HOMEOWNER_OPS_SUITE_V62" -> com.geist.homekey.ui.components.Wave7PaHomeownerOpsSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_SEASONAL_MAINT_V62" -> com.geist.homekey.ui.components.PaSeasonalMaintenanceChecklistCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_UTILITY_LEAK_DETECTOR_V62" -> com.geist.homekey.ui.components.UtilityWeatherAndLeakDetectorCard(
+                    state = state,
+                )
+                "PA_CONTRACTOR_HICPA_V62" -> com.geist.homekey.ui.components.PaContractorBidComparatorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_ENERGY_25C_ROI_V62" -> com.geist.homekey.ui.components.PaEnergy25cAndAct129RoiCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HO3_INVENTORY_VAULT_V62" -> com.geist.homekey.ui.components.HomeInventoryHo3VaultCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_ANNUAL_TAX_APPEAL_V62" -> com.geist.homekey.ui.components.PaAnnualTaxAppealCheckupCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "PIXEL_ECOSYSTEM_V53" -> com.geist.homekey.ui.components.PixelEcosystemMasteryV53Card(
                     state = state,
                     viewModel = viewModel,

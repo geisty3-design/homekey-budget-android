@@ -1325,6 +1325,16 @@ fun HomeownerEscrowTaxStageScreen(
     ) {
         item { EscrowShortageSurplusCard(state = state, viewModel = viewModel) }
         item { HomeownerItemizedTaxShieldCard(state = state, viewModel = viewModel) }
+        item {
+            FilledTonalButton(
+                onClick = { viewModel.openBuyerTool("PA_ANNUAL_TAX_APPEAL_V62") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open Annual PA County CLR Tax-Appeal Checkup", fontWeight = FontWeight.Bold)
+            }
+        }
         item { Spacer(Modifier.height(84.dp)) }
     }
 }
@@ -1341,6 +1351,16 @@ fun HomeownerCapExVaultStageScreen(
     ) {
         item { HomeSystemsCapExVaultCard(state = state, viewModel = viewModel) }
         item { CapitalImprovementAndWarrantyVaultCard(state = state, viewModel = viewModel) }
+        item {
+            FilledTonalButton(
+                onClick = { viewModel.openBuyerTool("PA_HOMEOWNER_OPS_SUITE_V62") },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Outlined.Handyman, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("PA 4-Season Checklist, 25C Energy, HICPA Bids & HO-3 Vault", fontWeight = FontWeight.Bold)
+            }
+        }
         item { Spacer(Modifier.height(84.dp)) }
     }
 }
