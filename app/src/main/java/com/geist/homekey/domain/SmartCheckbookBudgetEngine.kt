@@ -193,7 +193,7 @@ object SmartCheckbookBudgetEngine {
         val hasHighAprDebt = activeDebts.any { it.aprPercent >= 8.0 }
 
         // Shared IOU reimbursements map so a friend's half of dinner doesn't inflate personal Dining budget
-        val iouFriendPortionByTxId: Map<String, Double> = FlagshipV56Engine.parseSharedIous(rawSharedIousJson)
+        val iouFriendPortionByTxId: Map<String, Double> = FlagshipV56Engine.parseSharedIouRecords(rawSharedIousJson)
             .filter { it.expenseTxId.isNotBlank() && it.friendOwesDollars > 0.0 }
             .groupBy { it.expenseTxId }
             .mapValues { (_, list) -> list.sumOf { it.friendOwesDollars } }
