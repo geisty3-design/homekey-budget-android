@@ -133,7 +133,7 @@ class Season2Wave4PaHouseHuntEdgeV57Test {
             effectiveMonthlyDebts = 250.0,
             effectiveMonthlyHouseSavings = 1_500.0,
         )
-        val dualEmpty = FlagshipV51Engine.evaluateDualBuyerTourScorecard(sampleOnlyProps, "Me", "Partner", "{}")
+        val dualEmpty = FlagshipV51Engine.evaluateDualBuyerTourScorecards(sampleOnlyProps, "{}", "Me", "Partner")
 
         // Sample properties MUST NOT populate the Finalist Matrix!
         val emptyMatrix = FlagshipV57Engine.evaluateHeadToHeadFinalistMatrix(
@@ -173,7 +173,7 @@ class Season2Wave4PaHouseHuntEdgeV57Test {
             effectiveMonthlyDebts = 250.0,
             effectiveMonthlyHouseSavings = 1_500.0,
         )
-        val dualReal = FlagshipV51Engine.evaluateDualBuyerTourScorecard(realProps, "Me", "Partner", "{}")
+        val dualReal = FlagshipV51Engine.evaluateDualBuyerTourScorecards(realProps, "{}", "Me", "Partner")
 
         val realMatrix = FlagshipV57Engine.evaluateHeadToHeadFinalistMatrix(
             evaluatedProperties = realEvals,
