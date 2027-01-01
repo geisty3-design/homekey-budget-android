@@ -340,18 +340,29 @@ object FlagshipV61Engine {
                 ?: detectPaGrocer(ocrText.lineSequence().firstOrNull().orEmpty(), "cat_groceries")
                 ?: "PA Grocer"
             val dateIso = tx?.dateIso ?: today.toString()
-            ocrText.lineSequence().forEachIndexed { idx, line ->
-                val upLine = line.uppercase(Locale.US)
-                val matchedStaple = stapleKeywords.firstOrNull { (kw, _) -> upLine.contains(kw) }
-                if (matchedStaple != null) {
-                    val price = priceOnLineRegex.findAll(line)
-                        .mapNotNull { it.groupValues[1].toDoubleOrNull() }
-                        .lastOrNull { it in 0.49..39.99 }
+            val upperOcr = ocrText.uppercase(Locale.US)
+            stapleKeywords.forEachIndexed { kwIdx, (kw, stapleLabel) ->
+                val kwRegex = Regex("""\b${Regex.escape(kw)}[A-Z]*\b""")
+                kwRegex.findAll(upperOcr).forEachIndexed { hitIdx, m ->
+                    val windowEnd = min(ocrText.length, m.range.last + 1 + 32)
+                    val trailingWindow = ocrText.substring(m.range.last + 1, windowEnd)
+                    // Stop window at the start of any next staple keyword so prices never bleed across items
+                    val cutWindow = stapleKeywords
+                        .mapNotNull { (otherKw, _) ->
+                            val idx = trailingWindow.uppercase(Locale.US).indexOf(otherKw)
+                            if (idx >= 0) idx else null
+                        }
+                        .minOrNull()
+                        ?.let { trailingWindow.substring(0, it) }
+                        ?: trailingWindow
+                    val price = priceOnLineRegex.find(cutWindow)
+                        ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                        ?.takeIf { it in 0.49..39.99 }
                     if (price != null) {
                         ocrObservations.add(
                             GroceryStapleObservation(
-                                id = "ocr_${txId}_$idx",
-                                stapleName = matchedStaple.second,
+                                id = "ocr_${txId}_${kwIdx}_$hitIdx",
+                                stapleName = stapleLabel,
                                 storeName = store,
                                 unitPriceDollars = price,
                                 dateIso = dateIso,
