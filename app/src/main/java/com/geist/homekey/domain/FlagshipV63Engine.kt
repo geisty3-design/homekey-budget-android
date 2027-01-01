@@ -498,7 +498,7 @@ object FlagshipV63Engine {
                     it.dateIso.startsWith(taxYear)
             }
             .mapNotNull { tx ->
-                val upper = "${tx.title} ${tx.organizationName}".uppercase(Locale.US)
+                val upper = "${tx.title} ${tx.merchantRaw}".uppercase(Locale.US)
                 if (MEDICAL_CHECKBOOK_KEYWORDS.none { upper.contains(it) }) return@mapNotNull null
                 val cat = when {
                     upper.contains("DENT") || upper.contains("ORTHO") -> "DENTAL"
@@ -509,7 +509,7 @@ object FlagshipV63Engine {
                 HsaMedicalVaultRecord(
                     id = "auto_${tx.id}",
                     dateIso = tx.dateIso,
-                    providerName = tx.organizationName.ifBlank { tx.title }.trim(),
+                    providerName = tx.title.ifBlank { tx.merchantRaw }.trim(),
                     category = cat,
                     amountDollars = tx.amount,
                     reimbursementStatus = "UNREIMBURSED_SHOEBOX",
@@ -662,7 +662,7 @@ object FlagshipV63Engine {
                     it.amount > 0.0 &&
                     it.dateIso.startsWith(taxYear) &&
                     SIDE_GIG_CHECKBOOK_KEYWORDS.any { kw ->
-                        "${it.title} ${it.organizationName} ${it.note}".uppercase(Locale.US).contains(kw)
+                        "${it.title} ${it.merchantRaw} ${it.note}".uppercase(Locale.US).contains(kw)
                     }
             }
             .sumOf { it.amount }

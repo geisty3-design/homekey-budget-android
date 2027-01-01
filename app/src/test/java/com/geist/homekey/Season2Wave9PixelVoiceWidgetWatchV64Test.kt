@@ -28,8 +28,8 @@ class Season2Wave9PixelVoiceWidgetWatchV64Test {
         val accounts = listOf(
             FinancialAccountEntity(
                 id = "acct_chk",
-                name = "Diamond Checking",
-                institution = "Diamond Credit Union",
+                institutionName = "Diamond Credit Union",
+                accountName = "Diamond Checking",
                 accountType = "CHECKING",
                 currentBalance = 5_200.0,
                 includeInHouseFund = false,

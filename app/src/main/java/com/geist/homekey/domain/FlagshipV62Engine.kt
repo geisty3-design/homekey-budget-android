@@ -431,7 +431,7 @@ object FlagshipV62Engine {
         val energyByMonth = mutableMapOf<String, Double>()
 
         expenses.forEach { tx ->
-            val upper = "${tx.title} ${tx.organizationName} ${tx.note}".uppercase(Locale.US)
+            val upper = "${tx.title} ${tx.merchantRaw} ${tx.note}".uppercase(Locale.US)
             if (TELECOM_EXCLUDES.any { upper.contains(it) }) return@forEach
             val ym = tx.monthKey.ifBlank { tx.dateIso.take(7) }
             if (ym.length != 7) return@forEach
