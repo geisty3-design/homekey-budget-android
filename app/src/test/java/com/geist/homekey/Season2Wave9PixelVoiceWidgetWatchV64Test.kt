@@ -21,7 +21,7 @@ class Season2Wave9PixelVoiceWidgetWatchV64Test {
         val goal = SeedData.zeroSlateHouseGoal().copy(
             targetHomePrice = 390_000.0,
             downPaymentPercent = 20.0,
-            estimatedInterestRate = 6.25,
+            mortgageRate30Yr = 6.25,
             grossAnnualIncome = 108_000.0,
             monthlyNetTakeHome = 6_400.0,
         )

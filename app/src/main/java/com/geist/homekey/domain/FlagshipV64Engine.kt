@@ -373,7 +373,7 @@ object FlagshipV64Engine {
         val testRate = if (rateVal in 2.5..12.0) rateVal else fallbackRatePercent.coerceAtLeast(5.0)
         val testGoal = goal.copy(
             targetHomePrice = testPrice,
-            estimatedInterestRate = testRate,
+            mortgageRate30Yr = testRate,
         )
         val breakdown = HomeSavingsCalculator.computeMortgageAndAffordability(testGoal)
         val piti = breakdown.totalMonthlyPayment

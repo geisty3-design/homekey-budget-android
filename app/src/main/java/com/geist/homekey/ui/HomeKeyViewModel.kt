@@ -8317,7 +8317,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
-            postBanner("Logged ${stapleName.trim()} @ ${storeName.trim()} (${MoneyFormat.dollarsAndCents(unitPriceDollars)})!")
+            postBanner("Logged ${stapleName.trim()} @ ${storeName.trim()} (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(unitPriceDollars)})!")
         }
     }
 
@@ -8410,7 +8410,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             if (depPct > 33.4) {
                 postBanner("⚠ PA HICPA Guardrail: ${contractorName.trim()} asks ${depPct.toInt()}% upfront (>33.3% PA 1/3 cap)!")
             } else {
-                postBanner("Added ${contractorName.trim()} quote (${MoneyFormat.wholeDollars(totalBidDollars)}) to 3-Bid Comparator!")
+                postBanner("Added ${contractorName.trim()} quote (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(totalBidDollars)}) to 3-Bid Comparator!")
             }
         }
     }
@@ -8476,7 +8476,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
-            postBanner("Vaulted '${itemName.trim()}' (${MoneyFormat.wholeDollars(replacementValueDollars)}) in offline HO-3 Claim Vault!")
+            postBanner("Vaulted '${itemName.trim()}' (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(replacementValueDollars)}) in offline HO-3 Claim Vault!")
         }
     }
 
@@ -8554,7 +8554,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
-            postBanner("Logged ${providerName.trim()} (${MoneyFormat.dollarsAndCents(amountDollars)}) in HSA Medical Vault!")
+            postBanner("Logged ${providerName.trim()} (${com.geist.homekey.ui.theme.MoneyFormat.dollarsAndCents(amountDollars)}) in HSA Medical Vault!")
         }
     }
 
@@ -8600,11 +8600,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     com.geist.homekey.domain.FlagshipV63Engine.serializeCharitableRecords(list),
                 )
             )
-            // Keep homeownerCharitableAnnualDollars synced too
             val totalAnnual = list.sumOf { it.amountDollars }
             dao.upsertSetting(AppSettingEntity("homeownerCharitableAnnualDollars", totalAnnual.toString()))
             markDirtyAndSync()
-            postBanner("Logged ${charityName.trim()} 501(c)(3) gift (${MoneyFormat.wholeDollars(amountDollars)})!")
+            postBanner("Logged ${charityName.trim()} 501(c)(3) gift (${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(amountDollars)})!")
         }
     }
 
@@ -8627,12 +8626,11 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
 
     fun exportAndShareAnnualCpaTaxZip(context: android.content.Context) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            runCatching<Unit> {
                 val snap = uiState.value
-                val allTxs = dao.getAllTransactionsSnapshot()
-                val diamondScope = DiamondAccountFilter.filter(
+                val eligibleTxs = com.geist.homekey.domain.HomeBuyerPowerTools.filterEligibleTransactions(
+                    transactions = dao.getAllTransactions(),
                     allAccounts = snap.financialAccounts,
-                    allTransactions = allTxs,
                     diamondOnlyMode = snap.settings["diamondOnlyMode"] != "false",
                 )
                 val zipBytes = com.geist.homekey.domain.FlagshipV63Engine.buildAnnualCpaTaxBundleZipBytes(
@@ -8641,7 +8639,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     form1098MortgageInterestDollars = snap.homeownerTaxShieldReport.deductibleForm1098InterestDollars,
                     paPropertyTaxPaidDollars = snap.homeownerGraduationReport.effectiveProfile.closedAnnualPropertyTaxDollars,
                     federal25cEnergyCreditDollars = snap.wave7PaHomeownerOps.energy25cReport.federal25cCredit30PctDollars,
-                    allEligibleTransactions = diamondScope.eligibleTransactions,
+                    allEligibleTransactions = eligibleTxs,
                     categories = snap.categories,
                 )
                 val exportsDir = File(context.cacheDir, "exports")
@@ -8668,10 +8666,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 val chooser = android.content.Intent.createChooser(shareIntent, "Share Annual CPA Tax .zip").apply {
                     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                withContext(Dispatchers.Main) {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
                     context.startActivity(chooser)
                 }
-            }.onFailure { err ->
+            }.onFailure { err: Throwable ->
                 postBanner("CPA .zip export error: ${err.message}")
             }
         }
@@ -8692,16 +8690,17 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         val todayIso = LocalDate.now().toString()
         when (cmd.txType) {
             "HOUSE_DEPOSIT" -> {
-                addHouseDeposit(
+                logTransaction(
+                    type = "HOUSE_DEPOSIT",
                     title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Set-Aside" },
                     amount = cmd.amountDollars,
-                    sourceType = "MONTHLY_CONTRIBUTION",
+                    categoryId = "house_fund",
                     dateIso = todayIso,
                     note = "Logged via On-Device Voice",
                 )
             }
             "INCOME" -> {
-                addTransaction(
+                logTransaction(
                     type = "INCOME",
                     title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Income" },
                     amount = cmd.amountDollars,
@@ -8711,7 +8710,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             else -> {
-                addTransaction(
+                logTransaction(
                     type = "EXPENSE",
                     title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Expense" },
                     amount = cmd.amountDollars,
@@ -8746,19 +8745,28 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
             val updated = goal.copy(
                 targetHomePrice = if (rep.detectedKind == "PA_HOME_PRICE") rep.detectedHomePriceDollars else goal.targetHomePrice,
-                estimatedInterestRate = if (rep.detectedRatePercent > 2.5) rep.detectedRatePercent else goal.estimatedInterestRate,
+                mortgageRate30Yr = if (rep.detectedRatePercent > 2.5) rep.detectedRatePercent else goal.mortgageRate30Yr,
                 updatedAt = System.currentTimeMillis(),
             )
             dao.upsertHouseGoal(updated)
             markDirtyAndSync()
             selectTab(AppTab.MORTGAGE)
-            postBanner("Applied copied ${if (rep.detectedKind == "PA_HOME_PRICE") MoneyFormat.wholeDollars(rep.detectedHomePriceDollars) else "${rep.detectedRatePercent}%"} to Mortgage & PITI Calculator!")
+            postBanner(
+                "Applied copied ${if (rep.detectedKind == "PA_HOME_PRICE") com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.detectedHomePriceDollars) else "${rep.detectedRatePercent}%"} to Mortgage & PITI Calculator!"
+            )
         }
     }
 
     fun runOneTapVaultIntegritySnapshotRefresh() {
         viewModelScope.launch(Dispatchers.IO) {
-            captureRollingUndoSnapshotInternal(label = "Manual Integrity Check")
+            com.geist.homekey.util.RollingVaultSnapshotManager.captureSnapshot(
+                context = getApplication(),
+                dao = dao,
+                reasonLabel = "Manual Integrity Check",
+            )
+            _session.value = _session.value.copy(
+                rollingSnapshotsVersion = _session.value.rollingSnapshotsVersion + 1,
+            )
             val score = uiState.value.wave9PixelVoiceWidgetWatch.vaultIntegrityReport.healthScoreOutOf100
             postBanner("SQLite Vault Integrity Verified ($score/100) + fresh local Undo snapshot saved!")
         }
