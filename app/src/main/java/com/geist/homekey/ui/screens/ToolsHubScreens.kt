@@ -192,10 +192,70 @@ fun MoneyToolsHubScreen(
         state.wave2DebtKillMastery,
         state.wave3SmartCheckbook,
         state.smartCheckbookBudgetReport,
+        state.wave5WealthAndFreedom,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // WAVE 5 (v6.0.0 MAJOR UPGRADE #1): Wealth & Freedom Suite + Multi-Goal Waterfall
+            ToolDirectoryEntry(
+                key = "WEALTH_FREEDOM_SUITE_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "v6.0 Wealth & Freedom Suite (All 7 Engines)",
+                subtitle = "Multi-Goal Waterfall, Master Life Timeline, PA 401(k)/HSA Shield, Next-Car Fund, Isolated Net Worth & Passive Yield",
+                icon = Icons.Outlined.AutoGraph,
+                badgeText = "v6.0 Major",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "MULTI_GOAL_WATERFALL_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "Ranked Multi-Goal Savings Waterfall",
+                subtitle = "Cascades monthly surplus across Starter Shield → High-APR Debt → 3-Mo Runway → PA House → Next Car",
+                icon = Icons.Outlined.Savings,
+                badgeText = "${state.wave5WealthAndFreedom.waterfallReport.completedStagesCount}/${state.wave5WealthAndFreedom.waterfallReport.stages.size} Done",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "MASTER_LIFE_TIMELINE_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "v6.0 Master Life-Milestone Timeline",
+                subtitle = "Chronological Debt-Free, Emergency Runway, PA House Keys, 78% PMI Drop & Mortgage-Free dates",
+                icon = Icons.Outlined.CalendarMonth,
+                badgeText = "6 Milestones",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "PRETAX_401K_HSA_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "401(k) Match & PA HSA vs. House-Timeline Optimizer",
+                subtitle = "Exact Federal + 7.65% FICA + PA 3.07% tax shielding & free employer-match ROI",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = if (state.wave5WealthAndFreedom.preTax401kHsaReport.unclaimedFreeEmployerMatchAnnualDollars >= 25.0) {
+                    "Claim Match!"
+                } else {
+                    "Match ✓"
+                },
+                badgeColor = if (state.wave5WealthAndFreedom.preTax401kHsaReport.unclaimedFreeEmployerMatchAnnualDollars >= 25.0) CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "VEHICLE_SINKING_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "Debt-Free Next-Vehicle Sinking Fund & Auto-Loan Shield",
+                subtitle = "Plans cash vehicle replacement so a 7%+ auto loan never hurts mortgage underwriting",
+                icon = Icons.Outlined.Savings,
+                badgeText = "${MoneyFormat.maskableWhole(state.wave5WealthAndFreedom.vehicleSinkingFundReport.requiredMonthlySinkingDepositDollars, privacyBlur)}/m",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "PASSIVE_YIELD_INDEPENDENCE_V60",
+                category = "Wealth & Multi-Goal Waterfall (v6.0)",
+                title = "Passive-Yield Coverage & Bills Independence Ratio",
+                subtitle = "Tracks which monthly bills are permanently paid forever by verified HYSA & CD dividends",
+                icon = Icons.Outlined.AutoGraph,
+                badgeText = String.format(Locale.US, "%.1f%% Bills", state.wave5WealthAndFreedom.passiveYieldReport.billsIndependenceRatioPercent),
+                badgeColor = Emerald500,
+            ),
             // FEATURED #0: Smart Checkbook-Driven Budget Builder (v5.7.1)
             ToolDirectoryEntry(
                 key = "SMART_CHECKBOOK_BUDGET_V571",
@@ -575,6 +635,29 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "WEALTH_FREEDOM_SUITE_V60" -> com.geist.homekey.ui.components.Wave5WealthAndFreedomSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "MULTI_GOAL_WATERFALL_V60" -> com.geist.homekey.ui.components.MultiGoalSavingsWaterfallCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "MASTER_LIFE_TIMELINE_V60" -> com.geist.homekey.ui.components.MasterLifeMilestoneTimelineCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PRETAX_401K_HSA_V60" -> com.geist.homekey.ui.components.PreTax401kAndHsaOptimizerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "VEHICLE_SINKING_V60" -> com.geist.homekey.ui.components.VehicleSinkingFundPlannerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PASSIVE_YIELD_INDEPENDENCE_V60" -> com.geist.homekey.ui.components.PassiveYieldIndependenceCard(
+                    state = state,
+                )
                 "SMART_CHECKBOOK_BUDGET_V571" -> com.geist.homekey.ui.components.SmartCheckbookBudgetBuilderCard(
                     state = state,
                     viewModel = viewModel,

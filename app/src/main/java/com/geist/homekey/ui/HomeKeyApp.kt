@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -189,6 +190,7 @@ fun HomeKeyApp(
                                     when (state.activeWorkspaceMode) {
                                         WorkspaceMode.HOMEBUYER -> viewModel.selectTab(AppTab.HOME_FUND)
                                         WorkspaceMode.HOMEOWNER -> viewModel.selectTab(AppTab.HOMEOWNER_EQUITY)
+                                        WorkspaceMode.WEALTH -> viewModel.selectTab(AppTab.WEALTH_OVERVIEW)
                                         WorkspaceMode.DAILY_MONEY -> viewModel.selectTab(AppTab.STANDINGS)
                                     }
                                 },
@@ -279,10 +281,11 @@ fun HomeKeyApp(
                         }
                     }
 
-                    // Top Mode Switcher: Daily Money vs. Homebuyer (or Homeowner once graduated with "We Got the Keys!")
+                    // Top Mode Switcher: Daily Money · Homebuyer (or Homeowner) · Optional Wealth (v6.0.0)
                     WorkspaceModeSwitcherBar(
                         activeMode = state.activeWorkspaceMode,
                         isHomeownerGraduated = state.homeownerGraduationReport.isHomeownerModeActive,
+                        isWealthModeVisible = state.wave5WealthAndFreedom.isWealthModeTabVisible,
                         onSelectMode = { mode -> viewModel.setWorkspaceMode(mode) },
                     )
 
@@ -333,12 +336,14 @@ fun HomeKeyApp(
         floatingActionButton = {
             val hideFab = state.activeTab == AppTab.MONEY_TOOLS ||
                 state.activeTab == AppTab.BUYER_TOOLS ||
-                state.activeTab == AppTab.HOMEOWNER_TOOLS
+                state.activeTab == AppTab.HOMEOWNER_TOOLS ||
+                state.activeTab == AppTab.WEALTH_TOOLS
             if (!hideFab) {
-                val isHomebuyerFab = state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER
+                val isSetAsideFab = state.activeWorkspaceMode == WorkspaceMode.HOMEBUYER ||
+                    state.activeWorkspaceMode == WorkspaceMode.WEALTH
                 ExtendedFloatingActionButton(
                     onClick = {
-                        activeQuickLogType = if (isHomebuyerFab) {
+                        activeQuickLogType = if (isSetAsideFab) {
                             "HOUSE_DEPOSIT"
                         } else {
                             "EXPENSE"
@@ -347,7 +352,7 @@ fun HomeKeyApp(
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                     text = {
                         Text(
-                            text = if (isHomebuyerFab) "Set Aside" else "Add",
+                            text = if (isSetAsideFab) "Set Aside" else "Add",
                             fontWeight = FontWeight.Bold,
                         )
                     },
@@ -441,6 +446,32 @@ fun HomeKeyApp(
                             onClick = { viewModel.selectTab(AppTab.BUYER_TOOLS) },
                             icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Tools") },
                             label = { Text("Tools", maxLines = 1, softWrap = false) },
+                        )
+                    }
+                    WorkspaceMode.WEALTH -> {
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.WEALTH_OVERVIEW,
+                            onClick = { viewModel.selectTab(AppTab.WEALTH_OVERVIEW) },
+                            icon = { Icon(Icons.Outlined.AutoGraph, contentDescription = "Overview") },
+                            label = { Text("Overview", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.WEALTH_WATERFALL,
+                            onClick = { viewModel.selectTab(AppTab.WEALTH_WATERFALL) },
+                            icon = { Icon(Icons.Outlined.Savings, contentDescription = "Waterfall") },
+                            label = { Text("Waterfall", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.WEALTH_TIMELINE,
+                            onClick = { viewModel.selectTab(AppTab.WEALTH_TIMELINE) },
+                            icon = { Icon(Icons.Outlined.Timeline, contentDescription = "Timeline") },
+                            label = { Text("Timeline", maxLines = 1, softWrap = false) },
+                        )
+                        NavigationBarItem(
+                            selected = state.activeTab == AppTab.WEALTH_TOOLS,
+                            onClick = { viewModel.selectTab(AppTab.WEALTH_TOOLS) },
+                            icon = { Icon(Icons.Outlined.Calculate, contentDescription = "Optimizers") },
+                            label = { Text("Optimizers", maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -557,6 +588,22 @@ fun HomeKeyApp(
                         onOpenLoanEstimateScanner = { activeScannerMode = "LOAN_ESTIMATE" },
                     )
                     AppTab.SIMULATOR -> SimulatorScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.WEALTH_OVERVIEW -> com.geist.homekey.ui.components.WealthOverviewScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.WEALTH_WATERFALL -> com.geist.homekey.ui.components.WealthWaterfallScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.WEALTH_TIMELINE -> com.geist.homekey.ui.components.WealthTimelineScreen(
+                        state = state,
+                        viewModel = viewModel,
+                    )
+                    AppTab.WEALTH_TOOLS -> com.geist.homekey.ui.components.WealthToolsScreen(
                         state = state,
                         viewModel = viewModel,
                     )
@@ -1092,6 +1139,7 @@ private fun QuickLogBottomSheet(
 private fun WorkspaceModeSwitcherBar(
     activeMode: WorkspaceMode,
     isHomeownerGraduated: Boolean,
+    isWealthModeVisible: Boolean,
     onSelectMode: (WorkspaceMode) -> Unit,
 ) {
     Surface(
@@ -1130,6 +1178,15 @@ private fun WorkspaceModeSwitcherBar(
                     modifier = Modifier.weight(1f),
                 )
             }
+            if (isWealthModeVisible || activeMode == WorkspaceMode.WEALTH) {
+                WorkspaceModePill(
+                    label = "Wealth",
+                    icon = Icons.Outlined.AutoGraph,
+                    selected = activeMode == WorkspaceMode.WEALTH,
+                    onClick = { onSelectMode(WorkspaceMode.WEALTH) },
+                    modifier = Modifier.weight(0.88f),
+                )
+            }
         }
     }
 }
@@ -1152,15 +1209,15 @@ private fun WorkspaceModePill(
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (selected) Brass400 else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,

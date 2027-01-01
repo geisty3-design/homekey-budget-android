@@ -77,6 +77,7 @@ enum class WorkspaceMode {
     DAILY_MONEY,
     HOMEBUYER,
     HOMEOWNER,
+    WEALTH,
 }
 
 enum class AppTab {
@@ -99,6 +100,12 @@ enum class AppTab {
     HOMEOWNER_CAPEX_VAULT,
     HOMEOWNER_TOOLS,
 
+    // Wealth & Freedom Mode (Wave 5 v6.0.0 Major Upgrade #1)
+    WEALTH_OVERVIEW,
+    WEALTH_WATERFALL,
+    WEALTH_TIMELINE,
+    WEALTH_TOOLS,
+
     // Direct Simulator Route
     SIMULATOR;
 
@@ -106,6 +113,7 @@ enum class AppTab {
         STANDINGS, CHECKBOOK, BUDGET, MONEY_TOOLS -> WorkspaceMode.DAILY_MONEY
         HOME_FUND, PRE_APPROVAL, HOUSE_HUNT, MORTGAGE, BUYER_TOOLS, SIMULATOR -> WorkspaceMode.HOMEBUYER
         HOMEOWNER_EQUITY, HOMEOWNER_ESCROW_TAX, HOMEOWNER_CAPEX_VAULT, HOMEOWNER_TOOLS -> WorkspaceMode.HOMEOWNER
+        WEALTH_OVERVIEW, WEALTH_WATERFALL, WEALTH_TIMELINE, WEALTH_TOOLS -> WorkspaceMode.WEALTH
     }
 }
 
@@ -992,6 +1000,42 @@ data class HomeKeyUiState(
             goal = SeedData.zeroSlateHouseGoal(),
             selectedMonthKey = YearMonth.now().toString(),
         ),
+    val wave5WealthAndFreedom: com.geist.homekey.domain.Wave5WealthAndFreedomBundle =
+        com.geist.homekey.domain.FlagshipV60Engine.evaluateWave5WealthAndFreedom(
+            goal = SeedData.zeroSlateHouseGoal(),
+            cashToClose = HomeSavingsCalculator.computeCashToClose(SeedData.zeroSlateHouseGoal()),
+            eligibleAccounts = emptyList(),
+            recurringBills = emptyList(),
+            threeAcctReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                monthTransactions = emptyList(),
+                allEligibleTransactions = emptyList(),
+                categories = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                selectedMonthKey = YearMonth.now().toString(),
+            ),
+            smartCheckbookReport = com.geist.homekey.domain.SmartCheckbookBudgetEngine.evaluateSmartCheckbookBudget(
+                allEligibleTransactions = emptyList(),
+                categories = emptyList(),
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                selectedMonthKey = YearMonth.now().toString(),
+            ),
+            homeownerGraduationReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateHomeownerGraduation(
+                isHomeownerModeActive = false,
+                rawClosedProfileJson = "{}",
+                goal = SeedData.zeroSlateHouseGoal(),
+                savedProperties = emptyList(),
+            ),
+            liveMortgageEquityReport = com.geist.homekey.domain.FlagshipV50Engine.evaluateLiveMortgageEquityAndPmiCountdown(
+                profile = com.geist.homekey.domain.ClosedHomeProfile(),
+                rawExtraPrincipalJson = "[]",
+                allEligibleTransactions = emptyList(),
+            ),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1869,6 +1913,24 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             rawSolarConfigJson = meta.settings["paSolarEvaluatorConfigJson"],
             rawRoomNotesJson = meta.settings["roomTaggedTourNotesJson"],
         )
+        val wave5WealthAndFreedom = com.geist.homekey.domain.FlagshipV60Engine.evaluateWave5WealthAndFreedom(
+            goal = effectiveGoal,
+            cashToClose = cash,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            recurringBills = core.bills,
+            threeAcctReport = threeAccountSmartBudgetReport,
+            smartCheckbookReport = smartCheckbookBudgetReport,
+            homeownerGraduationReport = homeownerGraduationReport,
+            liveMortgageEquityReport = liveMortgageEquityReport,
+            wealthModeTabVisibleRaw = meta.settings["wealthModeTabVisible"] ?: "true",
+            waterfallModeRaw = meta.settings["wealthWaterfallMode"] ?: "STRICT_WATERFALL",
+            rawCustomWaterfallGoalsJson = meta.settings["customWaterfallGoalsJson"],
+            rawPreTaxConfigJson = meta.settings["preTaxOptimizerConfigJson"],
+            rawVehicleConfigJson = meta.settings["vehicleSinkingFundConfigJson"],
+            rawIsolatedAssetsJson = meta.settings["isolatedWealthAssetsJson"],
+            extraMortgagePrincipalPreviewDollars = meta.settings["timelineExtraMortgagePrincipalDollars"]?.toDoubleOrNull() ?: 0.0,
+            referenceMonth = activeSelectedYm,
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -1889,6 +1951,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
             "HOMEBUYER" -> WorkspaceMode.HOMEBUYER
+            "WEALTH" -> WorkspaceMode.WEALTH
             else -> WorkspaceMode.DAILY_MONEY
         }
         val effectiveWorkspaceMode = session.workspaceModeOverride ?: savedWorkspaceMode
@@ -1897,6 +1960,8 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 AppTab.HOME_FUND
             !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEOWNER && session.activeTab == AppTab.STANDINGS ->
                 AppTab.HOMEOWNER_EQUITY
+            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.WEALTH && session.activeTab == AppTab.STANDINGS ->
+                AppTab.WEALTH_OVERVIEW
             else -> session.activeTab
         }
 
@@ -2024,6 +2089,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave3SmartCheckbook = wave3SmartCheckbook,
             wave4PaHouseHuntEdge = wave4PaHouseHuntEdge,
             smartCheckbookBudgetReport = smartCheckbookBudgetReport,
+            wave5WealthAndFreedom = wave5WealthAndFreedom,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -2102,6 +2168,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 WorkspaceMode.DAILY_MONEY -> AppTab.STANDINGS
                 WorkspaceMode.HOMEBUYER -> AppTab.HOME_FUND
                 WorkspaceMode.HOMEOWNER -> AppTab.HOMEOWNER_EQUITY
+                WorkspaceMode.WEALTH -> AppTab.WEALTH_OVERVIEW
             }
         }
         _session.value = _session.value.copy(
@@ -7942,6 +8009,154 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     "Fun ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.smartMonthlyWantsDollars)}/mo · " +
                     "Save/Debt ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.totalMonthlyWealthBuildDollars)}/mo."
             )
+        }
+    }
+
+    // ========================================================================
+    // SEASON 2 · WAVE 5 (v6.0.0 MAJOR UPGRADE #1)
+    // WEALTH & FREEDOM MODE + MULTI-GOAL WATERFALL ENGINE ACTIONS
+    // ========================================================================
+
+    fun setWealthModeTabVisible(visible: Boolean) {
+        if (!visible && uiState.value.activeWorkspaceMode == WorkspaceMode.WEALTH) {
+            setWorkspaceMode(WorkspaceMode.DAILY_MONEY)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("wealthModeTabVisible", visible.toString()))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setWealthWaterfallMode(modeKey: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("wealthWaterfallMode", modeKey))
+            markDirtyAndSync()
+        }
+    }
+
+    fun addCustomWaterfallGoal(title: String, targetDollars: Double, savedDollars: Double = 0.0) {
+        if (title.isBlank() || targetDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV60Engine.parseCustomWaterfallGoals(
+                dao.getSettingValue("customWaterfallGoalsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.CustomWaterfallGoal(
+                    id = "wf_${System.currentTimeMillis()}",
+                    title = title.trim(),
+                    targetDollars = targetDollars,
+                    savedDollars = savedDollars.coerceAtLeast(0.0),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "customWaterfallGoalsJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializeCustomWaterfallGoals(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Added '${title.trim()}' to your Multi-Goal Savings Waterfall!")
+        }
+    }
+
+    fun deleteCustomWaterfallGoal(goalId: String) {
+        if (goalId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV60Engine.parseCustomWaterfallGoals(
+                dao.getSettingValue("customWaterfallGoalsJson")
+            ).filterNot { it.id == goalId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "customWaterfallGoalsJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializeCustomWaterfallGoals(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updatePreTaxOptimizerConfig(cfg: com.geist.homekey.domain.PreTaxOptimizerConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "preTaxOptimizerConfigJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializePreTaxOptimizerConfig(cfg),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated 401(k) Match & PA Sec. 125 HSA Tax-Shield analysis!")
+        }
+    }
+
+    fun updateVehicleSinkingConfig(cfg: com.geist.homekey.domain.VehicleSinkingFundConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "vehicleSinkingFundConfigJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializeVehicleSinkingConfig(cfg),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated Debt-Free Next-Vehicle Sinking-Fund plan!")
+        }
+    }
+
+    fun addIsolatedWealthAsset(
+        name: String,
+        assetCategory: String,
+        balanceDollars: Double,
+        annualYieldPercent: Double = 0.0,
+    ) {
+        if (name.isBlank() || balanceDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV60Engine.parseIsolatedWealthAssets(
+                dao.getSettingValue("isolatedWealthAssetsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.IsolatedWealthAsset(
+                    id = "iso_${System.currentTimeMillis()}",
+                    name = name.trim(),
+                    assetCategory = assetCategory.trim().ifBlank { "RETIREMENT_401K_IRA" },
+                    balanceDollars = balanceDollars,
+                    annualYieldOrDividendPercent = annualYieldPercent.coerceIn(0.0, 25.0),
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "isolatedWealthAssetsJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializeIsolatedWealthAssets(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Logged '${name.trim()}' in Isolated Net Worth (kept strictly out of spendable budget)!")
+        }
+    }
+
+    fun deleteIsolatedWealthAsset(assetId: String) {
+        if (assetId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV60Engine.parseIsolatedWealthAssets(
+                dao.getSettingValue("isolatedWealthAssetsJson")
+            ).filterNot { it.id == assetId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "isolatedWealthAssetsJson",
+                    com.geist.homekey.domain.FlagshipV60Engine.serializeIsolatedWealthAssets(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun setTimelineExtraMortgagePrincipal(extraMonthlyDollars: Double) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "timelineExtraMortgagePrincipalDollars",
+                    extraMonthlyDollars.coerceAtLeast(0.0).toString(),
+                )
+            )
+            markDirtyAndSync()
         }
     }
 }

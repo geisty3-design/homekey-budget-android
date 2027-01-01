@@ -566,5 +566,12 @@ object SeedData {
         AppSettingEntity("roomTaggedTourNotesJson", "[]"),
         AppSettingEntity("smartCheckbookBudgetMode", "SMART_BALANCED"),
         AppSettingEntity("autoSyncCheckbookBudgetMonthly", "true"),
+        AppSettingEntity("wealthModeTabVisible", "true"),
+        AppSettingEntity("wealthWaterfallMode", "STRICT_WATERFALL"),
+        AppSettingEntity("customWaterfallGoalsJson", "[]"),
+        AppSettingEntity("preTaxOptimizerConfigJson", "{}"),
+        AppSettingEntity("vehicleSinkingFundConfigJson", "{}"),
+        AppSettingEntity("isolatedWealthAssetsJson", "[]"),
+        AppSettingEntity("timelineExtraMortgagePrincipalDollars", "0"),
     )
 }
