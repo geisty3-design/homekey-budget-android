@@ -191,10 +191,27 @@ fun MoneyToolsHubScreen(
         state.wave1ThreeAccountAutopilot,
         state.wave2DebtKillMastery,
         state.wave3SmartCheckbook,
+        state.smartCheckbookBudgetReport,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // FEATURED #0: Smart Checkbook-Driven Budget Builder (v5.7.1)
+            ToolDirectoryEntry(
+                key = "SMART_CHECKBOOK_BUDGET_V571",
+                category = "Smart 3-Account Budget & Debt-Kill",
+                title = "Smart Checkbook Budget Builder (From Previous Spending)",
+                subtitle = "Builds your entire monthly & bi-weekly budget strictly from real Checkbook deposits & category averages",
+                icon = Icons.Outlined.AutoAwesome,
+                badgeText = if (!state.smartCheckbookBudgetReport.hasRealCheckbookHistory) {
+                    "Sync Bank"
+                } else if (state.smartCheckbookBudgetReport.isAlreadyAppliedToEnvelopes) {
+                    "Active ✓"
+                } else {
+                    "+${MoneyFormat.maskableWhole(state.smartCheckbookBudgetReport.recommendedMonthlyHouseAndSavingsDollars, privacyBlur)}/m"
+                },
+                badgeColor = Emerald500,
+            ),
             // FEATURED #1: Live-Account 3-Account Smart Budget & Debt-Kill Router (Wave 10 v5.3.0)
             ToolDirectoryEntry(
                 key = "THREE_ACCOUNT_SMART_BUDGET",
@@ -558,6 +575,11 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "SMART_CHECKBOOK_BUDGET_V571" -> com.geist.homekey.ui.components.SmartCheckbookBudgetBuilderCard(
+                    state = state,
+                    viewModel = viewModel,
+                    defaultExpandedDetails = true,
+                )
                 "THREE_ACCOUNT_SMART_BUDGET" -> com.geist.homekey.ui.components.ThreeAccountSmartBudgetCard(
                     state = state,
                     viewModel = viewModel,

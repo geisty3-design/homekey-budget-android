@@ -103,14 +103,28 @@ fun BudgetScreen(
         }.getOrDefault(state.selectedMonthKey)
     }
 
-    val needsCategories = remember(summary.categoryStatuses) {
-        summary.categoryStatuses.filter { it.category.groupType == "NEED" }
+    val activeStatuses = remember(summary.categoryStatuses) {
+        val nonZero = summary.categoryStatuses.filter {
+            it.category.monthlyLimit > 0.01 || it.spentThisMonth > 0.01
+        }
+        nonZero.ifEmpty { summary.categoryStatuses }
     }
-    val wantsCategories = remember(summary.categoryStatuses) {
-        summary.categoryStatuses.filter { it.category.groupType == "WANT" }
+    val unusedZeroStatuses = remember(summary.categoryStatuses, activeStatuses) {
+        if (activeStatuses.size == summary.categoryStatuses.size) emptyList()
+        else summary.categoryStatuses.filter {
+            it.category.monthlyLimit <= 0.01 && it.spentThisMonth <= 0.01
+        }
     }
-    val debtCategories = remember(summary.categoryStatuses) {
-        summary.categoryStatuses.filter { it.category.groupType !in setOf("NEED", "WANT") }
+    var showUnusedZeroCategories by remember { mutableStateOf(false) }
+
+    val needsCategories = remember(activeStatuses) {
+        activeStatuses.filter { it.category.groupType == "NEED" }
+    }
+    val wantsCategories = remember(activeStatuses) {
+        activeStatuses.filter { it.category.groupType == "WANT" }
+    }
+    val debtCategories = remember(activeStatuses) {
+        activeStatuses.filter { it.category.groupType !in setOf("NEED", "WANT") }
     }
 
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
@@ -299,6 +313,14 @@ fun BudgetScreen(
             }
         }
 
+        // 2a. Smart Checkbook-Driven Budget Builder (v5.7.1)
+        item {
+            com.geist.homekey.ui.components.SmartCheckbookBudgetBuilderCard(
+                state = state,
+                viewModel = viewModel,
+            )
+        }
+
         // 2b. Live-Account 3-Account Smart Budget & Debt-Kill Quick Launch Banner
         item {
             com.geist.homekey.ui.components.ThreeAccountQuickLaunchBannerCard(
@@ -316,7 +338,7 @@ fun BudgetScreen(
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "CATEGORIES",
                         label = "Envelopes",
-                        badgeText = "${summary.categoryStatuses.size}",
+                        badgeText = "${activeStatuses.size}",
                     ),
                     com.geist.homekey.ui.components.SectionPillOption(
                         key = "BILLS",
@@ -407,6 +429,32 @@ fun BudgetScreen(
                         status = status,
                         onClick = { editingCategory = status.category },
                     )
+                }
+            }
+
+            if (unusedZeroStatuses.isNotEmpty()) {
+                item {
+                    TextButton(
+                        onClick = { showUnusedZeroCategories = !showUnusedZeroCategories },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (showUnusedZeroCategories) {
+                                "Hide ${unusedZeroStatuses.size} Unused $0 Categories"
+                            } else {
+                                "Show ${unusedZeroStatuses.size} Unused $0 Categories (Tap to set a limit)"
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                if (showUnusedZeroCategories) {
+                    items(unusedZeroStatuses, key = { "unused_${it.category.id}" }) { status ->
+                        BudgetCategoryStatusCard(
+                            status = status,
+                            onClick = { editingCategory = status.category },
+                        )
+                    }
                 }
             }
 

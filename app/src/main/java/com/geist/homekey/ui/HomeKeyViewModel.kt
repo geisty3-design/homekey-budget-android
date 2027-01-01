@@ -983,6 +983,15 @@ data class HomeKeyUiState(
             ),
             monthlyEssentialNeedsFloorDollars = 2_400.0,
         ),
+    val smartCheckbookBudgetReport: com.geist.homekey.domain.SmartCheckbookBudgetPlanReport =
+        com.geist.homekey.domain.SmartCheckbookBudgetEngine.evaluateSmartCheckbookBudget(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            eligibleAccounts = emptyList(),
+            recurringBills = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            selectedMonthKey = YearMonth.now().toString(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1123,6 +1132,32 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             existingBills = core.bills,
             diamondOnlyMode = diamondOnlyMode,
         )
+        val detectedBills = com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
+            transactions = eligibleTxs,
+            existingBills = core.bills,
+        )
+        val smartCheckbookBudgetReport = com.geist.homekey.domain.SmartCheckbookBudgetEngine.evaluateSmartCheckbookBudget(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            recurringBills = core.bills,
+            detectedRecurringBills = detectedBills,
+            goal = effectiveGoal,
+            selectedMonthKey = session.selectedMonthKey,
+            modeKeyRaw = meta.settings["smartCheckbookBudgetMode"] ?: "SMART_BALANCED",
+            rawSharedIousJson = meta.settings["sharedIouRecordsJson"],
+        )
+        val effectiveGoalWithCheckbookIncome = if (
+            effectiveGoal.monthlyNetTakeHome <= 0.0 &&
+            smartCheckbookBudgetReport.verifiedCheckbookMonthlyIncomeDollars > 0.0
+        ) {
+            effectiveGoal.copy(
+                monthlyNetTakeHome = smartCheckbookBudgetReport.verifiedCheckbookMonthlyIncomeDollars
+            )
+        } else {
+            effectiveGoal
+        }
+
         val cash = HomeSavingsCalculator.computeCashToClose(effectiveGoal)
         val timeline = HomeSavingsCalculator.projectSavingsTimeline(
             currentSaved = effectiveGoal.currentSavedAmount,
@@ -1133,7 +1168,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         )
         val budgetSummary = HomeSavingsCalculator.computeMonthlyBudgetSummary(
             monthKey = session.selectedMonthKey,
-            goal = effectiveGoal,
+            goal = effectiveGoalWithCheckbookIncome,
             categories = core.categories,
             monthTransactions = monthTxs,
         )
@@ -1174,7 +1209,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             remainingCashToCloseGap = cash.remainingNeeded,
         )
         val paycheckPlan = HomeBuyerPowerTools.computePaycheckSplitAndRollover(
-            goal = effectiveGoal,
+            goal = effectiveGoalWithCheckbookIncome,
             categories = core.categories,
             monthTransactions = monthTxs,
         )
@@ -1198,10 +1233,6 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             coBuyerMonthlyHouseContribution = coBuyerContrib,
         )
 
-        val detectedBills = com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
-            transactions = eligibleTxs,
-            existingBills = core.bills,
-        )
         val merchantRules = com.geist.homekey.domain.HomeKeyPowerPlusEngine.parseMerchantRules(
             meta.settings["merchantRulesRaw"]
         )
@@ -1992,6 +2023,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave2DebtKillMastery = wave2DebtKillMastery,
             wave3SmartCheckbook = wave3SmartCheckbook,
             wave4PaHouseHuntEdge = wave4PaHouseHuntEdge,
+            smartCheckbookBudgetReport = smartCheckbookBudgetReport,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -2014,6 +2046,10 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         com.geist.homekey.wear.PhoneWatchSyncServer.ensureStarted(application)
         // Load offline Pixel Google Calendar immediately on launch
         refreshGoogleCalendarAndGmail(silent = true, includeRemoteApis = false)
+        // Auto-calibrate budget envelopes from real Checkbook history if still on initial seed/zero defaults
+        viewModelScope.launch(Dispatchers.IO) {
+            maybeAutoBuildSmartCheckbookBudgetInternal()
+        }
         // One-time v1.6.1 cleanup: remove any events HomeKey previously auto-inserted into Google Calendar
         viewModelScope.launch(Dispatchers.IO) {
             if (dao.getSettingValue("homeKeyCalendarCleanupV161Done") != "true") {
@@ -2316,6 +2352,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dao.upsertHouseGoal(updated.copy(updatedAt = System.currentTimeMillis()))
         }
         recordVerifiedNetWorthCheckpointFromAccountsInternal(accounts, "Verified Sync")
+        maybeAutoBuildSmartCheckbookBudgetInternal()
     }
 
     private suspend fun recordVerifiedNetWorthCheckpointFromAccountsInternal(
@@ -3203,6 +3240,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             dao.clearAllTransactions()
             dao.clearAllHouseDeposits()
             dao.clearAllFinancialAccounts()
+            dao.clearAllRecurringBills()
+            val zeroedCats = dao.getAllCategories().map { it.copy(monthlyLimit = 0.0) }
+            if (zeroedCats.isNotEmpty()) {
+                dao.upsertCategories(zeroedCats)
+            }
+            dao.upsertSetting(AppSettingEntity("autoBuiltSmartCheckbookBudgetV571", "false"))
             dao.upsertHouseGoal(SeedData.zeroSlateHouseGoal())
             markDirtyAndSync()
             postBanner("Reset to a clean $0 slate — ready to link or import your real bank accounts!")
@@ -7701,6 +7744,204 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // SMART CHECKBOOK-DRIVEN BUDGET BUILDER (v5.7.1)
+    // Builds and applies personalized envelope limits, house/savings target,
+    // and detected recurring bills strictly from real previous Checkbook history.
+    // ========================================================================
+
+    fun setSmartCheckbookBudgetMode(modeKey: String, applyImmediately: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("smartCheckbookBudgetMode", modeKey))
+            if (applyImmediately) {
+                applySmartCheckbookBudgetInternal(
+                    overrideModeKey = modeKey,
+                    importDetectedBills = false,
+                    silentBanner = false,
+                )
+            } else {
+                markDirtyAndSync()
+            }
+        }
+    }
+
+    fun setAutoSyncCheckbookBudgetMonthly(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("autoSyncCheckbookBudgetMonthly", enabled.toString()))
+            markDirtyAndSync()
+        }
+    }
+
+    fun applySmartCheckbookBudget(importDetectedBills: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            applySmartCheckbookBudgetInternal(
+                overrideModeKey = null,
+                importDetectedBills = importDetectedBills,
+                silentBanner = false,
+            )
+        }
+    }
+
+    private suspend fun maybeAutoBuildSmartCheckbookBudgetInternal() {
+        val currentYm = YearMonth.now().toString()
+        val autoBuiltOnce = dao.getSettingValue("autoBuiltSmartCheckbookBudgetV571") == "true"
+        val autoSyncMonthly = dao.getSettingValue("autoSyncCheckbookBudgetMonthly") != "false"
+        val lastSyncedYm = dao.getSettingValue("lastAutoSyncedCheckbookBudgetMonth").orEmpty()
+
+        val categories = dao.getAllCategories()
+        val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+        val allAccounts = dao.getAllFinancialAccounts()
+        val eligibleAccounts = HomeBuyerPowerTools.evaluateDiamondScope(allAccounts, diamondOnly).eligibleAccounts
+        val eligibleTxs = HomeBuyerPowerTools.filterEligibleTransactions(
+            transactions = dao.getAllTransactions(),
+            allAccounts = allAccounts,
+            diamondOnlyMode = diamondOnly,
+        )
+        val bills = dao.getAllRecurringBills()
+        val goal = dao.getHouseGoal() ?: SeedData.zeroSlateHouseGoal()
+        val detectedBills = com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
+            transactions = eligibleTxs,
+            existingBills = bills,
+        )
+        val mode = dao.getSettingValue("smartCheckbookBudgetMode") ?: "SMART_BALANCED"
+        val iousJson = dao.getSettingValue("sharedIouRecordsJson")
+
+        val rep = com.geist.homekey.domain.SmartCheckbookBudgetEngine.evaluateSmartCheckbookBudget(
+            allEligibleTransactions = eligibleTxs,
+            categories = categories,
+            eligibleAccounts = eligibleAccounts,
+            recurringBills = bills,
+            detectedRecurringBills = detectedBills,
+            goal = goal,
+            selectedMonthKey = currentYm,
+            modeKeyRaw = mode,
+            rawSharedIousJson = iousJson,
+        )
+
+        if (!rep.hasRealCheckbookHistory) return
+
+        val shouldAutoApplyFirstTime = !autoBuiltOnce && rep.looksLikeUntouchedSeedDefaults
+        val shouldMonthlyAutoRefresh = autoBuiltOnce && autoSyncMonthly && lastSyncedYm != currentYm && !rep.isAlreadyAppliedToEnvelopes
+
+        if (shouldAutoApplyFirstTime || shouldMonthlyAutoRefresh) {
+            applySmartCheckbookBudgetInternal(
+                overrideModeKey = mode,
+                importDetectedBills = shouldAutoApplyFirstTime,
+                silentBanner = false,
+            )
+            dao.upsertSetting(AppSettingEntity("autoBuiltSmartCheckbookBudgetV571", "true"))
+            dao.upsertSetting(AppSettingEntity("lastAutoSyncedCheckbookBudgetMonth", currentYm))
+        }
+    }
+
+    private suspend fun applySmartCheckbookBudgetInternal(
+        overrideModeKey: String?,
+        importDetectedBills: Boolean,
+        silentBanner: Boolean,
+    ) {
+        val currentYm = _session.value.selectedMonthKey.ifBlank { YearMonth.now().toString() }
+        val categories = dao.getAllCategories()
+        val diamondOnly = dao.getSettingValue("diamondOnlyMode") != "false"
+        val allAccounts = dao.getAllFinancialAccounts()
+        val eligibleAccounts = HomeBuyerPowerTools.evaluateDiamondScope(allAccounts, diamondOnly).eligibleAccounts
+        val eligibleTxs = HomeBuyerPowerTools.filterEligibleTransactions(
+            transactions = dao.getAllTransactions(),
+            allAccounts = allAccounts,
+            diamondOnlyMode = diamondOnly,
+        )
+        val bills = dao.getAllRecurringBills()
+        val goal = dao.getHouseGoal() ?: SeedData.zeroSlateHouseGoal()
+        val detectedBills = com.geist.homekey.domain.HomeKeyPowerPlusEngine.detectRecurringBillsFromTransactions(
+            transactions = eligibleTxs,
+            existingBills = bills,
+        )
+        val mode = overrideModeKey ?: dao.getSettingValue("smartCheckbookBudgetMode") ?: "SMART_BALANCED"
+        val iousJson = dao.getSettingValue("sharedIouRecordsJson")
+
+        val rep = com.geist.homekey.domain.SmartCheckbookBudgetEngine.evaluateSmartCheckbookBudget(
+            allEligibleTransactions = eligibleTxs,
+            categories = categories,
+            eligibleAccounts = eligibleAccounts,
+            recurringBills = bills,
+            detectedRecurringBills = detectedBills,
+            goal = goal,
+            selectedMonthKey = currentYm,
+            modeKeyRaw = mode,
+            rawSharedIousJson = iousJson,
+        )
+
+        if (!rep.hasRealCheckbookHistory) {
+            if (!silentBanner) {
+                postBanner("Sync or import your Checkbook transactions first so HomeKey can build your budget from real spending!")
+            }
+            return
+        }
+
+        captureAutoSnapshotInternal("Before Applying Smart Checkbook Budget")
+        val now = System.currentTimeMillis()
+        val recById = rep.categoryRows.associate { it.categoryId to it.smartRecommendedLimitDollars }
+        val updatedCats = categories.map { cat ->
+            val newLimit = recById[cat.id]
+            if (newLimit != null) {
+                cat.copy(monthlyLimit = newLimit.coerceAtLeast(0.0), updatedAt = now)
+            } else {
+                cat
+            }
+        }
+        dao.upsertCategories(updatedCats)
+
+        // Purge any leftover sample recurring bills & optionally import high-confidence Checkbook recurring bills
+        dao.deleteSampleRecurringBills()
+        if (importDetectedBills && detectedBills.isNotEmpty()) {
+            val existingTitlesLower = dao.getAllRecurringBills().map { it.title.trim().lowercase() }.toSet()
+            val newBills = detectedBills
+                .filter { it.monthsSeen >= 2 || it.occurrences >= 2 }
+                .filter { it.displayTitle.trim().lowercase() !in existingTitlesLower }
+                .map { cand ->
+                    RecurringBillEntity(
+                        id = "bill_chk_${cand.merchantKey.lowercase().replace(Regex("[^a-z0-9]"), "_").take(18)}",
+                        title = cand.displayTitle,
+                        categoryId = cand.categoryId,
+                        amount = cand.averageAmount,
+                        dueDayOfMonth = cand.estimatedDueDay.coerceIn(1, 28),
+                        autoPay = true,
+                        lastPaidMonthKey = "",
+                        updatedAt = now,
+                    )
+                }
+            if (newBills.isNotEmpty()) {
+                dao.upsertRecurringBills(newBills)
+            }
+        }
+
+        // Update HouseGoalEntity monthlyNetTakeHome (if unset/0) & plannedMonthlyContribution to match real Checkbook plan
+        var updatedGoal = goal
+        var goalChanged = false
+        if (rep.verifiedCheckbookMonthlyIncomeDollars > 0.0 && updatedGoal.monthlyNetTakeHome <= 0.0) {
+            updatedGoal = updatedGoal.copy(monthlyNetTakeHome = rep.verifiedCheckbookMonthlyIncomeDollars)
+            goalChanged = true
+        }
+        if (rep.recommendedMonthlyHouseAndSavingsDollars > 0.0) {
+            updatedGoal = updatedGoal.copy(plannedMonthlyContribution = rep.recommendedMonthlyHouseAndSavingsDollars)
+            goalChanged = true
+        }
+        if (goalChanged) {
+            dao.upsertHouseGoal(updatedGoal.copy(updatedAt = now))
+        }
+
+        dao.upsertSetting(AppSettingEntity("autoBuiltSmartCheckbookBudgetV571", "true"))
+        dao.upsertSetting(AppSettingEntity("lastAutoSyncedCheckbookBudgetMonth", YearMonth.now().toString()))
+        markDirtyAndSync()
+
+        if (!silentBanner) {
+            postBanner(
+                "Smart Checkbook Budget Active! Needs ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.smartMonthlyNeedsDollars)}/mo · " +
+                    "Fun ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.smartMonthlyWantsDollars)}/mo · " +
+                    "Save/Debt ${com.geist.homekey.ui.theme.MoneyFormat.wholeDollars(rep.totalMonthlyWealthBuildDollars)}/mo."
+            )
         }
     }
 }

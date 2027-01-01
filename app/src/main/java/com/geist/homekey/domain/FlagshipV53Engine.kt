@@ -555,9 +555,11 @@ object FlagshipV53Engine {
             monthlySavingsTransfer + monthlyExtraDebtKill + totalMinDebtPayments
         )
 
-        // 7. Recommended Envelope Limits Aligned to the 3-Account Smart Budget
+        // 7. Recommended Envelope Limits Aligned to the 3-Account Smart Budget & Real Checkbook Spending
         val recommendedCategoryLimits = computeAlignedCategoryLimits(
             categories = categories,
+            cleanTransactions = cleanTxs,
+            cleanBills = cleanBills,
             monthlyBillsBucketDollars = monthlyBillsTransfer,
             monthlyFunBucketDollars = monthlyFunTransfer,
             totalMinDebtDollars = totalMinDebtPayments,
@@ -723,6 +725,8 @@ object FlagshipV53Engine {
 
     private fun computeAlignedCategoryLimits(
         categories: List<BudgetCategoryEntity>,
+        cleanTransactions: List<BudgetTransactionEntity>,
+        cleanBills: List<RecurringBillEntity>,
         monthlyBillsBucketDollars: Double,
         monthlyFunBucketDollars: Double,
         totalMinDebtDollars: Double,
@@ -731,33 +735,70 @@ object FlagshipV53Engine {
         if (categories.isEmpty()) return emptyMap()
         val result = mutableMapOf<String, Double>()
 
+        val realExpenses = cleanTransactions.filter {
+            it.type == "EXPENSE" && it.amount > 0.0 && SmartCheckbookBudgetEngine.isRealNonSampleTransaction(it)
+        }
+        val hasRealCheckbookExpenses = realExpenses.isNotEmpty()
+        val spendByCat: Map<String, Double> = realExpenses
+            .groupBy { it.categoryId }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+        val billsByCat: Map<String, Double> = cleanBills
+            .groupBy { it.categoryId }
+            .mapValues { (_, list) -> list.sumOf { it.amount.coerceAtLeast(0.0) } }
+
         val needCats = categories.filter { it.groupType == "NEED" }
         val wantCats = categories.filter { it.groupType == "WANT" }
         val debtCats = categories.filter { it.groupType !in setOf("NEED", "WANT") }
 
         val targetNeedsPool = (monthlyBillsBucketDollars - totalMinDebtDollars).coerceAtLeast(0.0)
-        val curNeedsSum = needCats.sumOf { it.monthlyLimit.coerceAtLeast(1.0) }
-        if (targetNeedsPool > 0.0 && needCats.isNotEmpty() && curNeedsSum > 0.0) {
+        val needWeights: Map<String, Double> = needCats.associate { c ->
+            val w = if (hasRealCheckbookExpenses) {
+                max(spendByCat[c.id] ?: 0.0, billsByCat[c.id] ?: 0.0)
+            } else {
+                c.monthlyLimit.coerceAtLeast(1.0)
+            }
+            c.id to w
+        }
+        val needWeightSum = needWeights.values.sum()
+        if (targetNeedsPool > 0.0 && needCats.isNotEmpty()) {
             needCats.forEach { c ->
-                val scaled = max(25.0, roundWholeFive(targetNeedsPool * (c.monthlyLimit.coerceAtLeast(1.0) / curNeedsSum)))
-                result[c.id] = scaled
+                val w = needWeights[c.id] ?: 0.0
+                result[c.id] = when {
+                    needWeightSum > 0.0 && w <= 0.0 -> 0.0
+                    needWeightSum > 0.0 -> max(10.0, roundWholeFive(targetNeedsPool * (w / needWeightSum)))
+                    else -> max(25.0, roundWholeFive(targetNeedsPool * (c.monthlyLimit.coerceAtLeast(1.0) / needCats.sumOf { it.monthlyLimit.coerceAtLeast(1.0) })))
+                }
             }
         }
 
-        val curWantsSum = wantCats.sumOf { it.monthlyLimit.coerceAtLeast(1.0) }
-        if (monthlyFunBucketDollars > 0.0 && wantCats.isNotEmpty() && curWantsSum > 0.0) {
+        val wantWeights: Map<String, Double> = wantCats.associate { c ->
+            val w = if (hasRealCheckbookExpenses) {
+                max(spendByCat[c.id] ?: 0.0, billsByCat[c.id] ?: 0.0)
+            } else {
+                c.monthlyLimit.coerceAtLeast(1.0)
+            }
+            c.id to w
+        }
+        val wantWeightSum = wantWeights.values.sum()
+        if (monthlyFunBucketDollars > 0.0 && wantCats.isNotEmpty()) {
             wantCats.forEach { c ->
-                val scaled = max(15.0, roundWholeFive(monthlyFunBucketDollars * (c.monthlyLimit.coerceAtLeast(1.0) / curWantsSum)))
-                result[c.id] = scaled
+                val w = wantWeights[c.id] ?: 0.0
+                result[c.id] = when {
+                    wantWeightSum > 0.0 && w <= 0.0 -> 0.0
+                    wantWeightSum > 0.0 -> max(10.0, roundWholeFive(monthlyFunBucketDollars * (w / wantWeightSum)))
+                    else -> max(15.0, roundWholeFive(monthlyFunBucketDollars * (c.monthlyLimit.coerceAtLeast(1.0) / wantCats.sumOf { it.monthlyLimit.coerceAtLeast(1.0) })))
+                }
             }
         }
 
         val targetDebtPool = totalMinDebtDollars + monthlyExtraDebtDollars
-        if (targetDebtPool > 0.0 && debtCats.isNotEmpty()) {
-            val curDebtSum = debtCats.sumOf { it.monthlyLimit.coerceAtLeast(1.0) }
-            debtCats.forEach { c ->
-                val scaled = max(25.0, roundWholeFive(targetDebtPool * (c.monthlyLimit.coerceAtLeast(1.0) / curDebtSum)))
-                result[c.id] = scaled
+        debtCats.forEachIndexed { idx, c ->
+            result[c.id] = if (targetDebtPool <= 0.0) {
+                0.0
+            } else if (debtCats.size == 1 || idx == 0) {
+                max(10.0, roundWholeFive(targetDebtPool))
+            } else {
+                0.0
             }
         }
 

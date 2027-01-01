@@ -564,5 +564,7 @@ object SeedData {
         AppSettingEntity("finalistHomeIdsCsv", ""),
         AppSettingEntity("paSolarEvaluatorConfigJson", "{}"),
         AppSettingEntity("roomTaggedTourNotesJson", "[]"),
+        AppSettingEntity("smartCheckbookBudgetMode", "SMART_BALANCED"),
+        AppSettingEntity("autoSyncCheckbookBudgetMonthly", "true"),
     )
 }
