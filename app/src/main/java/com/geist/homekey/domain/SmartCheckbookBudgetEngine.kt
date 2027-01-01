@@ -259,25 +259,44 @@ object SmartCheckbookBudgetEngine {
         val windowExpenses = if (usePriorCompletedWindow) priorExpenses else realExpensesAll
         val windowIncomes = if (priorIncomes.isNotEmpty()) priorIncomes else realIncomesAll
 
-        val parsedDates = (windowExpenses + windowIncomes).mapNotNull {
+        val allParsedDates = (windowExpenses + windowIncomes).mapNotNull {
             runCatching { LocalDate.parse(it.dateIso) }.getOrNull()
         }
+        val earliestCheckbookDate = allParsedDates.minOrNull()
+        val latestCheckbookDate = allParsedDates.maxOrNull()
+        val elapsedDays = if (earliestCheckbookDate != null && latestCheckbookDate != null) {
+            (ChronoUnit.DAYS.between(earliestCheckbookDate, latestCheckbookDate) + 1L).coerceAtLeast(14L)
+        } else 30L
+
+        fun computeEffectiveMonthCount(distinctMonths: List<YearMonth>): Double {
+            if (distinctMonths.isEmpty()) return 1.0
+            val earliestYm = distinctMonths.first()
+            var totalMonths = 0.0
+            for (ym in distinctMonths) {
+                val monthWeight = when {
+                    // Current in-progress month (only reached when no prior completed months exist)
+                    ym == activeSelectedYm && latestCheckbookDate != null && YearMonth.from(latestCheckbookDate) == ym ->
+                        (latestCheckbookDate.dayOfMonth.toDouble() / ym.lengthOfMonth().toDouble()).coerceIn(0.5, 1.0)
+                    // Earliest month in a mid-month Plaid pull (first transaction in the entire checkbook starts after the 15th)
+                    ym == earliestYm && earliestCheckbookDate != null &&
+                        YearMonth.from(earliestCheckbookDate) == ym && earliestCheckbookDate.dayOfMonth > 15 ->
+                        ((ym.lengthOfMonth() - earliestCheckbookDate.dayOfMonth + 1).toDouble() / ym.lengthOfMonth().toDouble())
+                            .coerceIn(0.25, 1.0)
+                    // Full completed month (including bi-weekly paycheck months like Nov 6 + Nov 20)
+                    else -> 1.0
+                }
+                totalMonths += monthWeight
+            }
+            return totalMonths.coerceAtLeast(0.5)
+        }
+
         val distinctExpenseMonths = windowExpenses.mapNotNull {
             runCatching { YearMonth.parse(it.monthKey) }.getOrNull()
         }.distinct().sorted()
 
-        val elapsedDays = if (parsedDates.size >= 2) {
-            (ChronoUnit.DAYS.between(parsedDates.min(), parsedDates.max()) + 1L).coerceAtLeast(14L)
-        } else 30L
-
-        // Effective month divisor: if multiple completed months exist, use span carefully so a 40-day Plaid pull
-        // spanning Nov 20 -> Dec 31 counts as ~1.35 months (not 2 full months!), avoiding 33% under-budgeting!
-        val dayBasedMonths = (elapsedDays.toDouble() / 30.4375).coerceAtLeast(0.5)
-        val effectiveExpenseMonths = when {
-            distinctExpenseMonths.size <= 1 -> max(1.0, dayBasedMonths)
-            dayBasedMonths < distinctExpenseMonths.size - 0.35 -> dayBasedMonths.coerceAtLeast(1.0)
-            else -> distinctExpenseMonths.size.toDouble()
-        }
+        val effectiveExpenseMonths = computeEffectiveMonthCount(distinctExpenseMonths).coerceAtLeast(
+            if (distinctExpenseMonths.size <= 1) 1.0 else 0.75
+        )
 
         val windowLabel = when {
             distinctExpenseMonths.size >= 2 -> {
@@ -297,16 +316,20 @@ object SmartCheckbookBudgetEngine {
         val distinctIncomeMonths = windowIncomes.mapNotNull {
             runCatching { YearMonth.parse(it.monthKey) }.getOrNull()
         }.distinct().sorted()
+        val effectiveIncomeMonths = computeEffectiveMonthCount(distinctIncomeMonths).coerceAtLeast(1.0)
 
-        val incomeDates = windowIncomes.mapNotNull { runCatching { LocalDate.parse(it.dateIso) }.getOrNull() }
-        val incomeDayMonths = if (incomeDates.size >= 2) {
-            ((ChronoUnit.DAYS.between(incomeDates.min(), incomeDates.max()) + 1L).coerceAtLeast(14L) / 30.4375)
-                .coerceAtLeast(1.0)
-        } else 1.0
+        val fullCompletedIncomeMonths = distinctIncomeMonths.filter { ym ->
+            ym != activeSelectedYm && !(
+                ym == distinctIncomeMonths.firstOrNull() &&
+                    earliestCheckbookDate != null &&
+                    YearMonth.from(earliestCheckbookDate) == ym &&
+                    earliestCheckbookDate.dayOfMonth > 15
+                )
+        }
 
         val checkbookMonthlyIncome = if (windowIncomes.isNotEmpty()) {
-            if (distinctIncomeMonths.size >= 2 && incomeDayMonths >= distinctIncomeMonths.size - 0.35) {
-                val monthlyTotals = distinctIncomeMonths.map { ym ->
+            if (fullCompletedIncomeMonths.size >= 2) {
+                val monthlyTotals = fullCompletedIncomeMonths.map { ym ->
                     windowIncomes.filter { it.monthKey == ym.toString() }.sumOf { it.amount }
                 }.sorted()
                 val meanVal = monthlyTotals.average()
@@ -318,8 +341,7 @@ object SmartCheckbookBudgetEngine {
                 // Blend median & mean so a 3-paycheck bonus month doesn't over-commit regular 2-paycheck months
                 roundCents(medianVal * 0.6 + meanVal * 0.4)
             } else {
-                val div = max(1.0, min(distinctIncomeMonths.size.coerceAtLeast(1).toDouble(), incomeDayMonths))
-                roundCents(windowIncomes.sumOf { it.amount } / div)
+                roundCents(windowIncomes.sumOf { it.amount } / effectiveIncomeMonths)
             }
         } else {
             roundCents(goal.monthlyNetTakeHome.coerceAtLeast(0.0))
