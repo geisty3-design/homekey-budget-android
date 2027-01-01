@@ -347,6 +347,13 @@ object PhoneWatchSyncServer {
             today = today,
         )
 
+        val hapticEval = com.geist.homekey.domain.FlagshipV64Engine.evaluateWatchHapticNudges(
+            watchHapticsEnabled = settings["watchGentleHapticsEnabled"] != "false",
+            recurringBills = bills,
+            wave1Autopilot = wave1Autopilot,
+            today = today,
+        )
+
         return JSONObject()
             .put("ok", true)
             .put("checkingBalance", checkbook.currentCheckingBalance)
@@ -372,6 +379,9 @@ object PhoneWatchSyncServer {
             .put("threeAcctFunWeekendDollars", wave1Autopilot.funRunwayAndFreeze.weekendFriSunSafeBudgetDollars)
             .put("threeAcctSaveDebtDollars", threeAcct.savingsBucket.recommendedTodayBalanceDollars + threeAcct.immediateExtraDebtKillTodayDollars)
             .put("funFreezeStatusCode", wave1Autopilot.funRunwayAndFreeze.freezeStatusCode)
+            .put("hapticShouldTick", hapticEval.shouldTriggerGentleWristTick)
+            .put("hapticAlertSignature", hapticEval.alertSignature)
+            .put("hapticAlertMessage", hapticEval.wristBannerMessage)
             .put("updatedAtEpochMs", System.currentTimeMillis())
     }
 

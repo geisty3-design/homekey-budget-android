@@ -195,10 +195,66 @@ fun MoneyToolsHubScreen(
         state.wave5WealthAndFreedom,
         state.wave6InflationDefense,
         state.wave8PaTaxPrecision,
+        state.wave9PixelVoiceWidgetWatch,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // WAVE 9 (v6.4.0): Pixel 10 Pro XL Voice Quick-Log, 4x1 3-Account Ribbon Widget & Watch Haptics
+            ToolDirectoryEntry(
+                key = "PIXEL_VOICE_WIDGET_WATCH_SUITE_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "v6.4 Pixel Voice, 4×1 Ribbon Widget & Watch 4 Suite",
+                subtitle = "On-Device Voice Quick-Log, 4×1 3-Account Ribbon Widget, Opt-In Clipboard Tester, Watch Haptics, Sunlight & SQLite Audit",
+                icon = Icons.Outlined.AutoAwesome,
+                badgeText = "Wave 9",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "ON_DEVICE_VOICE_LOG_ASK_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "On-Device Voice Quick-Log & Voice \"Ask Checkbook\"",
+                subtitle = "Speak expenses (\"Log 38 dollars at Wawa\") or ask Fun/Bills questions 100% offline",
+                icon = Icons.Outlined.AutoAwesome,
+                badgeText = "🎙 Offline",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "THREE_ACCT_RIBBON_WIDGET_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "4×1 \"3-Account Live Ribbon\" Home-Screen Widget",
+                subtitle = "Preview & force-refresh your compact 4×1 1. Bills · 2. Fun · 3. Save/Debt Pixel launcher ribbon",
+                icon = Icons.Outlined.AccountBalanceWallet,
+                badgeText = state.wave9PixelVoiceWidgetWatch.ribbonWidgetModel.statusPillLabel,
+                badgeColor = if (state.wave9PixelVoiceWidgetWatch.ribbonWidgetModel.funIsWarningOrFrozen) AmberWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "CLIPBOARD_QUICK_TEST_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "Opt-In Clipboard PA Listing Price & Rate Quick-Tester",
+                subtitle = "Strictly opt-in 1-tap PITI & DTI test for copied Zillow/Redfin PA prices or lender rates",
+                icon = Icons.Outlined.FactCheck,
+                badgeText = if (state.wave9PixelVoiceWidgetWatch.clipboardQuickTestReport.isOptInEnabled) "Opted In" else "Privacy Off",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "WATCH_HAPTICS_AND_SUNLIGHT_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "Pixel Watch 4 Gentle Haptics & Sunlight High-Contrast",
+                subtitle = "Bill-Eve & 85% Fun-Cap wrist ticks + stark Outdoor Sunlight open-house theme w/ tabular numerals",
+                icon = Icons.Outlined.NotificationsActive,
+                badgeText = if (state.wave9PixelVoiceWidgetWatch.isSunlightHighContrastActive) "☀ Sunlight" else "Watch 4",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "SQLITE_VAULT_INTEGRITY_V64",
+                category = "Pixel 10 Pro XL Voice, 4×1 Ribbon Widget & Watch 4 (v6.4)",
+                title = "Offline SQLite Vault Integrity & Sync-Health Auditor",
+                subtitle = "Verifies zero duplicate bank IDs, referential links, Diamond isolation & 7-day Undo snapshots",
+                icon = Icons.Outlined.Shield,
+                badgeText = "${state.wave9PixelVoiceWidgetWatch.vaultIntegrityReport.healthScoreOutOf100}/100",
+                badgeColor = Emerald500,
+            ),
             // WAVE 8 (v6.3.0): Year-Round PA / Federal Tax & Paycheck Withholding Precision
             ToolDirectoryEntry(
                 key = "PA_TAX_PRECISION_SUITE_V63",
@@ -762,6 +818,29 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "PIXEL_VOICE_WIDGET_WATCH_SUITE_V64" -> com.geist.homekey.ui.components.Wave9PixelVoiceWidgetWatchSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ON_DEVICE_VOICE_LOG_ASK_V64" -> com.geist.homekey.ui.components.OnDeviceVoiceQuickLogAndAskCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "THREE_ACCT_RIBBON_WIDGET_V64" -> com.geist.homekey.ui.components.ThreeAccountLiveRibbonWidgetCard(
+                    state = state,
+                )
+                "CLIPBOARD_QUICK_TEST_V64" -> com.geist.homekey.ui.components.OptInClipboardQuickTestCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "WATCH_HAPTICS_AND_SUNLIGHT_V64" -> com.geist.homekey.ui.components.WatchGentleHapticAndSunlightCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "SQLITE_VAULT_INTEGRITY_V64" -> com.geist.homekey.ui.components.OfflineVaultIntegrityAuditorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "PA_TAX_PRECISION_SUITE_V63" -> com.geist.homekey.ui.components.Wave8PaTaxPrecisionSuiteCard(
                     state = state,
                     viewModel = viewModel,

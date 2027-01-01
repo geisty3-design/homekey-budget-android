@@ -378,8 +378,8 @@ fun CloudVaultSheet(
                     Spacer(Modifier.height(8.dp))
 
                     val curTheme = state.settings["theme"] ?: "system"
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("system" to "Auto", "dark" to "OLED Dark", "light" to "Light").forEach { (k, lbl) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("system" to "Auto", "dark" to "OLED", "light" to "Light", "sunlight" to "☀ Sun").forEach { (k, lbl) ->
                             FilterChip(
                                 selected = curTheme == k,
                                 onClick = { viewModel.saveSetting("theme", k) },

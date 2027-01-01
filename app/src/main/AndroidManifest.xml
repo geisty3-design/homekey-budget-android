@@ -108,6 +108,19 @@
                 android:resource="@xml/homekey_bills_pulse_widget_info" />
         </receiver>
 
+        <!-- Pixel 10 Pro XL Home Screen Widget 4 (Wave 9 v6.4.0): 4x1 3-Account Live Ribbon -->
+        <receiver
+            android:name=".widget.HomeKeyThreeAccountRibbonWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ribbon_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/homekey_three_account_ribbon_widget_info" />
+        </receiver>
+
         <!-- Pixel 10 Pro XL Swipe-Down Quick Settings Tile -->
         <service
             android:name=".tile.HomeKeyQuickSettingsTileService"

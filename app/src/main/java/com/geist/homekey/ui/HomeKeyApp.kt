@@ -916,6 +916,31 @@ private fun QuickLogBottomSheet(
     }
     var depositSource by remember { mutableStateOf("MONTHLY_CONTRIBUTION") }
     var naturalPhrase by remember { mutableStateOf("") }
+    val voiceSpeechLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = res.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+                .trim()
+            if (spoken.isNotBlank()) {
+                val cmd = com.geist.homekey.domain.FlagshipV64Engine.parseSpokenVoiceCommand(
+                    transcript = spoken,
+                    categories = state.categories,
+                )
+                if (cmd.isReadyToCommitTx) {
+                    type = cmd.txType
+                    amountText = cmd.amountDollars.toString()
+                    title = cmd.cleanMerchantOrTitle
+                    if (cmd.txType == "EXPENSE") selectedCatId = cmd.categoryId
+                } else {
+                    naturalPhrase = spoken
+                }
+            }
+        }
+    }
     val parsedPhrase = remember(naturalPhrase, state.categories) {
         com.geist.homekey.domain.CashFlowIntelligenceV3Engine.parseNaturalQuickPhrase(
             phrase = naturalPhrase,
@@ -930,17 +955,41 @@ private fun QuickLogBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
-            Text(
-                text = when (type) {
-                    "HOUSE_DEPOSIT" -> "Set Money Aside"
-                    "INCOME" -> "Add Income"
-                    else -> "Add Expense"
-                },
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = when (type) {
+                        "HOUSE_DEPOSIT" -> "Set Money Aside"
+                        "INCOME" -> "Add Income"
+                        else -> "Add Expense"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                FilledTonalButton(
+                    onClick = {
+                        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                            )
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                            putExtra(
+                                android.speech.RecognizerIntent.EXTRA_PROMPT,
+                                "Say e.g. \"38 dollars and 50 cents at Wawa for gas\"",
+                            )
+                        }
+                        runCatching { voiceSpeechLauncher.launch(intent) }
+                    },
+                ) {
+                    Text("🎙 Voice", fontWeight = FontWeight.Bold)
+                }
+            }
 
-            // v3.0 Instant Voice / Natural-Phrase Quick Fill
+            // v3.0 / v6.4 Instant Voice / Natural-Phrase Quick Fill
             OutlinedTextField(
                 value = naturalPhrase,
                 onValueChange = { naturalPhrase = it },

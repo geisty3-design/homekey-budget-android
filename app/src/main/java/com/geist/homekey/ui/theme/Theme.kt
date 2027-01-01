@@ -211,29 +211,78 @@ private val HomeKeyShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
+private val SunlightHighContrastColors = lightColorScheme(
+    primary = Color(0xFF004D32),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFC8F7DC),
+    onPrimaryContainer = Color.Black,
+    secondary = Color(0xFF6B4700),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE599),
+    onSecondaryContainer = Color.Black,
+    tertiary = Color(0xFF004B50),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFB8F3F7),
+    onTertiaryContainer = Color.Black,
+    background = Color.White,
+    onBackground = Color.Black,
+    surface = Color.White,
+    onSurface = Color.Black,
+    surfaceVariant = Color(0xFFEDF2EE),
+    onSurfaceVariant = Color(0xFF141E19),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7FAF8),
+    surfaceContainer = Color(0xFFEDF2EE),
+    surfaceContainerHigh = Color(0xFFE0E8E3),
+    surfaceContainerHighest = Color(0xFFD0DCD5),
+    outline = Color(0xFF1E2B24),
+    outlineVariant = Color(0xFF42544B),
+    error = Color(0xFF9E0000),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFD6D6),
+    onErrorContainer = Color.Black,
+)
+
+private fun Typography.withTabularNumerals(): Typography = Typography(
+    displaySmall = displaySmall.copy(fontFeatureSettings = "tnum"),
+    headlineMedium = headlineMedium.copy(fontFeatureSettings = "tnum"),
+    titleLarge = titleLarge.copy(fontFeatureSettings = "tnum"),
+    titleMedium = titleMedium.copy(fontFeatureSettings = "tnum"),
+    titleSmall = titleSmall.copy(fontFeatureSettings = "tnum"),
+    bodyLarge = bodyLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+    bodyMedium = bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+    bodySmall = bodySmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+    labelLarge = labelLarge.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
+    labelMedium = labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
+    labelSmall = labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),
+)
+
 @Composable
 fun HomeKeyTheme(
     themeMode: String = "system",
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val isSunlight = themeMode == "sunlight"
     val darkTheme = when (themeMode) {
         "dark" -> true
-        "light" -> false
+        "light", "sunlight" -> false
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
     val colorScheme = when {
+        isSunlight -> SunlightHighContrastColors
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> DarkColors
         else -> LightColors
     }
+    val activeTypography = if (isSunlight) HomeKeyTypography.withTabularNumerals() else HomeKeyTypography
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = HomeKeyTypography,
+        typography = activeTypography,
         shapes = HomeKeyShapes,
         content = content,
     )

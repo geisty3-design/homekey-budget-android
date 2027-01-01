@@ -81,7 +81,7 @@ class MainActivity : FragmentActivity() {
             val biometricEnabled = state.settings["biometricLockEnabled"] == "true"
             val isDark = when (themeMode) {
                 "dark" -> true
-                "light" -> false
+                "light", "sunlight" -> false
                 else -> isSystemInDarkTheme()
             }
 

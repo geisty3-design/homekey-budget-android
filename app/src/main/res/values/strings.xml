@@ -7,6 +7,8 @@
     <string name="widget_checkbook_description">Live Diamond Checking balance, 30-day lowest projected balance, next bill due, and 1-tap Scan Receipt &amp; Phrase Log.</string>
     <string name="widget_pulse_title">HomeKey Bills, Orgs &amp; Can I Buy?</string>
     <string name="widget_pulse_description">Upcoming bills countdown, 7-day weekly pulse &amp; zero-Wants streak, top organization spend, and 1-tap Can I Buy This? guardrail.</string>
+    <string name="widget_ribbon_title">HomeKey 3-Account Live Ribbon (4×1)</string>
+    <string name="widget_ribbon_description">Compact 4×1 live ribbon for 1. Bills Account, 2. Fun Left &amp; 3. Savings + Debt-Kill with 1-tap Quick Log.</string>
     <string name="qs_tile_label">HomeKey Quick Log</string>
     <string name="shortcut_expense_short">Log Expense</string>
     <string name="shortcut_expense_long">Quick Log Expense</string>

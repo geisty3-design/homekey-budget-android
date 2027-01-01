@@ -188,6 +188,38 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
     }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var wristHapticsMuted by remember { mutableStateOf(WatchStoreAndClient.isWristHapticsMuted(context)) }
+
+    val watchSpeechLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val top = res.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+                .trim()
+            val parsed = WatchDiamondSnapshot.parseWristSpokenExpense(top)
+            if (parsed != null) {
+                val (title, amt, cat) = parsed
+                val act = if (cat == "house_fund") "LOG_SET_ASIDE" else "LOG_EXPENSE"
+                triggerQuickCommand(act, title, amt, cat)
+            } else if (top.isNotBlank()) {
+                statusNote = "Include dollar amount (e.g. \"14 dollars lunch\")"
+            }
+        }
+    }
+
+    LaunchedEffect(snap.hapticAlertSignature, snap.hapticShouldTick, wristHapticsMuted) {
+        if (snap.hapticShouldTick && !wristHapticsMuted &&
+            WatchStoreAndClient.consumeNewHapticSignatureIfUnseen(context, snap.hapticAlertSignature)
+        ) {
+            runCatching {
+                val vib = context.getSystemService(android.os.Vibrator::class.java)
+                vib?.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK))
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (initialTileAction == "quick_set_aside") {
@@ -517,14 +549,71 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
             }
         }
 
-        // 4. 1-Tap Wrist Quick Spend & Set-Aside Chips
+        // 4. 1-Tap Wrist Quick Spend, Voice Log & Gentle Haptic Controls
+        if (snap.hapticShouldTick && snap.hapticAlertMessage.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF292214),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "🔔 ${snap.hapticAlertMessage}",
+                        color = Color(0xFFE9BC62),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
         item {
             Text(
-                text = "QUICK WRIST LOG",
+                text = "QUICK WRIST & VOICE LOG",
                 color = Color(0xFFA6B8AE),
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
             )
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                WatchActionPill(
+                    label = "🎙 Voice Log",
+                    bg = Color(0xFF2E8564),
+                    fg = Color.White,
+                    modifier = Modifier.weight(1.2f),
+                    onClick = {
+                        val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(
+                                android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                            )
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say e.g. \"14 dollars lunch\"")
+                        }
+                        runCatching { watchSpeechLauncher.launch(intent) }
+                            .onFailure { statusNote = "Voice input unavailable" }
+                    },
+                )
+                WatchActionPill(
+                    label = if (wristHapticsMuted) "🔕 Muted" else "🔔 Haptic",
+                    bg = Color(0xFF1E2D26),
+                    fg = Color(0xFFD8F3E5),
+                    modifier = Modifier.weight(0.9f),
+                    onClick = {
+                        val next = !wristHapticsMuted
+                        wristHapticsMuted = next
+                        WatchStoreAndClient.setWristHapticsMuted(context, next)
+                        statusNote = if (next) "Wrist haptics muted" else "Gentle wrist ticks on"
+                    },
+                )
+            }
         }
 
         item {

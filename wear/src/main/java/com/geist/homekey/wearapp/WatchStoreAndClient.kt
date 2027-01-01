@@ -53,6 +53,9 @@ data class WatchDiamondSnapshot(
     val threeAcctFunWeekendDollars: Double = 0.0,
     val threeAcctSaveDebtDollars: Double = 0.0,
     val funFreezeStatusCode: String = "HEALTHY",
+    val hapticShouldTick: Boolean = false,
+    val hapticAlertSignature: String = "",
+    val hapticAlertMessage: String = "",
     val phoneHostIp: String = "",
     val updatedAtEpochMs: Long = 0L,
 ) {
@@ -94,6 +97,32 @@ data class WatchDiamondSnapshot(
 
     companion object {
         fun fmtWhole(v: Double): String = String.format(Locale.US, "$%,.0f", v)
+
+        fun parseWristSpokenExpense(transcript: String): Triple<String, Double, String>? {
+            val clean = transcript.trim()
+            if (clean.isBlank()) return null
+            val normalized = clean
+                .replace(Regex("""(\d+)\s+dollars?\s+(?:and\s+)?(\d{1,2})\s+cents?""", RegexOption.IGNORE_CASE)) { m ->
+                    "${m.groupValues[1]}.${m.groupValues[2].padStart(2, '0')}"
+                }
+                .replace(Regex("""(\d+(?:\.\d{1,2})?)\s+(?:dollars?|bucks)""", RegexOption.IGNORE_CASE), "$1")
+            val numMatch = Regex("""\$?\s*(\d+(?:\.\d{1,2})?)""").find(normalized) ?: return null
+            val amount = numMatch.groupValues[1].toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
+            val rest = normalized.replaceFirst(numMatch.value, "")
+                .replace(Regex("""^(?:please\s+)?(?:log|spent|spend|paid|pay|at|for|on)\s+""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\b(?:at|for|on)\b""", RegexOption.IGNORE_CASE), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+                .ifBlank { "Voice Log" }
+            val lower = clean.lowercase(Locale.US)
+            val cat = when {
+                lower.contains("gas") || lower.contains("wawa") || lower.contains("sheetz") || lower.contains("fuel") -> "cat_transport"
+                lower.contains("grocer") || lower.contains("aldi") || lower.contains("wegmans") || lower.contains("giant") -> "cat_groceries"
+                lower.contains("house") || lower.contains("set aside") || lower.contains("save") -> "house_fund"
+                else -> "cat_dining"
+            }
+            return Triple(rest.take(28), amount, cat)
+        }
     }
 }
 
@@ -107,6 +136,26 @@ object WatchStoreAndClient {
 
     @Volatile
     private var loaded = false
+
+    fun isWristHapticsMuted(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("wristHapticsMuted", false)
+
+    fun setWristHapticsMuted(context: Context, muted: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("wristHapticsMuted", muted)
+            .apply()
+    }
+
+    fun consumeNewHapticSignatureIfUnseen(context: Context, sig: String): Boolean {
+        if (sig.isBlank() || isWristHapticsMuted(context)) return false
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastSeen = prefs.getString("lastFiredHapticSig", "").orEmpty()
+        if (lastSeen == sig) return false
+        prefs.edit().putString("lastFiredHapticSig", sig).apply()
+        return true
+    }
 
     fun ensureLoaded(context: Context) {
         if (loaded) return
@@ -250,6 +299,9 @@ object WatchStoreAndClient {
             .put("threeAcctFunWeekendDollars", snap.threeAcctFunWeekendDollars)
             .put("threeAcctSaveDebtDollars", snap.threeAcctSaveDebtDollars)
             .put("funFreezeStatusCode", snap.funFreezeStatusCode)
+            .put("hapticShouldTick", snap.hapticShouldTick)
+            .put("hapticAlertSignature", snap.hapticAlertSignature)
+            .put("hapticAlertMessage", snap.hapticAlertMessage)
             .put("updatedAtEpochMs", snap.updatedAtEpochMs)
             .toString()
 
@@ -321,6 +373,9 @@ object WatchStoreAndClient {
             threeAcctFunWeekendDollars = obj.optDouble("threeAcctFunWeekendDollars", 0.0),
             threeAcctSaveDebtDollars = obj.optDouble("threeAcctSaveDebtDollars", 0.0),
             funFreezeStatusCode = obj.optString("funFreezeStatusCode", "HEALTHY"),
+            hapticShouldTick = obj.optBoolean("hapticShouldTick", false),
+            hapticAlertSignature = obj.optString("hapticAlertSignature", ""),
+            hapticAlertMessage = obj.optString("hapticAlertMessage", ""),
             phoneHostIp = ip,
             updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis()),
         )

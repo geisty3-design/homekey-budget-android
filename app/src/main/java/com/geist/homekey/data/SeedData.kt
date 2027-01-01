@@ -586,5 +586,9 @@ object SeedData {
         AppSettingEntity("paTaxWithholdingConfigJson", "{}"),
         AppSettingEntity("hsaMedicalVaultJson", "[]"),
         AppSettingEntity("charitableDonationsJson", "[]"),
+        AppSettingEntity("lastVoiceTranscript", ""),
+        AppSettingEntity("clipboardQuickTestEnabled", "false"),
+        AppSettingEntity("lastInspectedClipboardText", ""),
+        AppSettingEntity("watchGentleHapticsEnabled", "true"),
     )
 }

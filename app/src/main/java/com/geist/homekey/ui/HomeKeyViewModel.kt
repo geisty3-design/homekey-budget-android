@@ -1053,6 +1053,52 @@ data class HomeKeyUiState(
             allEligibleTransactions = emptyList(),
             categories = emptyList(),
         ),
+    val wave9PixelVoiceWidgetWatch: com.geist.homekey.domain.Wave9PixelVoiceWidgetWatchBundle =
+        com.geist.homekey.domain.FlagshipV64Engine.evaluateWave9PixelVoiceWidgetWatch(
+            lastVoiceTranscript = "",
+            clipboardOptInEnabled = false,
+            lastInspectedClipboardText = "",
+            watchHapticsEnabled = true,
+            themeMode = "system",
+            goal = SeedData.zeroSlateHouseGoal(),
+            activeMortgageRatePercent = 6.25,
+            eligibleAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            recurringBills = emptyList(),
+            houseDeposits = emptyList(),
+            threeAcctReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                eligibleAccounts = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                monthTransactions = emptyList(),
+                allEligibleTransactions = emptyList(),
+                categories = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+                selectedMonthKey = YearMonth.now().toString(),
+            ),
+            wave1Autopilot = com.geist.homekey.domain.FlagshipV54Engine.evaluateWave1ThreeAccountAutopilot(
+                threeAcctReport = com.geist.homekey.domain.FlagshipV53Engine.evaluateThreeAccountSmartBudgetAndTransfers(
+                    eligibleAccounts = emptyList(),
+                    recurringBills = emptyList(),
+                    detectedRecurringBills = emptyList(),
+                    monthTransactions = emptyList(),
+                    allEligibleTransactions = emptyList(),
+                    categories = emptyList(),
+                    goal = SeedData.zeroSlateHouseGoal(),
+                    selectedMonthKey = YearMonth.now().toString(),
+                ),
+                allEligibleTransactions = emptyList(),
+                recurringBills = emptyList(),
+                detectedRecurringBills = emptyList(),
+                houseDeposits = emptyList(),
+                categories = emptyList(),
+                goal = SeedData.zeroSlateHouseGoal(),
+            ),
+            rollingSnapshotCount = 0,
+            pendingOfflineSyncCount = 0,
+            diamondOnlyModeEnabled = true,
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -2000,6 +2046,26 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val dirtyEdits = meta.settings["dirtyOfflineEdits"]?.toIntOrNull() ?: 0
+        val wave9PixelVoiceWidgetWatch = com.geist.homekey.domain.FlagshipV64Engine.evaluateWave9PixelVoiceWidgetWatch(
+            lastVoiceTranscript = meta.settings["lastVoiceTranscript"],
+            clipboardOptInEnabled = meta.settings["clipboardQuickTestEnabled"] == "true",
+            lastInspectedClipboardText = meta.settings["lastInspectedClipboardText"],
+            watchHapticsEnabled = meta.settings["watchGentleHapticsEnabled"] != "false",
+            themeMode = meta.settings["theme"] ?: "system",
+            goal = effectiveGoal,
+            activeMortgageRatePercent = mortgage.interestRatePercent,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            recurringBills = core.bills,
+            houseDeposits = core.deposits,
+            threeAcctReport = threeAccountSmartBudgetReport,
+            wave1Autopilot = wave1ThreeAccountAutopilot,
+            rollingSnapshotCount = rollingVaultSnapshots.size,
+            pendingOfflineSyncCount = maxOf(meta.pendingSyncCount, dirtyEdits),
+            diamondOnlyModeEnabled = meta.settings["diamondOnlyMode"] != "false",
+            privacyBlur = meta.settings["privacyBlurEnabled"] == "true",
+        )
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
             "HOMEBUYER" -> WorkspaceMode.HOMEBUYER
@@ -2145,6 +2211,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave6InflationDefense = wave6InflationDefense,
             wave7PaHomeownerOps = wave7PaHomeownerOps,
             wave8PaTaxPrecision = wave8PaTaxPrecision,
+            wave9PixelVoiceWidgetWatch = wave9PixelVoiceWidgetWatch,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -8607,6 +8674,93 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             }.onFailure { err ->
                 postBanner("CPA .zip export error: ${err.message}")
             }
+        }
+    }
+
+    // ========================================================================
+    // WAVE 9 (v6.4.0): PIXEL VOICE QUICK-LOG, CLIPBOARD TEST & VAULT INTEGRITY
+    // ========================================================================
+
+    fun setLastVoiceTranscript(transcript: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("lastVoiceTranscript", transcript.trim()))
+        }
+    }
+
+    fun commitParsedVoiceCommand(cmd: com.geist.homekey.domain.SpokenVoiceCommandResult) {
+        if (!cmd.isReadyToCommitTx || cmd.amountDollars <= 0.0) return
+        val todayIso = LocalDate.now().toString()
+        when (cmd.txType) {
+            "HOUSE_DEPOSIT" -> {
+                addHouseDeposit(
+                    title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Set-Aside" },
+                    amount = cmd.amountDollars,
+                    sourceType = "MONTHLY_CONTRIBUTION",
+                    dateIso = todayIso,
+                    note = "Logged via On-Device Voice",
+                )
+            }
+            "INCOME" -> {
+                addTransaction(
+                    type = "INCOME",
+                    title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Income" },
+                    amount = cmd.amountDollars,
+                    categoryId = "income",
+                    dateIso = todayIso,
+                    note = "Logged via On-Device Voice",
+                )
+            }
+            else -> {
+                addTransaction(
+                    type = "EXPENSE",
+                    title = cmd.cleanMerchantOrTitle.ifBlank { "Voice Expense" },
+                    amount = cmd.amountDollars,
+                    categoryId = cmd.categoryId.ifBlank { "cat_shopping" },
+                    dateIso = todayIso,
+                    note = "Logged via On-Device Voice",
+                )
+            }
+        }
+        setLastVoiceTranscript("")
+    }
+
+    fun setClipboardQuickTestOptIn(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("clipboardQuickTestEnabled", enabled.toString()))
+            if (!enabled) {
+                dao.upsertSetting(AppSettingEntity("lastInspectedClipboardText", ""))
+            }
+            markDirtyAndSync()
+        }
+    }
+
+    fun inspectOptInClipboardText(rawText: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("lastInspectedClipboardText", rawText.take(400)))
+        }
+    }
+
+    fun applyClipboardQuickTestToGoal(rep: com.geist.homekey.domain.ClipboardQuickTestReport) {
+        if (rep.detectedKind == "NONE") return
+        viewModelScope.launch(Dispatchers.IO) {
+            val goal = dao.getHouseGoal() ?: SeedData.defaultHouseGoal()
+            val updated = goal.copy(
+                targetHomePrice = if (rep.detectedKind == "PA_HOME_PRICE") rep.detectedHomePriceDollars else goal.targetHomePrice,
+                estimatedInterestRate = if (rep.detectedRatePercent > 2.5) rep.detectedRatePercent else goal.estimatedInterestRate,
+                updatedAt = System.currentTimeMillis(),
+            )
+            dao.upsertHouseGoal(updated)
+            markDirtyAndSync()
+            selectTab(AppTab.MORTGAGE)
+            postBanner("Applied copied ${if (rep.detectedKind == "PA_HOME_PRICE") MoneyFormat.wholeDollars(rep.detectedHomePriceDollars) else "${rep.detectedRatePercent}%"} to Mortgage & PITI Calculator!")
+        }
+    }
+
+    fun runOneTapVaultIntegritySnapshotRefresh() {
+        viewModelScope.launch(Dispatchers.IO) {
+            captureRollingUndoSnapshotInternal(label = "Manual Integrity Check")
+            val score = uiState.value.wave9PixelVoiceWidgetWatch.vaultIntegrityReport.healthScoreOutOf100
+            postBanner("SQLite Vault Integrity Verified ($score/100) + fresh local Undo snapshot saved!")
         }
     }
 }
