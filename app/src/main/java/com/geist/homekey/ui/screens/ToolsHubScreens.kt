@@ -194,10 +194,70 @@ fun MoneyToolsHubScreen(
         state.smartCheckbookBudgetReport,
         state.wave5WealthAndFreedom,
         state.wave6InflationDefense,
+        state.wave8PaTaxPrecision,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // WAVE 8 (v6.3.0): Year-Round PA / Federal Tax & Paycheck Withholding Precision
+            ToolDirectoryEntry(
+                key = "PA_TAX_PRECISION_SUITE_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "v6.3 PA / Federal Tax & CPA Bundle Suite (All 6 Tools)",
+                subtitle = "Mid-Year W-4 Projector, PA 3.07% & Berkheimer/Keystone Act 32 EIT, HSA Vault, Charity 8283, 1099 Reserve & CPA .zip",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = "Wave 8",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "W4_AND_PA_LOCAL_EIT_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "Federal W-4, PA 3.07% & Act 32 Local EIT Auditor",
+                subtitle = "Projects April IRS refund/owed & catches employer vs. residential PA Township Local EIT shortfalls",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = if (state.wave8PaTaxPrecision.paStateAndLocalEitReport.hasLocalEitMismatchWarning) {
+                    "EIT Gap!"
+                } else "Safe ✓",
+                badgeColor = if (state.wave8PaTaxPrecision.paStateAndLocalEitReport.hasLocalEitMismatchWarning) CoralWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "HSA_MEDICAL_VAULT_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "HSA / FSA Eligible Medical & Deductible Vault",
+                subtitle = "Auto-detects Checkbook pharmacy/dental/vision spend & banks tax-free HSA Shoebox receipts",
+                icon = Icons.Outlined.Shield,
+                badgeText = MoneyFormat.maskableWhole(state.wave8PaTaxPrecision.hsaMedicalVaultReport.totalEligibleMedicalYtdDollars, privacyBlur),
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "CHARITABLE_SCHEDULE_A_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "501(c)(3) Charitable Cash & Non-Cash Receipt Tracker",
+                subtitle = "Tracks IRS ≥\$250 letters & Form 8283 non-cash gifts + Schedule A vs. Standard Deduction math",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = MoneyFormat.maskableWhole(state.wave8PaTaxPrecision.charitableTrackerReport.totalCharitableDollars, privacyBlur),
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "SIDE_INCOME_1099_RESERVE_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "Side-Income / 1099 Safe-Harbor Tax Set-Aside Calc",
+                subtitle = "Calculates exact 15.3% SE + Federal (20% QBI) + PA 3.07% + Local EIT quarterly vouchers",
+                icon = Icons.Outlined.Gavel,
+                badgeText = if (state.wave8PaTaxPrecision.sideIncome1099Report.netScheduleCProfitDollars > 0.0) {
+                    String.format(Locale.US, "%.0f%% Set-Aside", state.wave8PaTaxPrecision.sideIncome1099Report.recommendedSafeHarborSetAsidePercent)
+                } else "1040-ES",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "ANNUAL_CPA_TAX_ZIP_V63",
+                category = "PA / Federal Tax & CPA Precision (v6.3)",
+                title = "1-Tap Annual CPA & Tax-Prep 6-File .zip Exporter",
+                subtitle = "Bundles 1099-INT, Form 1098/SALT/25C, HSA log, Charitable CSV & categorized annual Checkbook CSV",
+                icon = Icons.Outlined.RequestQuote,
+                badgeText = "${state.wave8PaTaxPrecision.cpaBundleSummary.taxYear} .zip",
+                badgeColor = Emerald500,
+            ),
             // WAVE 6 (v6.1.0): Everyday Inflation Defense — Groceries, Fuel & Lifestyle-Creep Lock
             ToolDirectoryEntry(
                 key = "INFLATION_DEFENSE_SUITE_V61",
@@ -702,6 +762,30 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "PA_TAX_PRECISION_SUITE_V63" -> com.geist.homekey.ui.components.Wave8PaTaxPrecisionSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "W4_AND_PA_LOCAL_EIT_V63" -> com.geist.homekey.ui.components.MidYearW4AndPaEitAuditorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "HSA_MEDICAL_VAULT_V63" -> com.geist.homekey.ui.components.HsaMedicalExpenseVaultCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "CHARITABLE_SCHEDULE_A_V63" -> com.geist.homekey.ui.components.CharitableDonationScheduleACard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "SIDE_INCOME_1099_RESERVE_V63" -> com.geist.homekey.ui.components.SideIncome1099SafeHarborCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "ANNUAL_CPA_TAX_ZIP_V63" -> com.geist.homekey.ui.components.AnnualCpaTaxBundleZipExporterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "INFLATION_DEFENSE_SUITE_V61" -> com.geist.homekey.ui.components.Wave6InflationDefenseSuiteCard(
                     state = state,
                     viewModel = viewModel,

@@ -1048,6 +1048,11 @@ data class HomeKeyUiState(
             allEligibleTransactions = emptyList(),
             closedProfile = com.geist.homekey.domain.ClosedHomeProfile(),
         ),
+    val wave8PaTaxPrecision: com.geist.homekey.domain.Wave8PaTaxPrecisionBundle =
+        com.geist.homekey.domain.FlagshipV63Engine.evaluateWave8PaTaxPrecision(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1965,6 +1970,19 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             rawHomeInventoryJson = meta.settings["homeInventoryVaultJson"],
             rawAnnualTaxAppealJson = meta.settings["paAnnualTaxAppealConfigJson"],
         )
+        val wave8PaTaxPrecision = com.geist.homekey.domain.FlagshipV63Engine.evaluateWave8PaTaxPrecision(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            rawTaxConfigJson = meta.settings["paTaxWithholdingConfigJson"],
+            rawHsaVaultJson = meta.settings["hsaMedicalVaultJson"],
+            rawCharitableJson = meta.settings["charitableDonationsJson"],
+            fallbackGrossAnnualIncome = effectiveGoal.grossAnnualIncome.takeIf { it > 0.0 }
+                ?: (standings.avgMonthlyIncome * 12.0),
+            fallbackLocalEitPct = meta.settings["paTargetLocalEitPct"]?.toDoubleOrNull() ?: 1.0,
+            form1098MortgageInterestDollars = homeownerTaxShieldReport.deductibleForm1098InterestDollars,
+            deductibleSaltDollars = homeownerTaxShieldReport.deductibleSaltDollars,
+            taxYearOverride = taxYear1099Report.taxYear,
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -2126,6 +2144,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave5WealthAndFreedom = wave5WealthAndFreedom,
             wave6InflationDefense = wave6InflationDefense,
             wave7PaHomeownerOps = wave7PaHomeownerOps,
+            wave8PaTaxPrecision = wave8PaTaxPrecision,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -8420,6 +8439,174 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             )
             markDirtyAndSync()
             postBanner("Updated ${cfg.countyKey} County PA STEB CLR property-tax appeal worksheet!")
+        }
+    }
+
+    // ========================================================================
+    // WAVE 8 (v6.3.0): YEAR-ROUND PA / FEDERAL TAX & CPA .ZIP BUNDLE EXPORTER
+    // ========================================================================
+
+    fun updatePaTaxWithholdingConfig(cfg: com.geist.homekey.domain.PaTaxWithholdingConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "paTaxWithholdingConfigJson",
+                    com.geist.homekey.domain.FlagshipV63Engine.serializePaTaxConfig(cfg),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Updated Federal W-4, PA 3.07% & Township Act 32 Local EIT tax audit!")
+        }
+    }
+
+    fun addHsaMedicalVaultRecord(
+        providerName: String,
+        category: String,
+        amountDollars: Double,
+    ) {
+        if (providerName.isBlank() || amountDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV63Engine.parseHsaVaultRecords(
+                dao.getSettingValue("hsaMedicalVaultJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.HsaMedicalVaultRecord(
+                    id = "hsa_${System.currentTimeMillis()}",
+                    dateIso = LocalDate.now().toString(),
+                    providerName = providerName.trim(),
+                    category = category.trim().ifBlank { "MEDICAL" },
+                    amountDollars = amountDollars,
+                    reimbursementStatus = "UNREIMBURSED_SHOEBOX",
+                    sourceLabel = "MANUAL",
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "hsaMedicalVaultJson",
+                    com.geist.homekey.domain.FlagshipV63Engine.serializeHsaVaultRecords(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Logged ${providerName.trim()} (${MoneyFormat.dollarsAndCents(amountDollars)}) in HSA Medical Vault!")
+        }
+    }
+
+    fun deleteHsaMedicalVaultRecord(recordId: String) {
+        if (recordId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV63Engine.parseHsaVaultRecords(
+                dao.getSettingValue("hsaMedicalVaultJson")
+            ).filterNot { it.id == recordId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "hsaMedicalVaultJson",
+                    com.geist.homekey.domain.FlagshipV63Engine.serializeHsaVaultRecords(list),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun addCharitableDonationRecord(
+        charityName: String,
+        donationType: String,
+        amountDollars: Double,
+    ) {
+        if (charityName.isBlank() || amountDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV63Engine.parseCharitableRecords(
+                dao.getSettingValue("charitableDonationsJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.CharitableDonationRecord(
+                    id = "char_${System.currentTimeMillis()}",
+                    dateIso = LocalDate.now().toString(),
+                    charityName = charityName.trim(),
+                    donationType = donationType.trim().ifBlank { "CASH" },
+                    amountDollars = amountDollars,
+                    hasWrittenReceiptOnFile = true,
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "charitableDonationsJson",
+                    com.geist.homekey.domain.FlagshipV63Engine.serializeCharitableRecords(list),
+                )
+            )
+            // Keep homeownerCharitableAnnualDollars synced too
+            val totalAnnual = list.sumOf { it.amountDollars }
+            dao.upsertSetting(AppSettingEntity("homeownerCharitableAnnualDollars", totalAnnual.toString()))
+            markDirtyAndSync()
+            postBanner("Logged ${charityName.trim()} 501(c)(3) gift (${MoneyFormat.wholeDollars(amountDollars)})!")
+        }
+    }
+
+    fun deleteCharitableDonationRecord(recordId: String) {
+        if (recordId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV63Engine.parseCharitableRecords(
+                dao.getSettingValue("charitableDonationsJson")
+            ).filterNot { it.id == recordId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "charitableDonationsJson",
+                    com.geist.homekey.domain.FlagshipV63Engine.serializeCharitableRecords(list),
+                )
+            )
+            dao.upsertSetting(AppSettingEntity("homeownerCharitableAnnualDollars", list.sumOf { it.amountDollars }.toString()))
+            markDirtyAndSync()
+        }
+    }
+
+    fun exportAndShareAnnualCpaTaxZip(context: android.content.Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val snap = uiState.value
+                val allTxs = dao.getAllTransactionsSnapshot()
+                val diamondScope = DiamondAccountFilter.filter(
+                    allAccounts = snap.financialAccounts,
+                    allTransactions = allTxs,
+                    diamondOnlyMode = snap.settings["diamondOnlyMode"] != "false",
+                )
+                val zipBytes = com.geist.homekey.domain.FlagshipV63Engine.buildAnnualCpaTaxBundleZipBytes(
+                    wave8 = snap.wave8PaTaxPrecision,
+                    tax1099IntSummaryText = snap.taxYear1099Report.shareableTaxSummaryText,
+                    form1098MortgageInterestDollars = snap.homeownerTaxShieldReport.deductibleForm1098InterestDollars,
+                    paPropertyTaxPaidDollars = snap.homeownerGraduationReport.effectiveProfile.closedAnnualPropertyTaxDollars,
+                    federal25cEnergyCreditDollars = snap.wave7PaHomeownerOps.energy25cReport.federal25cCredit30PctDollars,
+                    allEligibleTransactions = diamondScope.eligibleTransactions,
+                    categories = snap.categories,
+                )
+                val exportsDir = File(context.cacheDir, "exports")
+                if (!exportsDir.exists()) exportsDir.mkdirs()
+                val taxYr = snap.wave8PaTaxPrecision.cpaBundleSummary.taxYear
+                val zipFile = File(exportsDir, "HomeKey_CPA_Tax_Bundle_$taxYr.zip")
+                zipFile.writeBytes(zipBytes)
+
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    zipFile,
+                )
+                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "HomeKey $taxYr Annual CPA & Tax-Prep Bundle (.zip)")
+                    putExtra(
+                        android.content.Intent.EXTRA_TEXT,
+                        "Attached: 6-file $taxYr CPA Tax Bundle (W-4/PA-40/Local EIT summary, 1099-INT, Form 1098/SALT/25C, HSA Medical CSV, Charitable CSV & Categorized Checkbook CSV).",
+                    )
+                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = android.content.Intent.createChooser(shareIntent, "Share Annual CPA Tax .zip").apply {
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(chooser)
+                }
+            }.onFailure { err ->
+                postBanner("CPA .zip export error: ${err.message}")
+            }
         }
     }
 }

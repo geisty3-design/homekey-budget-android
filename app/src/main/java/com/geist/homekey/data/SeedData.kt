@@ -583,5 +583,8 @@ object SeedData {
         AppSettingEntity("paEnergy25cConfigJson", "{}"),
         AppSettingEntity("homeInventoryVaultJson", "[]"),
         AppSettingEntity("paAnnualTaxAppealConfigJson", "{}"),
+        AppSettingEntity("paTaxWithholdingConfigJson", "{}"),
+        AppSettingEntity("hsaMedicalVaultJson", "[]"),
+        AppSettingEntity("charitableDonationsJson", "[]"),
     )
 }
