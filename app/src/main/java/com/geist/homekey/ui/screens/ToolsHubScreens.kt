@@ -193,10 +193,77 @@ fun MoneyToolsHubScreen(
         state.wave3SmartCheckbook,
         state.smartCheckbookBudgetReport,
         state.wave5WealthAndFreedom,
+        state.wave6InflationDefense,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // WAVE 6 (v6.1.0): Everyday Inflation Defense — Groceries, Fuel & Lifestyle-Creep Lock
+            ToolDirectoryEntry(
+                key = "INFLATION_DEFENSE_SUITE_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "v6.1 Everyday Inflation Defense Suite (All 6 Tools)",
+                subtitle = "PA Grocery Store Comparator, Cook 2 More Nights, Convenience Fee Tax, Fuel $/Mile, Raise Creep-Lock & Lean Records",
+                icon = Icons.Outlined.Storefront,
+                badgeText = "Wave 6",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PA_GROCERY_STAPLE_COMPARATOR_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "PA Grocery Staple & Store Price Comparator",
+                subtitle = "Compares Wegmans, Giant, Aldi, Costco & Walmart baskets + staple unit-price drift from receipt OCR",
+                icon = Icons.Outlined.Storefront,
+                badgeText = state.wave6InflationDefense.groceryComparatorReport.lowestAvgBasketStore ?: "PA Stores",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "COOK_MORE_NIGHTS_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "\"Cook 2 More Nights\" Dining-to-Grocery Optimizer",
+                subtitle = "Calculates exact net savings after home-cooked ingredient cost when shifting 1–3 takeout nights/wk",
+                icon = Icons.Outlined.LocalFireDepartment,
+                badgeText = if (state.wave6InflationDefense.cookMoreNightsReport.selectedTierNetMonthlySavingsDollars >= 10.0) {
+                    "+${MoneyFormat.maskableWhole(state.wave6InflationDefense.cookMoreNightsReport.selectedTierNetMonthlySavingsDollars, privacyBlur)}/m"
+                } else "Optimizer",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "CONVENIENCE_FEE_TAX_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "Hidden \"Convenience & Delivery Fee Tax\" Meter",
+                subtitle = "Tallies DoorDash/UberEats markups, under-\$20 Wawa/Sheetz impulse stops & ATM fees",
+                icon = Icons.Outlined.ReceiptLong,
+                badgeText = "${MoneyFormat.maskableWhole(state.wave6InflationDefense.convenienceLeakageReport.monthlyFrictionTaxDollars, privacyBlur)}/m",
+                badgeColor = if (state.wave6InflationDefense.convenienceLeakageReport.monthlyFrictionTaxDollars >= 45.0) AmberWarn else Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "FUEL_COST_PER_MILE_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "Vehicle Fuel Spend, Seasonal Gas Curve & Cost/Mile",
+                subtitle = "Tracks Wawa/Sheetz/Sunoco/Costco Gas fill-ups, 6-month seasonal gas curve & verified fuel \$/mile",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = String.format(Locale.US, "\$%.2f/mi", state.wave6InflationDefense.fuelCostPerMileReport.verifiedFuelCostPerMileDollars),
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "PAY_RAISE_CREEP_LOCK_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "Pay-Bump & Raise \"Zero Lifestyle Creep\" Splitter",
+                subtitle = "Auto-detects paycheck raises and locks 70%–90% to Wealth/Debt before lifestyle creep absorbs it",
+                icon = Icons.Outlined.Savings,
+                badgeText = "${state.wave6InflationDefense.payRaiseSplitterReport.lockToWealthPercent}% Lock",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "LEAN_MONTH_BENCHMARKS_V61",
+                category = "Everyday Inflation & Grocery Defense (v6.1)",
+                title = "Personal-Best \"Lean Month\" Category Records",
+                subtitle = "Celebrates your lowest real historical spend month in each category vs. trailing average",
+                icon = Icons.Outlined.Stars,
+                badgeText = "${state.wave6InflationDefense.leanMonthBenchmarksReport.rows.size} Records",
+                badgeColor = Emerald500,
+            ),
             // WAVE 5 (v6.0.0 MAJOR UPGRADE #1): Wealth & Freedom Suite + Multi-Goal Waterfall
             ToolDirectoryEntry(
                 key = "WEALTH_FREEDOM_SUITE_V60",
@@ -635,6 +702,31 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "INFLATION_DEFENSE_SUITE_V61" -> com.geist.homekey.ui.components.Wave6InflationDefenseSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PA_GROCERY_STAPLE_COMPARATOR_V61" -> com.geist.homekey.ui.components.GroceryStapleAndPaStoreComparatorCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "COOK_MORE_NIGHTS_V61" -> com.geist.homekey.ui.components.CookMoreNightsOptimizerCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "CONVENIENCE_FEE_TAX_V61" -> com.geist.homekey.ui.components.ConvenienceAndDeliveryLeakageCard(
+                    state = state,
+                )
+                "FUEL_COST_PER_MILE_V61" -> com.geist.homekey.ui.components.FuelSpendAndCostPerMileCard(
+                    state = state,
+                )
+                "PAY_RAISE_CREEP_LOCK_V61" -> com.geist.homekey.ui.components.PayRaiseLifestyleCreepSplitterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "LEAN_MONTH_BENCHMARKS_V61" -> com.geist.homekey.ui.components.PersonalBestLeanMonthBenchmarksCard(
+                    state = state,
+                )
                 "WEALTH_FREEDOM_SUITE_V60" -> com.geist.homekey.ui.components.Wave5WealthAndFreedomSuiteCard(
                     state = state,
                     viewModel = viewModel,

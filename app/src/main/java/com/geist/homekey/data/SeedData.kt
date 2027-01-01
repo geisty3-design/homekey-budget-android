@@ -573,5 +573,10 @@ object SeedData {
         AppSettingEntity("vehicleSinkingFundConfigJson", "{}"),
         AppSettingEntity("isolatedWealthAssetsJson", "[]"),
         AppSettingEntity("timelineExtraMortgagePrincipalDollars", "0"),
+        AppSettingEntity("groceryStapleLogJson", "[]"),
+        AppSettingEntity("cookMealsShiftedPerWeek", "2"),
+        AppSettingEntity("vehicleAnnualMilesDriven", "12500"),
+        AppSettingEntity("raisePreviewPerPaycheckDollars", "0"),
+        AppSettingEntity("raiseLockToWealthPct", "80"),
     )
 }

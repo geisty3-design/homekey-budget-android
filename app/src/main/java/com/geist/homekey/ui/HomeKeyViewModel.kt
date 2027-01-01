@@ -1036,6 +1036,13 @@ data class HomeKeyUiState(
                 allEligibleTransactions = emptyList(),
             ),
         ),
+    val wave6InflationDefense: com.geist.homekey.domain.Wave6InflationDefenseBundle =
+        com.geist.homekey.domain.FlagshipV61Engine.evaluateWave6InflationDefense(
+            allEligibleTransactions = emptyList(),
+            categories = emptyList(),
+            goal = SeedData.zeroSlateHouseGoal(),
+            cashToClose = HomeSavingsCalculator.computeCashToClose(SeedData.zeroSlateHouseGoal()),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -1931,6 +1938,19 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             extraMortgagePrincipalPreviewDollars = meta.settings["timelineExtraMortgagePrincipalDollars"]?.toDoubleOrNull() ?: 0.0,
             referenceMonth = activeSelectedYm,
         )
+        val wave6InflationDefense = com.geist.homekey.domain.FlagshipV61Engine.evaluateWave6InflationDefense(
+            allEligibleTransactions = eligibleTxs,
+            categories = core.categories,
+            goal = effectiveGoal,
+            cashToClose = cash,
+            rawReceiptOcrIndexJson = meta.settings["receiptOcrIndexJson"],
+            rawGroceryStapleLogJson = meta.settings["groceryStapleLogJson"],
+            cookMealsShiftedPerWeekRaw = meta.settings["cookMealsShiftedPerWeek"]?.toIntOrNull() ?: 2,
+            annualMilesDriven = meta.settings["vehicleAnnualMilesDriven"]?.toIntOrNull() ?: 12_500,
+            raisePreviewPerPaycheckDollars = meta.settings["raisePreviewPerPaycheckDollars"]?.toDoubleOrNull() ?: 0.0,
+            raiseLockPercentRaw = meta.settings["raiseLockToWealthPct"]?.toIntOrNull() ?: 80,
+            selectedMonthKey = session.selectedMonthKey,
+        )
         val dynamicPixelShortcuts = com.geist.homekey.domain.FlagshipV53Engine.evaluateContextSmartShortcuts(
             hasActivePaydayBanner = paydayRoutineReport.isActiveBanner,
             isHomeownerModeActive = isHomeownerGraduated,
@@ -2090,6 +2110,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave4PaHouseHuntEdge = wave4PaHouseHuntEdge,
             smartCheckbookBudgetReport = smartCheckbookBudgetReport,
             wave5WealthAndFreedom = wave5WealthAndFreedom,
+            wave6InflationDefense = wave6InflationDefense,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -8157,6 +8178,77 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             markDirtyAndSync()
+        }
+    }
+
+    // ========================================================================
+    // WAVE 6 (v6.1.0): EVERYDAY INFLATION DEFENSE ACTIONS
+    // ========================================================================
+
+    fun logManualGroceryStaplePrice(
+        stapleName: String,
+        storeName: String,
+        unitPriceDollars: Double,
+    ) {
+        if (stapleName.isBlank() || storeName.isBlank() || unitPriceDollars <= 0.0) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = com.geist.homekey.domain.FlagshipV61Engine.parseGroceryStapleObservations(
+                dao.getSettingValue("groceryStapleLogJson")
+            ).toMutableList()
+            list.add(
+                com.geist.homekey.domain.GroceryStapleObservation(
+                    id = "staple_${System.currentTimeMillis()}",
+                    stapleName = stapleName.trim(),
+                    storeName = storeName.trim(),
+                    unitPriceDollars = unitPriceDollars,
+                    dateIso = LocalDate.now().toString(),
+                    sourceLabel = "MANUAL",
+                )
+            )
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "groceryStapleLogJson",
+                    com.geist.homekey.domain.FlagshipV61Engine.serializeGroceryStapleObservations(list),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Logged ${stapleName.trim()} @ ${storeName.trim()} (${MoneyFormat.dollarsAndCents(unitPriceDollars)})!")
+        }
+    }
+
+    fun setCookMoreNightsPerWeek(mealsPerWeek: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "cookMealsShiftedPerWeek",
+                    mealsPerWeek.coerceIn(1, 3).toString(),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun updatePayRaiseLockConfig(
+        lockPercent: Int,
+        previewPerPaycheckDollars: Double? = null,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "raiseLockToWealthPct",
+                    lockPercent.coerceIn(50, 100).toString(),
+                )
+            )
+            if (previewPerPaycheckDollars != null) {
+                dao.upsertSetting(
+                    AppSettingEntity(
+                        "raisePreviewPerPaycheckDollars",
+                        previewPerPaycheckDollars.coerceAtLeast(0.0).toString(),
+                    )
+                )
+            }
+            markDirtyAndSync()
+            postBanner("Updated Zero Lifestyle Creep raise lock (${lockPercent.coerceIn(50, 100)}% → Savings/Debt-Kill)!")
         }
     }
 }
