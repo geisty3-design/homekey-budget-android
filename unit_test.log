@@ -1,0 +1,151 @@
+
+Welcome to Gradle 8.8!
+
+Here are the highlights of this release:
+ - Running Gradle on Java 22
+ - Configurable Gradle daemon JVM
+ - Improved IDE performance for large projects
+
+For more details see https://docs.gradle.org/8.8/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.8/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+WARNING: We recommend using a newer Android Gradle plugin to use compileSdk = 35
+
+This Android Gradle plugin (8.5.2) was tested up to compileSdk = 34.
+
+You are strongly encouraged to update your project to use a newer
+Android Gradle plugin that has been tested with compileSdk = 35.
+
+If you are already using the latest version of the Android Gradle plugin,
+you may need to wait until a newer version with support for compileSdk = 35 is available.
+
+For more information refer to the compatibility table:
+https://d.android.com/r/tools/api-level-support
+
+To suppress this warning, add/update
+    android.suppressUnsupportedCompileSdk=35
+to this project's gradle.properties.
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:generateDebugResValues
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :wear:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :wear:preBuild UP-TO-DATE
+> Task :wear:preDebugBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :wear:generateDebugBuildConfig
+> Task :app:processDebugResources
+> Task :wear:checkDebugAarMetadata
+> Task :wear:generateDebugResValues
+> Task :wear:mapDebugSourceSetPaths
+> Task :wear:generateDebugResources
+> Task :wear:packageDebugResources
+> Task :wear:createDebugCompatibleScreenManifests
+> Task :wear:extractDeepLinksDebug
+> Task :wear:parseDebugLocalResources
+> Task :wear:processDebugMainManifest
+> Task :wear:processDebugManifest
+> Task :wear:processDebugManifestForPackage
+> Task :wear:preDebugUnitTestBuild UP-TO-DATE
+> Task :wear:javaPreCompileDebug
+> Task :wear:javaPreCompileDebugUnitTest
+> Task :wear:mergeDebugResources
+> Task :wear:processDebugResources
+> Task :app:kspDebugKotlin
+> Task :wear:compileDebugKotlin
+> Task :wear:compileDebugJavaWithJavac
+> Task :wear:bundleDebugClassesToRuntimeJar
+> Task :wear:processDebugJavaRes
+> Task :wear:bundleDebugClassesToCompileJar
+> Task :wear:compileDebugUnitTestKotlin
+> Task :wear:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :wear:processDebugUnitTestJavaRes
+> Task :wear:testDebugUnitTest
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/domain/FlagshipV50Engine.kt:388:42 Condition is always 'true'.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/domain/FlagshipV64Engine.kt:434:31 Condition is always 'true'.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/domain/FlagshipV64Engine.kt:439:27 Condition is always 'true'.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/domain/FlagshipV64Engine.kt:441:27 Condition is always 'true'.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/HomeKeyApp.kt:417:50 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:136:46 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:271:61 'val Icons.Outlined.CallSplit: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CallSplit.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/CheckbookEditorAndScannerSheets.kt:751:57 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV21Cards.kt:657:54 'val Icons.Outlined.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.Send.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV30Cards.kt:424:37 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV30Cards.kt:1004:37 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV410Cards.kt:101:54 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV44Cards.kt:298:54 'val Icons.Outlined.AssignmentReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.AssignmentReturn.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV45Cards.kt:527:54 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV47Cards.kt:227:49 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV49Cards.kt:1253:54 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV50Cards.kt:1207:41 'val Icons.Outlined.TrendingDown: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingDown.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV51Cards.kt:780:37 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV52Cards.kt:341:37 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV53Cards.kt:544:90 'val Icons.Outlined.TrendingDown: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingDown.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV55Cards.kt:262:41 'val Icons.Outlined.TrendingDown: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingDown.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV55Cards.kt:358:37 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV56Cards.kt:217:66 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV56Cards.kt:658:99 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV57Cards.kt:401:41 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV57Cards.kt:588:41 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV60Cards.kt:773:54 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV61Cards.kt:339:41 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV70Cards.kt:296:50 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/FlagshipV70Cards.kt:523:50 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/ModernBankingComponents.kt:200:51 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/ModernBankingComponents.kt:224:48 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/PowerPlusCards.kt:366:37 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/PowerUpgradeCards.kt:1137:37 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/components/SmartCheckbookBudgetCard.kt:152:41 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/CheckbookScreen.kt:164:47 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:224:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:251:39 'val Icons.Outlined.CompareArrows: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.CompareArrows.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:306:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:363:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:422:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:431:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:486:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:550:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:583:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:594:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:657:39 'val Icons.Outlined.AssignmentReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.AssignmentReturn.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:701:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:818:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:844:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1375:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1383:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1414:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1447:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1555:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1651:39 'val Icons.Outlined.ReceiptLong: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.ReceiptLong.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1669:39 'val Icons.Outlined.TrendingUp: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.TrendingUp.
+w: file:///home/runner/work/homekey-budget-android/homekey-budget-android/app/src/main/java/com/geist/homekey/ui/screens/ToolsHubScreens.kt:1698:39 'val Icons.Outlined.FactCheck: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Outlined.FactCheck.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:processDebugJavaRes
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:kspDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798893539556.json
+
+BUILD SUCCESSFUL in 2m 36s
+50 actionable tasks: 50 executed
