@@ -101,11 +101,7 @@ fun CheckbookScreen(
             }
             if (!typeOk) return@filter false
             if (q.isBlank()) return@filter true
-            val ocrMatch = FlagshipV56Engine.matchesCheckbookOrReceiptOcr(
-                tx = tx,
-                query = q,
-                ocrTextByTxId = ocrTextMap,
-            )
+            val ocrMatch = ocrTextMap[tx.id]?.contains(q, ignoreCase = true) == true
             ocrMatch ||
                 entry.displayTitle.contains(q, ignoreCase = true) ||
                 entry.categoryLabel.contains(q, ignoreCase = true) ||
