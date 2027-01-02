@@ -63,7 +63,7 @@ class Season2Wave10DigitalTwinMajorV70Test {
             accountName = "Diamond Rewards Visa",
             accountType = "CREDIT_CARD",
             currentBalance = 1_650.0,
-            creditLimit = 10_000.0,
+            creditLimitOrOriginalPrincipal = 10_000.0,
             aprPercent = 22.90,
             minimumMonthlyPayment = 55.0,
             includeInBudgetAndCash = true,
@@ -181,7 +181,7 @@ class Season2Wave10DigitalTwinMajorV70Test {
         )
 
         // Employee contributing 2% when employer matches 100% up to 4% -> unclaimed free match exists!
-        val preTaxJson = FlagshipV60Engine.serializePreTaxConfig(
+        val preTaxJson = FlagshipV60Engine.serializePreTaxOptimizerConfig(
             PreTaxOptimizerConfig(
                 grossAnnualSalaryOverrideDollars = 96_000.0,
                 employee401kContributionPercent = 2.0,
