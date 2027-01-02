@@ -53,7 +53,6 @@ import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.TrendingUp
-import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
