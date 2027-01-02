@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.LocationCity
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.AlertDialog
@@ -110,7 +111,7 @@ fun HouseFundScreen(
                 topStartPill = {
                     com.geist.homekey.ui.components.FloatingGlassPill(
                         text = "Dream Cover",
-                        icon = androidx.compose.material.icons.Icons.Outlined.PhotoCamera,
+                        icon = Icons.Outlined.PhotoCamera,
                         onClick = { showDreamCoverPicker = true },
                     )
                 },
