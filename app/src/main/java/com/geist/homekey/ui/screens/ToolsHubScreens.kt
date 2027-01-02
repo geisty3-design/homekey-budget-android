@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.EventAvailable
@@ -39,15 +41,19 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.RequestQuote
+import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Splitscreen
 import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.TrendingUp
+import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -196,10 +202,75 @@ fun MoneyToolsHubScreen(
         state.wave6InflationDefense,
         state.wave8PaTaxPrecision,
         state.wave9PixelVoiceWidgetWatch,
+        state.wave10DigitalTwinMajor,
         state.rollingVaultSnapshots,
         privacyBlur,
     ) {
         listOf(
+            // WAVE 10 (v7.0.0 🌟 MAJOR UPGRADE #2): Autonomous Offline Financial Digital-Twin & 30-Year Life Simulator
+            ToolDirectoryEntry(
+                key = "DIGITAL_TWIN_MAJOR_SUITE_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "v7.0 Financial Digital-Twin & Personal CFO Major Suite",
+                subtitle = "30-Year Digital Twin, What-If Sandbox, Next-Dollar ROI Router, 2-Page Personal CFO PDF, AES-256 Wi-Fi Sync & No-Code Rules",
+                icon = Icons.Outlined.RocketLaunch,
+                badgeText = "v7.0 Major",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "NEXT_DOLLAR_ROI_ROUTER_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "Universal \"Next Best \$100 / \$1,000\" ROI Router",
+                subtitle = "Ranks 401(k) Match, Starter Shield, High-APR Debt, AZEO FICO Cut, 80% LTV PMI Drop, PA Sec. 125 HSA & HYSA by effective ROI %",
+                icon = Icons.Outlined.TrendingUp,
+                badgeText = String.format(Locale.US, "%.1f%% Top ROI", state.wave10DigitalTwinMajor.nextDollarRoiReport.bestForNext100RoiPercent),
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "PERSONAL_CFO_PDF_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "Monthly \"Personal CFO Briefing\" 2-Page Native PDF",
+                subtitle = "1-tap executive US Letter 2-page PDF covering 3-Account Score, Net Worth, Ranked ROI, Envelopes & 30-Year Twin",
+                icon = Icons.Outlined.PictureAsPdf,
+                badgeText = "${state.wave10DigitalTwinMajor.personalCfoSummary.threeAccountExecutionScoreOutOf100}/100",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "THIRTY_YEAR_DIGITAL_TWIN_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "30-Year Offline Financial Digital-Twin & Stress Simulator",
+                subtitle = "Baseline vs. Accelerated (+10%) vs. Tough-Year Stress Test (3-mo job gap + +0.75% rate + \$4,500 PA repair)",
+                icon = Icons.Outlined.Timeline,
+                badgeText = if (state.wave10DigitalTwinMajor.digitalTwinReport.toughYearStressTrack.survivedStressWithZeroMissedBills) "Stress PASS" else "30-Yr Twin",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "WHAT_IF_LIFE_SANDBOX_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "\"What-If Life Decision\" Sandbox Studio",
+                subtitle = "Test career shifts, PA commute deltas, childcare, or home renovation side-by-side without modifying live envelopes",
+                icon = Icons.Outlined.CompareArrows,
+                badgeText = "Sandbox",
+                badgeColor = Brass500,
+            ),
+            ToolDirectoryEntry(
+                key = "LOCAL_MONEY_RULES_STUDIO_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "No-Code Autopilot Money-Rule & Trigger Studio",
+                subtitle = "Deterministic offline rules (e.g. \"Wawa > \$25 → Gas\", \"Paycheck > \$3,200 → 80% excess to Debt-Kill\", mid-month pace alerts)",
+                icon = Icons.Outlined.AutoFixHigh,
+                badgeText = "${state.wave10DigitalTwinMajor.localMoneyRulesReport.activeRulesCount} Armed",
+                badgeColor = Emerald500,
+            ),
+            ToolDirectoryEntry(
+                key = "P2P_WIFI_HOUSEHOLD_SYNC_V70",
+                category = "v7.0 Autonomous 30-Year Financial Digital Twin & CFO Suite",
+                title = "Direct Pixel-to-Pixel Wi-Fi Encrypted Household Sync",
+                subtitle = "Zero-server AES-256-GCM + PBKDF2 120k LAN sync for Saved PA Homes, Dual-Buyer Tour Scores & Split ratios",
+                icon = Icons.Outlined.CloudSync,
+                badgeText = "AES-256 LAN",
+                badgeColor = Emerald500,
+            ),
             // WAVE 9 (v6.4.0): Pixel 10 Pro XL Voice Quick-Log, 4x1 3-Account Ribbon Widget & Watch Haptics
             ToolDirectoryEntry(
                 key = "PIXEL_VOICE_WIDGET_WATCH_SUITE_V64",
@@ -818,6 +889,33 @@ fun MoneyToolsHubScreen(
             onBack = { activeToolKey = null },
         ) {
             when (selectedEntry.key) {
+                "DIGITAL_TWIN_MAJOR_SUITE_V70" -> com.geist.homekey.ui.components.Wave10DigitalTwinMajorSuiteCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "NEXT_DOLLAR_ROI_ROUTER_V70" -> com.geist.homekey.ui.components.UniversalNextDollarRoiRouterCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "PERSONAL_CFO_PDF_V70" -> com.geist.homekey.ui.components.PersonalCfoBriefingPdfCard(
+                    state = state,
+                )
+                "THIRTY_YEAR_DIGITAL_TWIN_V70" -> com.geist.homekey.ui.components.ThirtyYearDigitalTwinCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "WHAT_IF_LIFE_SANDBOX_V70" -> com.geist.homekey.ui.components.WhatIfLifeDecisionSandboxCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "LOCAL_MONEY_RULES_STUDIO_V70" -> com.geist.homekey.ui.components.LocalMoneyRuleStudioCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
+                "P2P_WIFI_HOUSEHOLD_SYNC_V70" -> com.geist.homekey.ui.components.DirectPixelP2pHouseholdSyncCard(
+                    state = state,
+                    viewModel = viewModel,
+                )
                 "PIXEL_VOICE_WIDGET_WATCH_SUITE_V64" -> com.geist.homekey.ui.components.Wave9PixelVoiceWidgetWatchSuiteCard(
                     state = state,
                     viewModel = viewModel,

@@ -214,6 +214,9 @@ object PhoneWatchSyncServer {
                 method == "GET" && path == "/homekey/snapshot" -> {
                     runBlocking(Dispatchers.IO) { buildSnapshotJson(context).toString() }
                 }
+                method == "GET" && path == "/homekey/p2p-household-bundle" -> {
+                    runBlocking(Dispatchers.IO) { buildP2pHouseholdBundleResponseJson(context) }
+                }
                 method == "POST" && path == "/homekey/command" -> {
                     runBlocking(Dispatchers.IO) {
                         executeWatchCommand(context, bodyText)
@@ -385,6 +388,40 @@ object PhoneWatchSyncServer {
             .put("updatedAtEpochMs", System.currentTimeMillis())
     }
 
+    private suspend fun buildP2pHouseholdBundleResponseJson(context: Context): String {
+        val dao = HomeKeyDatabase.getInstance(context).dao()
+        val settings = dao.getAllSettings().associate { it.key to it.value }
+        val passphrase = settings["p2pHouseholdSyncPassphrase"].orEmpty().trim()
+        if (passphrase.length < 4) {
+            return JSONObject()
+                .put("ok", false)
+                .put("error", "Set a 4+ character Household Wi-Fi Passphrase on the sender Pixel first.")
+                .toString()
+        }
+        return runCatching {
+            val armored = com.geist.homekey.domain.FlagshipV70Engine.buildEncryptedP2pHouseholdPacket(
+                passphrase = passphrase,
+                senderDeviceLabel = android.os.Build.MODEL ?: "Pixel",
+                savedProperties = dao.getAllSavedProperties(),
+                dualBuyerTourRatingsJson = settings["dualBuyerTourRatingsJson"].orEmpty(),
+                buyerANickname = settings["buyerANickname"] ?: "Buyer A (Me)",
+                buyerBNickname = settings["buyerBNickname"] ?: "Partner / Co-Buyer",
+                householdSplitMode = settings["householdSplitMode"] ?: "PROPORTIONAL",
+                householdSplitCustomBuyerAPct = settings["householdSplitCustomBuyerAPct"] ?: "50",
+                householdSharedUtilitiesMonthlyDollars = settings["householdSharedUtilitiesMonthlyDollars"] ?: "450",
+            )
+            JSONObject()
+                .put("ok", true)
+                .put("armoredPacket", armored)
+                .toString()
+        }.getOrElse { err ->
+            JSONObject()
+                .put("ok", false)
+                .put("error", err.message ?: "Failed to encrypt P2P household bundle")
+                .toString()
+        }
+    }
+
     private suspend fun executeWatchCommand(context: Context, rawBody: String) {
         if (rawBody.isBlank()) return
         val json = runCatching { JSONObject(rawBody) }.getOrNull() ?: return
@@ -392,8 +429,19 @@ object PhoneWatchSyncServer {
         val amount = json.optDouble("amount", 0.0)
         if (amount <= 0.0) return
 
+        val rawQueueId = json.optString("clientQueueId", "").replace(Regex("[^A-Za-z0-9_-]"), "").take(24)
         val dao = HomeKeyDatabase.getInstance(context).dao()
-        val todayIso = LocalDate.now().toString()
+        if (rawQueueId.isNotBlank()) {
+            val expectedTxId = "tx_watch_$rawQueueId"
+            if (dao.getAllTransactions().any { it.id == expectedTxId }) {
+                // Already applied from an earlier flush attempt — idempotent no-op!
+                return
+            }
+        }
+
+        val deterministicSuffix = rawQueueId.ifBlank { UUID.randomUUID().toString().take(10) }
+        val queuedDateIso = json.optString("queuedDateIso", "").takeIf { Regex("""^\d{4}-\d{2}-\d{2}$""").matches(it) }
+        val todayIso = queuedDateIso ?: LocalDate.now().toString()
         val monthKey = todayIso.take(7)
         val now = System.currentTimeMillis()
         val settings = dao.getAllSettings().associate { it.key to it.value }
@@ -409,14 +457,14 @@ object PhoneWatchSyncServer {
                 val categoryId = json.optString("categoryId", "cat_dining").ifBlank { "cat_dining" }
                 dao.upsertTransaction(
                     BudgetTransactionEntity(
-                        id = "tx_watch_${UUID.randomUUID().toString().take(10)}",
+                        id = "tx_watch_$deterministicSuffix",
                         dateIso = todayIso,
                         monthKey = monthKey,
                         type = "EXPENSE",
                         categoryId = categoryId,
                         title = title,
                         amount = amount,
-                        note = "Logged from Pixel Watch 4",
+                        note = if (rawQueueId.isNotBlank()) "Synced from Pixel Watch 4 Offline Queue" else "Logged from Pixel Watch 4",
                         accountId = checkingAcct?.id.orEmpty(),
                         sourceChannel = "MANUAL",
                         pendingCloudSync = true,
@@ -432,7 +480,6 @@ object PhoneWatchSyncServer {
                         houseAcct.copy(currentBalance = houseAcct.currentBalance + amount, updatedAt = now)
                     )
                 } else if (eligible.isNotEmpty()) {
-                    // Increment virtual Home Down Payment bucket inside real Diamond cash (clamped by VirtualBucketsEngine)
                     val curAlloc = VirtualBucketsEngine.parseAllocation(settings["virtualBucketsJson"])
                     val totalCash = eligible
                         .filter { it.accountType in setOf("CHECKING", "HOUSE_HYSA", "EMERGENCY_SAVINGS") }
@@ -447,7 +494,7 @@ object PhoneWatchSyncServer {
                 }
                 dao.upsertHouseDeposit(
                     HouseDepositEntity(
-                        id = "dep_watch_${UUID.randomUUID().toString().take(10)}",
+                        id = "dep_watch_$deterministicSuffix",
                         dateIso = todayIso,
                         sourceType = "BUDGET_SWEEP",
                         title = title,
@@ -458,7 +505,7 @@ object PhoneWatchSyncServer {
                 )
                 dao.upsertTransaction(
                     BudgetTransactionEntity(
-                        id = "tx_watch_${UUID.randomUUID().toString().take(10)}",
+                        id = "tx_watch_$deterministicSuffix",
                         dateIso = todayIso,
                         monthKey = monthKey,
                         type = "HOUSE_DEPOSIT",

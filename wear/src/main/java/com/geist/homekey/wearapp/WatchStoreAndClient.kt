@@ -126,6 +126,15 @@ data class WatchDiamondSnapshot(
     }
 }
 
+data class QueuedWristCommand(
+    val queueId: String,
+    val action: String,
+    val title: String,
+    val amount: Double,
+    val categoryId: String,
+    val queuedDateIso: String,
+)
+
 object WatchStoreAndClient {
 
     const val PHONE_PORT = 19519
@@ -133,6 +142,9 @@ object WatchStoreAndClient {
 
     private val _snapshot = MutableStateFlow(WatchDiamondSnapshot())
     val snapshot: StateFlow<WatchDiamondSnapshot> = _snapshot
+
+    private val _pendingQueue = MutableStateFlow<List<QueuedWristCommand>>(emptyList())
+    val pendingQueue: StateFlow<List<QueuedWristCommand>> = _pendingQueue
 
     @Volatile
     private var loaded = false
@@ -169,8 +181,127 @@ object WatchStoreAndClient {
             } else {
                 WatchDiamondSnapshot(phoneHostIp = savedIp)
             }
+            _pendingQueue.value = parseOfflineQueue(prefs.getString("pendingOfflineQueueJson", "[]"))
             loaded = true
         }
+    }
+
+    private fun parseOfflineQueue(raw: String?): List<QueuedWristCommand> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val qid = o.optString("queueId").trim()
+                    val amt = o.optDouble("amount", 0.0)
+                    if (qid.isNotBlank() && amt > 0.0) {
+                        add(
+                            QueuedWristCommand(
+                                queueId = qid,
+                                action = o.optString("action", "LOG_EXPENSE"),
+                                title = o.optString("title", "Watch Quick Spend"),
+                                amount = amt,
+                                categoryId = o.optString("categoryId", "cat_dining"),
+                                queuedDateIso = o.optString("queuedDateIso", java.time.LocalDate.now().toString()),
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveOfflineQueue(context: Context, items: List<QueuedWristCommand>) {
+        val arr = org.json.JSONArray()
+        items.forEach { q ->
+            arr.put(
+                JSONObject()
+                    .put("queueId", q.queueId)
+                    .put("action", q.action)
+                    .put("title", q.title)
+                    .put("amount", q.amount)
+                    .put("categoryId", q.categoryId)
+                    .put("queuedDateIso", q.queuedDateIso)
+            )
+        }
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString("pendingOfflineQueueJson", arr.toString())
+            .apply()
+        _pendingQueue.value = items
+    }
+
+    private fun enqueueOfflineAndOptimisticallyUpdate(
+        context: Context,
+        cmd: QueuedWristCommand,
+    ): WatchDiamondSnapshot {
+        val updatedQueue = _pendingQueue.value + cmd
+        saveOfflineQueue(context, updatedQueue)
+        val cur = _snapshot.value
+        val optimistic = if (cmd.action == "LOG_SET_ASIDE") {
+            cur.copy(
+                checkingBalance = (cur.checkingBalance - cmd.amount).coerceAtLeast(0.0),
+                homeSaved = cur.homeSaved + cmd.amount,
+            )
+        } else {
+            cur.copy(
+                checkingBalance = cur.checkingBalance - cmd.amount,
+                monthSpent = cur.monthSpent + cmd.amount,
+                monthSafeToSpendLeft = cur.monthSafeToSpendLeft - cmd.amount,
+                threeAcctFunLeftDollars = (cur.threeAcctFunLeftDollars - cmd.amount).coerceAtLeast(0.0),
+                lowestBalance30d = cur.lowestBalance30d - cmd.amount,
+            )
+        }
+        persistAndBroadcast(context, optimistic, cur.phoneHostIp)
+        return optimistic
+    }
+
+    private fun postCommandHttp(ip: String, cmd: QueuedWristCommand): WatchDiamondSnapshot {
+        val url = URL("http://$ip:$PHONE_PORT/homekey/command")
+        val payload = JSONObject()
+            .put("clientQueueId", cmd.queueId)
+            .put("queuedDateIso", cmd.queuedDateIso)
+            .put("action", cmd.action)
+            .put("title", cmd.title)
+            .put("amount", cmd.amount)
+            .put("categoryId", cmd.categoryId)
+            .toString()
+
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 3_200
+            readTimeout = 4_200
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        val body = try {
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        return parseSnapshot(body, ip)
+    }
+
+    private fun flushOfflineQueueInternal(context: Context, ip: String) {
+        val current = _pendingQueue.value
+        if (current.isEmpty()) return
+        val remaining = mutableListOf<QueuedWristCommand>()
+        var anyFailed = false
+        for (item in current) {
+            if (anyFailed) {
+                remaining.add(item)
+            } else {
+                val sent = runCatching { postCommandHttp(ip, item) }
+                if (sent.isFailure) {
+                    anyFailed = true
+                    remaining.add(item)
+                }
+            }
+        }
+        saveOfflineQueue(context, remaining)
     }
 
     fun savePhoneIp(context: Context, ip: String) {
@@ -193,7 +324,10 @@ object WatchStoreAndClient {
             savePhoneIp(context, ip)
         }
 
-        val fetched = runCatching { fetchSnapshotHttp(ip) }
+        val fetched = runCatching {
+            flushOfflineQueueInternal(context, ip)
+            fetchSnapshotHttp(ip)
+        }
         if (fetched.isSuccess) {
             val snap = fetched.getOrThrow()
             persistAndBroadcast(context, snap, ip)
@@ -205,6 +339,7 @@ object WatchStoreAndClient {
         if (!rediscovered.isNullOrBlank() && rediscovered != ip) {
             savePhoneIp(context, rediscovered)
             return@withContext runCatching {
+                flushOfflineQueueInternal(context, rediscovered)
                 val snap = fetchSnapshotHttp(rediscovered)
                 persistAndBroadcast(context, snap, rediscovered)
                 snap
@@ -213,47 +348,44 @@ object WatchStoreAndClient {
         Result.failure(fetched.exceptionOrNull() ?: IllegalStateException("Phone unreachable on Wi-Fi"))
     }
 
+    /**
+     * Wave 10 (v7.0.0): Sends command immediately over Wi-Fi if reachable, OR automatically
+     * queues in the persistent Pixel Watch 4 Offline Store-and-Forward Queue (updating wrist
+     * Fun & Checking balances optimistically) so entries logged away from home sync upon reconnect!
+     */
     suspend fun sendQuickCommand(
         context: Context,
         action: String, // LOG_EXPENSE | LOG_SET_ASIDE
         title: String,
         amount: Double,
         categoryId: String = "cat_dining",
-    ): Result<WatchDiamondSnapshot> = withContext(Dispatchers.IO) {
+    ): Result<Pair<WatchDiamondSnapshot, Boolean>> = withContext(Dispatchers.IO) {
         ensureLoaded(context)
+        val cmd = QueuedWristCommand(
+            queueId = "wq_${System.currentTimeMillis()}_${(100..999).random()}",
+            action = action,
+            title = title,
+            amount = amount,
+            categoryId = categoryId,
+            queuedDateIso = java.time.LocalDate.now().toString(),
+        )
         val ip = _snapshot.value.phoneHostIp.ifBlank {
             autoDiscoverPhoneOnSubnet()?.also { savePhoneIp(context, it) }.orEmpty()
         }
-        if (ip.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("Pair Pixel phone IP first"))
-        }
-
-        runCatching {
-            val url = URL("http://$ip:$PHONE_PORT/homekey/command")
-            val payload = JSONObject()
-                .put("action", action)
-                .put("title", title)
-                .put("amount", amount)
-                .put("categoryId", categoryId)
-                .toString()
-
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 3_500
-                readTimeout = 4_500
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        if (ip.isNotBlank()) {
+            val onlineAttempt = runCatching {
+                flushOfflineQueueInternal(context, ip)
+                val snap = postCommandHttp(ip, cmd)
+                persistAndBroadcast(context, snap, ip)
+                snap to false // false = sent live immediately (not queued offline)
             }
-            val body = try {
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload) }
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            } finally {
-                conn.disconnect()
+            if (onlineAttempt.isSuccess) {
+                return@withContext onlineAttempt
             }
-            val snap = parseSnapshot(body, ip)
-            persistAndBroadcast(context, snap, ip)
-            snap
         }
+        // Away from Wi-Fi / phone unreachable -> Store-and-Forward Offline Queue!
+        val optimistic = enqueueOfflineAndOptimisticallyUpdate(context, cmd)
+        Result.success(optimistic to true) // true = stored in offline wrist queue!
     }
 
     private fun fetchSnapshotHttp(ip: String): WatchDiamondSnapshot {

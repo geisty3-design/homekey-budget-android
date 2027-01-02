@@ -221,6 +221,14 @@ fun WealthOverviewScreen(
         item {
             PassiveYieldIndependenceCard(state = state)
         }
+
+        item {
+            UniversalNextDollarRoiRouterCard(state = state, viewModel = viewModel)
+        }
+
+        item {
+            PersonalCfoBriefingPdfCard(state = state)
+        }
     }
 }
 
@@ -253,6 +261,9 @@ fun WealthTimelineScreen(
         item {
             MasterLifeMilestoneTimelineCard(state = state, viewModel = viewModel)
         }
+        item {
+            ThirtyYearDigitalTwinCard(state = state, viewModel = viewModel)
+        }
     }
 }
 
@@ -262,7 +273,7 @@ fun WealthToolsScreen(
     state: HomeKeyUiState,
     viewModel: HomeKeyViewModel,
 ) {
-    var selectedSection by remember { mutableStateOf("PRETAX_401K_HSA") }
+    var selectedSection by remember { mutableStateOf("WHAT_IF_SANDBOX") }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -275,6 +286,21 @@ fun WealthToolsScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                FilterChip(
+                    selected = selectedSection == "WHAT_IF_SANDBOX",
+                    onClick = { selectedSection = "WHAT_IF_SANDBOX" },
+                    label = { Text("What-If Sandbox", fontWeight = FontWeight.Bold) },
+                )
+                FilterChip(
+                    selected = selectedSection == "LOCAL_MONEY_RULES",
+                    onClick = { selectedSection = "LOCAL_MONEY_RULES" },
+                    label = { Text("No-Code Rules", fontWeight = FontWeight.Bold) },
+                )
+                FilterChip(
+                    selected = selectedSection == "P2P_WIFI_SYNC",
+                    onClick = { selectedSection = "P2P_WIFI_SYNC" },
+                    label = { Text("P2P Wi-Fi Sync", fontWeight = FontWeight.Bold) },
+                )
                 FilterChip(
                     selected = selectedSection == "PRETAX_401K_HSA",
                     onClick = { selectedSection = "PRETAX_401K_HSA" },
@@ -294,6 +320,15 @@ fun WealthToolsScreen(
         }
 
         when (selectedSection) {
+            "WHAT_IF_SANDBOX" -> item {
+                WhatIfLifeDecisionSandboxCard(state = state, viewModel = viewModel)
+            }
+            "LOCAL_MONEY_RULES" -> item {
+                LocalMoneyRuleStudioCard(state = state, viewModel = viewModel)
+            }
+            "P2P_WIFI_SYNC" -> item {
+                DirectPixelP2pHouseholdSyncCard(state = state, viewModel = viewModel)
+            }
             "PRETAX_401K_HSA" -> item {
                 PreTax401kAndHsaOptimizerCard(state = state, viewModel = viewModel)
             }

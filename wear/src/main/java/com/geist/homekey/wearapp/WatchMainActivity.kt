@@ -154,13 +154,19 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
     }
 
     fun triggerSync() {
+        val hadQueued = WatchStoreAndClient.pendingQueue.value.size
         isBusy = true
-        statusNote = "Syncing with Pixel…"
+        statusNote = if (hadQueued > 0) "Flushing $hadQueued queued & syncing…" else "Syncing with Pixel…"
         scope.launch {
             WatchStoreAndClient.syncFromPhone(context).fold(
                 onSuccess = {
                     isBusy = false
-                    statusNote = "Synced live Diamond data"
+                    val left = WatchStoreAndClient.pendingQueue.value.size
+                    statusNote = if (hadQueued > 0 && left == 0) {
+                        "Flushed $hadQueued offline log(s) & synced!"
+                    } else {
+                        "Synced live Diamond data"
+                    }
                 },
                 onFailure = { err ->
                     isBusy = false
@@ -172,21 +178,26 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
 
     fun triggerQuickCommand(action: String, title: String, amount: Double, catId: String = "cat_dining") {
         isBusy = true
-        statusNote = "Sending to Pixel…"
+        statusNote = "Logging $title…"
         scope.launch {
             WatchStoreAndClient.sendQuickCommand(context, action, title, amount, catId).fold(
-                onSuccess = {
+                onSuccess = { (_, wasQueuedOffline) ->
                     isBusy = false
-                    statusNote = "Logged $title (${WatchDiamondSnapshot.fmtWhole(amount)})"
+                    statusNote = if (wasQueuedOffline) {
+                        "📦 Queued $title (${WatchDiamondSnapshot.fmtWhole(amount)}) offline — syncs on Wi-Fi"
+                    } else {
+                        "Logged $title (${WatchDiamondSnapshot.fmtWhole(amount)})"
+                    }
                 },
                 onFailure = { err ->
                     isBusy = false
-                    statusNote = err.message ?: "Offline — open HomeKey on Pixel"
+                    statusNote = err.message ?: "Queued offline"
                 }
             )
         }
     }
 
+    val pendingQueue by WatchStoreAndClient.pendingQueue.collectAsStateWithLifecycle()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var wristHapticsMuted by remember { mutableStateOf(WatchStoreAndClient.isWristHapticsMuted(context)) }
 
@@ -257,6 +268,19 @@ private fun HomeKeyWatchScreen(initialTileAction: String) {
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        // 1a. v7.0 Offline Store-and-Forward Queue Pill (appears automatically when wrist logs are queued offline)
+        if (pendingQueue.isNotEmpty()) {
+            item {
+                WatchActionPill(
+                    label = "📦 ${pendingQueue.size} Queued Offline · Tap to Sync",
+                    bg = Color(0xFF292214),
+                    fg = Color(0xFFE9BC62),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { triggerSync() },
                 )
             }
         }

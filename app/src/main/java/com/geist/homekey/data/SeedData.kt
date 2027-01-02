@@ -590,5 +590,11 @@ object SeedData {
         AppSettingEntity("clipboardQuickTestEnabled", "false"),
         AppSettingEntity("lastInspectedClipboardText", ""),
         AppSettingEntity("watchGentleHapticsEnabled", "true"),
+        AppSettingEntity("digitalTwinScenarioKey", "BASELINE"),
+        AppSettingEntity("whatIfLifeDecisionConfigJson", "{}"),
+        AppSettingEntity("localAutopilotMoneyRulesJson", "[]"),
+        AppSettingEntity("p2pHouseholdSyncPassphrase", ""),
+        AppSettingEntity("p2pPartnerPixelIp", ""),
+        AppSettingEntity("p2pLastSyncSummary", ""),
     )
 }

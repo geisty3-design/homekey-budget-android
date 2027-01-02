@@ -1099,6 +1099,22 @@ data class HomeKeyUiState(
             pendingOfflineSyncCount = 0,
             diamondOnlyModeEnabled = true,
         ),
+    val wave10DigitalTwinMajor: com.geist.homekey.domain.Wave10DigitalTwinMajorBundle =
+        com.geist.homekey.domain.FlagshipV70Engine.evaluateWave10DigitalTwinMajor(
+            goal = houseGoal,
+            cashToClose = cashToClose,
+            eligibleAccounts = emptyList(),
+            allEligibleTransactions = emptyList(),
+            monthTransactions = emptyList(),
+            categories = emptyList(),
+            savedProperties = emptyList(),
+            threeAcctReport = threeAccountSmartBudgetReport,
+            smartCheckbookReport = smartCheckbookBudgetReport,
+            homeownerGraduationReport = homeownerGraduationReport,
+            liveMortgageEquityReport = liveMortgageEquityReport,
+            azeoReport = azeoStatementTimingReport,
+            wave5Wealth = wave5WealthAndFreedom,
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -2066,6 +2082,30 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             diamondOnlyModeEnabled = meta.settings["diamondOnlyMode"] != "false",
             privacyBlur = meta.settings["privacyBlurEnabled"] == "true",
         )
+        val localPhoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp()
+        val wave10DigitalTwinMajor = com.geist.homekey.domain.FlagshipV70Engine.evaluateWave10DigitalTwinMajor(
+            goal = effectiveGoal,
+            cashToClose = cash,
+            eligibleAccounts = diamondScope.eligibleAccounts,
+            allEligibleTransactions = eligibleTxs,
+            monthTransactions = monthTxs,
+            categories = core.categories,
+            savedProperties = savedProps,
+            threeAcctReport = threeAccountSmartBudgetReport,
+            smartCheckbookReport = smartCheckbookBudgetReport,
+            homeownerGraduationReport = homeownerGraduationReport,
+            liveMortgageEquityReport = liveMortgageEquityReport,
+            azeoReport = azeoStatementTimingReport,
+            wave5Wealth = wave5WealthAndFreedom,
+            selectedScenarioKey = meta.settings["digitalTwinScenarioKey"] ?: "BASELINE",
+            rawWhatIfConfigJson = meta.settings["whatIfLifeDecisionConfigJson"],
+            rawLocalMoneyRulesJson = meta.settings["localAutopilotMoneyRulesJson"],
+            localPhoneLanIp = localPhoneLanIp,
+            partnerPixelIp = meta.settings["p2pPartnerPixelIp"].orEmpty(),
+            hasP2pPassphraseConfigured = meta.settings["p2pHouseholdSyncPassphrase"].orEmpty().trim().length >= 4,
+            lastP2pSyncSummary = meta.settings["p2pLastSyncSummary"].orEmpty(),
+            selectedMonthKey = session.selectedMonthKey,
+        )
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
             "HOMEBUYER" -> WorkspaceMode.HOMEBUYER
@@ -2212,11 +2252,12 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave7PaHomeownerOps = wave7PaHomeownerOps,
             wave8PaTaxPrecision = wave8PaTaxPrecision,
             wave9PixelVoiceWidgetWatch = wave9PixelVoiceWidgetWatch,
+            wave10DigitalTwinMajor = wave10DigitalTwinMajor,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
             requestedToolKey = session.requestedToolKey,
-            phoneLanIp = com.geist.homekey.wear.PhoneWatchSyncServer.discoverLocalLanIp(),
+            phoneLanIp = localPhoneLanIp,
             watchSyncStatusLabel = com.geist.homekey.wear.PhoneWatchSyncServer.getLastWatchSyncLabel(),
             cloudState = session.cloud,
             googleHubState = session.googleHub,
@@ -8769,6 +8810,210 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             )
             val score = uiState.value.wave9PixelVoiceWidgetWatch.vaultIntegrityReport.healthScoreOutOf100
             postBanner("SQLite Vault Integrity Verified ($score/100) + fresh local Undo snapshot saved!")
+        }
+    }
+
+    // ========================================================================
+    // CHAPTER 2 · WAVE 10 (v7.0.0 🌟 MAJOR UPGRADE #2) ACTIONS
+    // ========================================================================
+
+    fun setDigitalTwinScenario(key: String) {
+        val clean = when (key) {
+            "ACCELERATED", "TOUGH_YEAR_STRESS" -> key
+            else -> "BASELINE"
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("digitalTwinScenarioKey", clean))
+        }
+    }
+
+    fun updateWhatIfLifeDecisionConfig(cfg: com.geist.homekey.domain.WhatIfLifeDecisionConfig) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "whatIfLifeDecisionConfigJson",
+                    com.geist.homekey.domain.FlagshipV70Engine.serializeWhatIfConfig(cfg),
+                )
+            )
+            postBanner("Updated 30-Year What-If Sandbox: ${cfg.presetName}")
+        }
+    }
+
+    fun addLocalAutopilotMoneyRule(rule: com.geist.homekey.domain.LocalAutopilotMoneyRule) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = com.geist.homekey.domain.FlagshipV70Engine.parseLocalMoneyRules(
+                dao.getSettingValue("localAutopilotMoneyRulesJson")
+            )
+            val updated = existing + rule
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "localAutopilotMoneyRulesJson",
+                    com.geist.homekey.domain.FlagshipV70Engine.serializeLocalMoneyRules(updated),
+                )
+            )
+            markDirtyAndSync()
+            postBanner("Armed No-Code Autopilot Rule: ${rule.name}")
+        }
+    }
+
+    fun toggleLocalAutopilotMoneyRule(ruleId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = com.geist.homekey.domain.FlagshipV70Engine.parseLocalMoneyRules(
+                dao.getSettingValue("localAutopilotMoneyRulesJson")
+            )
+            val updated = existing.map { if (it.id == ruleId) it.copy(enabled = !it.enabled) else it }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "localAutopilotMoneyRulesJson",
+                    com.geist.homekey.domain.FlagshipV70Engine.serializeLocalMoneyRules(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun deleteLocalAutopilotMoneyRule(ruleId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = com.geist.homekey.domain.FlagshipV70Engine.parseLocalMoneyRules(
+                dao.getSettingValue("localAutopilotMoneyRulesJson")
+            )
+            val updated = existing.filterNot { it.id == ruleId }
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "localAutopilotMoneyRulesJson",
+                    com.geist.homekey.domain.FlagshipV70Engine.serializeLocalMoneyRules(updated),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun applyActiveLocalMoneyRulesToCheckbook() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val rules = com.geist.homekey.domain.FlagshipV70Engine.parseLocalMoneyRules(
+                dao.getSettingValue("localAutopilotMoneyRulesJson")
+            )
+            val allTxs = dao.getAllTransactions()
+            val updatesMap = com.geist.homekey.domain.FlagshipV70Engine.findRuleCategoryUpdates(
+                rules = rules,
+                transactions = allTxs,
+            )
+            if (updatesMap.isEmpty()) {
+                postBanner("All Checkbook entries already match your active Autopilot rules!")
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val updatedRows = allTxs.mapNotNull { tx ->
+                val newCat = updatesMap[tx.id] ?: return@mapNotNull null
+                tx.copy(
+                    categoryId = newCat,
+                    pendingCloudSync = true,
+                    updatedAt = now,
+                )
+            }
+            dao.upsertTransactions(updatedRows)
+            markDirtyAndSync()
+            HomeKeyWidgetProvider.refreshAllWidgets(getApplication())
+            postBanner("Auto-categorized ${updatedRows.size} Checkbook entry/entries via Local Money Rules!")
+        }
+    }
+
+    fun saveP2pHouseholdSyncConfig(passphrase: String, partnerIp: String) {
+        val cleanPass = passphrase.trim()
+        val cleanIp = partnerIp.trim().substringBefore(":")
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSettings(
+                listOf(
+                    AppSettingEntity("p2pHouseholdSyncPassphrase", cleanPass),
+                    AppSettingEntity("p2pPartnerPixelIp", cleanIp),
+                )
+            )
+            if (cleanPass.length >= 4) {
+                postBanner("Armed local AES-256-GCM Wi-Fi Household Sync on port 19519!")
+            } else {
+                postBanner("Enter at least 4 characters for your shared Household Wi-Fi passphrase.")
+            }
+        }
+    }
+
+    fun pullAndMergeP2pHouseholdFromPartnerPixel() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pass = dao.getSettingValue("p2pHouseholdSyncPassphrase").orEmpty().trim()
+            val partnerIp = dao.getSettingValue("p2pPartnerPixelIp").orEmpty().trim().substringBefore(":")
+            if (pass.length < 4) {
+                postBanner("Set a 4+ character shared AES-256 passphrase on both Pixels first.")
+                return@launch
+            }
+            if (partnerIp.isBlank()) {
+                postBanner("Enter your partner Pixel's Wi-Fi IP address first.")
+                return@launch
+            }
+
+            runCatching {
+                val url = java.net.URL("http://$partnerIp:19519/homekey/p2p-household-bundle")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 4_000
+                    readTimeout = 6_000
+                }
+                val rawResp = try {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
+                val respObj = org.json.JSONObject(rawResp)
+                if (!respObj.optBoolean("ok", false)) {
+                    throw IllegalStateException(respObj.optString("error", "Partner Pixel rejected P2P request."))
+                }
+                val armored = respObj.optString("armoredPacket", "")
+                com.geist.homekey.domain.FlagshipV70Engine.decryptAndParseP2pHouseholdPacket(
+                    armoredPacket = armored,
+                    passphrase = pass,
+                ).getOrThrow()
+            }.fold(
+                onSuccess = { packet ->
+                    val localPropsById = dao.getAllSavedProperties().associateBy { it.id }
+                    val mergedProps = packet.savedProperties.map { incoming ->
+                        val local = localPropsById[incoming.id]
+                        if (local != null && local.updatedAt > incoming.updatedAt) local else incoming
+                    }
+                    if (mergedProps.isNotEmpty()) {
+                        dao.upsertSavedProperties(mergedProps)
+                    }
+
+                    // Merge Dual-Buyer Tour Scorecard JSON keys cleanly
+                    val localTourRaw = dao.getSettingValue("dualBuyerTourRatingsJson").orEmpty().ifBlank { "{}" }
+                    val mergedTourJson = runCatching {
+                        val merged = org.json.JSONObject(localTourRaw)
+                        val incomingTour = org.json.JSONObject(packet.dualBuyerTourRatingsJson.ifBlank { "{}" })
+                        val keys = incomingTour.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            merged.put(k, incomingTour.get(k))
+                        }
+                        merged.toString()
+                    }.getOrDefault(localTourRaw)
+
+                    val stamp = java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US).format(java.util.Date())
+                    val summary = "Synced ${packet.savedProperties.size} home(s) from ${packet.senderDeviceLabel} ($stamp)"
+                    dao.upsertSettings(
+                        listOf(
+                            AppSettingEntity("dualBuyerTourRatingsJson", mergedTourJson),
+                            AppSettingEntity("householdSplitMode", packet.householdSplitMode),
+                            AppSettingEntity("householdSplitCustomBuyerAPct", packet.householdSplitCustomBuyerAPct),
+                            AppSettingEntity("householdSharedUtilitiesMonthlyDollars", packet.householdSharedUtilitiesMonthlyDollars),
+                            AppSettingEntity("p2pLastSyncSummary", summary),
+                        )
+                    )
+                    markDirtyAndSync()
+                    postBanner("AES-256 Wi-Fi Sync Complete: $summary")
+                },
+                onFailure = { err ->
+                    val msg = err.message ?: "Unable to reach partner Pixel on port 19519"
+                    dao.upsertSetting(AppSettingEntity("p2pLastSyncSummary", "Sync failed: $msg"))
+                    postBanner("P2P Household Sync Error: $msg")
+                },
+            )
         }
     }
 }
