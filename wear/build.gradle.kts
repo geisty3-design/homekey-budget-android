@@ -13,8 +13,8 @@ android {
         applicationId = "com.geist.homekey.watch"
         minSdk = 30
         targetSdk = 35
-        versionCode = 70000
-        versionName = "7.0.0"
+        versionCode = 70100
+        versionName = "7.1.0"
     }
 
     val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""

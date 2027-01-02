@@ -2113,15 +2113,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             else -> WorkspaceMode.DAILY_MONEY
         }
         val effectiveWorkspaceMode = session.workspaceModeOverride ?: savedWorkspaceMode
-        val effectiveTab = when {
-            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEBUYER && session.activeTab == AppTab.STANDINGS ->
-                AppTab.HOME_FUND
-            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.HOMEOWNER && session.activeTab == AppTab.STANDINGS ->
-                AppTab.HOMEOWNER_EQUITY
-            !session.hasUserChosenTab && effectiveWorkspaceMode == WorkspaceMode.WEALTH && session.activeTab == AppTab.STANDINGS ->
-                AppTab.WEALTH_OVERVIEW
-            else -> session.activeTab
-        }
+        val effectiveTab = session.activeTab
 
         HomeKeyUiState(
             activeTab = effectiveTab,

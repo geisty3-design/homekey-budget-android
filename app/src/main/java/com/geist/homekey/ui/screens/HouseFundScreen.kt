@@ -1,13 +1,12 @@
 package com.geist.homekey.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,22 +20,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.HomeWork
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.LocationCity
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -50,23 +48,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.geist.homekey.data.HouseGoalEntity
 import com.geist.homekey.ui.AppTab
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
-import com.geist.homekey.ui.components.HouseProgressRing
-import com.geist.homekey.ui.theme.Brass400
-import com.geist.homekey.ui.theme.Brass500
-import com.geist.homekey.ui.theme.Emerald400
-import com.geist.homekey.ui.theme.Emerald500
-import com.geist.homekey.ui.theme.Emerald800
-import com.geist.homekey.ui.theme.Emerald950
+import com.geist.homekey.ui.components.AiryBankingCard
+import com.geist.homekey.ui.components.CleanSegmentedBar
+import com.geist.homekey.ui.components.SmoothPillProgressBar
+import com.geist.homekey.ui.theme.MintPositive
 import com.geist.homekey.ui.theme.MoneyFormat
+import com.geist.homekey.ui.theme.RoyalBlue
+import java.util.Locale
 
 @Composable
 fun HouseFundScreen(
@@ -75,447 +73,115 @@ fun HouseFundScreen(
     onOpenQuickDeposit: () -> Unit,
 ) {
     var showEditGoalDialog by remember { mutableStateOf(false) }
+    var houseSection by remember { mutableStateOf("SAVINGS") }
+
+    val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
     val cash = state.cashToClose
     val timeline = state.baselineTimeline
+    val mtg = state.mortgageBreakdown
+    val realSavedHomes = remember(state.savedProperties) {
+        state.savedProperties.filterNot { it.id.startsWith("prop_sample_") }
+    }
+    val pctInt = (cash.progressFraction * 100f).toInt().coerceIn(0, 100)
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        // ====================================================================
+        // 1. AIRY HOUSE GOAL HERO CARD (Zero Stock Photo, Crisp Numbers!)
+        // ====================================================================
         item {
-            StageProgressHeaderCard(
-                stageNumber = 1,
-                stageTitle = "Home Savings & Cash Vault",
-                stageSubtitle = "Build and protect your verified Diamond down-payment, closing & reserve funds.",
-                badgeText = "${(cash.progressFraction * 100).toInt()}% Funded",
-            )
-        }
-
-        // 1. Hero Architectural Vault Card (Golden-Hour Home Photo)
-        item {
-            com.geist.homekey.ui.components.PhotoHeroCard(
-                imageRes = com.geist.homekey.R.drawable.photo_hero_home,
-                contentDescription = "Dream modern craftsman home at golden hour",
-                scrimTopAlpha = 0.40f,
-                scrimBottomAlpha = 0.91f,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "HOME SAVINGS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Brass400,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = state.houseGoal.goalName,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White,
-                            )
-                        }
-                        Surface(
-                            color = Color.White.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
-                            onClick = { showEditGoalDialog = true },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "Edit Home Goal",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = "Edit Goal",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        HouseProgressRing(
-                            progressFraction = cash.progressFraction,
-                            savedDollars = cash.currentSaved,
-                            goalDollars = cash.totalCashNeeded,
-                        )
-
-                        val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            VaultHeroStat(
-                                label = "Timeline",
-                                value = timeline.projectedBuyMonthLabel,
-                                sub = if (timeline.monthsToGoal == 0) "100% funded"
-                                else "${timeline.monthsToGoal} mos left",
-                            )
-                            VaultHeroStat(
-                                label = "Still Needed",
-                                value = MoneyFormat.maskableWhole(cash.remainingNeeded, privacyBlur),
-                                sub = "Home ${MoneyFormat.wholeDollars(cash.targetHomePrice)}",
-                            )
-                            VaultHeroStat(
-                                label = "Interest Earned",
-                                value = if (privacyBlur) "••••" else "+${MoneyFormat.wholeDollars(timeline.totalHysaInterestEarned)}",
-                                sub = "${state.houseGoal.hysaApyPercent}% APY",
-                                highlightBrass = true,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    // Compact Pace Pill
-                    Surface(
-                        color = Color.White.copy(alpha = 0.13f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        val paceText = when {
-                            timeline.monthsToGoal == 0 ->
-                                "Fully funded — ready when you are"
-                            timeline.monthsAheadOfTarget >= 0 ->
-                                "${timeline.monthsAheadOfTarget} mo ahead of ${timeline.targetDateLabel}"
-                            else ->
-                                "Set aside ${MoneyFormat.wholeDollars(timeline.requiredMonthlyForTargetDate)}/mo to hit ${timeline.targetDateLabel}"
-                        }
-                        Text(
-                            text = paceText,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.95f),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Button(
-                            onClick = onOpenQuickDeposit,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Brass400,
-                                contentColor = Emerald950,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Set Aside", fontWeight = FontWeight.Bold)
-                        }
-                        FilledTonalButton(
-                            onClick = { viewModel.openBuyerTool("SAVE_FASTER_SIMULATOR") },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.16f),
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.AutoGraph, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Save Faster")
-                        }
-                    }
-                }
-            }
-        }
-
-        // 1b. Virtual Diamond Cash Buckets
-        item {
-            com.geist.homekey.ui.components.VirtualBucketsCard(
-                state = state,
-                viewModel = viewModel,
-            )
-        }
-
-        // 1c. Diamond HYSA Daily Interest Accrual & Passive-Yield Meter
-        item {
-            com.geist.homekey.ui.components.HysaDailyInterestAccrualCard(
-                state = state,
-            )
-        }
-
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                FilledTonalButton(
-                    onClick = { viewModel.openBuyerTool("HOME_LIQUIDITY_TIERING") },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Liquidity & CD Tiers", fontWeight = FontWeight.Bold)
-                }
-                FilledTonalButton(
-                    onClick = { viewModel.openMoneyTool("ROUNDUP_PULSE_SKIM") },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Round-Ups & Skims", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // 2. Complete Cash-to-Close Breakdown Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Upfront Cash Breakdown",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Surface(
-                            color = if (cash.avoidsPmi) Emerald500.copy(alpha = 0.15f) else Brass500.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = if (cash.avoidsPmi) "No PMI (20%+)" else "PMI (<20% Down)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (cash.avoidsPmi) Emerald500 else Brass500,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    BreakdownLine(
-                        title = "Down Payment (${cash.downPaymentPercent.toInt()}% of ${MoneyFormat.wholeDollars(cash.targetHomePrice)})",
-                        amount = MoneyFormat.wholeDollars(cash.downPaymentDollars),
-                    )
-                    BreakdownLine(
-                        title = "Closing Costs (${cash.closingCostPercent}% · title, escrow, lender)",
-                        amount = MoneyFormat.wholeDollars(cash.closingCostsDollars),
-                    )
-                    BreakdownLine(
-                        title = "Move-In, Inspection & 3-Mo Safety Buffer",
-                        amount = MoneyFormat.wholeDollars(cash.moveInReserveDollars),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                        ) {
-                            Text(
-                                text = "Total Keys-in-Hand Target",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = MoneyFormat.wholeDollars(cash.totalCashNeeded),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. 5 Homebuying Milestones
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(18.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Verified,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Homebuyer Readiness Milestones",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-
-                    for (m in cash.milestones) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f))
-                                .padding(12.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Icon(
-                                        imageVector = if (m.reached) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                                        contentDescription = null,
-                                        tint = if (m.reached) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = m.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                Text(
-                                    text = MoneyFormat.wholeDollars(m.targetAmount),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (m.reached) Emerald500 else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = m.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { m.progressFraction },
-                                color = if (m.reached) Emerald500 else Brass500,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Recent House Fund Deposits Ledger
-        item {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-            ) {
-                Text(
-                    text = "House Savings Ledger",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                TextButton(onClick = onOpenQuickDeposit) {
-                    Text("+ Log Deposit")
-                }
-            }
-        }
-
-        if (state.houseDeposits.isEmpty()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            AiryBankingCard(contentPadding = 22.dp, verticalSpacing = 14.dp) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "No deposits logged yet. Tap 'Set Aside' whenever you transfer money or earn HYSA interest!",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = state.houseGoal.goalName.uppercase(Locale.US),
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(18.dp),
                     )
-                }
-            }
-        } else {
-            items(state.houseDeposits.take(12), key = { it.id }) { dep ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .clip(CircleShape)
+                            .clickable { showEditGoalDialog = true },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(Emerald500.copy(alpha = 0.16f)),
-                            ) {
-                                Icon(
-                                    imageVector = if (dep.sourceType == "HYSA_INTEREST") Icons.Outlined.AutoGraph else Icons.Outlined.Savings,
-                                    contentDescription = null,
-                                    tint = Emerald500,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = dep.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append(dep.dateIso)
-                                        if (dep.note.isNotBlank()) append(" · ${dep.note}")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit Goal",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "Edit Goal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = MoneyFormat.maskableWhole(cash.currentSaved, privacyBlur),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "of ${MoneyFormat.wholeDollars(cash.totalCashNeeded)} cash-to-close ($pctInt%)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                SmoothPillProgressBar(
+                    progress = cash.progressFraction,
+                    color = MintPositive,
+                    height = 10.dp,
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Text("Target Home", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "+${MoneyFormat.wholeDollars(dep.amount)}",
+                            text = MoneyFormat.wholeDollars(cash.targetHomePrice),
                             style = MaterialTheme.typography.titleMedium,
-                            color = Emerald500,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column {
+                        Text("Est. Monthly", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "${MoneyFormat.wholeDollars(mtg.totalMonthlyPayment)}/mo",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Projected Keys", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = timeline.projectedBuyMonthLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = RoyalBlue,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -523,19 +189,355 @@ fun HouseFundScreen(
             }
         }
 
+        // ====================================================================
+        // 2. CLEAN 3-WAY SEGMENTED BAR (Savings · Payment · Homes & Tools)
+        // ====================================================================
         item {
-            FilledTonalButton(
-                onClick = { viewModel.selectTab(AppTab.PRE_APPROVAL) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "Next Step: 2. Pre-Approval & Credit Readiness →",
-                    fontWeight = FontWeight.Bold,
-                )
+            CleanSegmentedBar(
+                options = listOf(
+                    "SAVINGS" to "Savings",
+                    "PAYMENT" to "Payment",
+                    "HOMES_TOOLS" to "Homes & More",
+                ),
+                selectedKey = houseSection,
+                onSelect = { houseSection = it },
+            )
+        }
+
+        when (houseSection) {
+            // ================================================================
+            // 3A. SAVINGS & CASH-TO-CLOSE BREAKDOWN
+            // ================================================================
+            "SAVINGS" -> {
+                item {
+                    AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 10.dp) {
+                        Text(
+                            text = "Cash-to-Close Breakdown",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        BreakdownLine(
+                            title = "Down Payment (${cash.downPaymentPercent.toInt()}%)",
+                            amount = MoneyFormat.wholeDollars(cash.downPaymentDollars),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BreakdownLine(
+                            title = "PA Closing Costs (${cash.closingCostPercent}%)",
+                            amount = MoneyFormat.wholeDollars(cash.closingCostsDollars),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        BreakdownLine(
+                            title = "Move-In & Safety Buffer",
+                            amount = MoneyFormat.wholeDollars(cash.moveInReserveDollars),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Remaining to Save",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = MoneyFormat.maskableWhole(cash.remainingNeeded, privacyBlur),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = RoyalBlue,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                    }
+                }
+
+                // Milestones
+                item {
+                    AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 12.dp) {
+                        Text(
+                            text = "Milestones",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        cash.milestones.forEachIndexed { idx, m ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (m.reached) MintPositive.copy(alpha = 0.16f)
+                                            else MaterialTheme.colorScheme.surfaceContainer
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = if (m.reached) Icons.Outlined.CheckCircle else Icons.Outlined.Savings,
+                                        contentDescription = null,
+                                        tint = if (m.reached) MintPositive else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = m.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    SmoothPillProgressBar(
+                                        progress = m.progressFraction,
+                                        color = if (m.reached) MintPositive else RoyalBlue,
+                                        height = 5.dp,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                Text(
+                                    text = MoneyFormat.wholeDollars(m.targetAmount),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (m.reached) MintPositive else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Recent House Set-Asides
+                if (state.houseDeposits.isNotEmpty()) {
+                    item {
+                        AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 10.dp) {
+                            Text(
+                                text = "Recent House Deposits",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            state.houseDeposits.take(6).forEachIndexed { idx, dep ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dep.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = dep.dateIso,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = "+${MoneyFormat.maskableWhole(dep.amount, privacyBlur)}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MintPositive,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ================================================================
+            // 3B. MONTHLY MORTGAGE PAYMENT (PITI) SNAPSHOT
+            // ================================================================
+            "PAYMENT" -> {
+                item {
+                    AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 12.dp) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column {
+                                Text(
+                                    text = "ESTIMATED MONTHLY PITI",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = "${MoneyFormat.wholeDollars(mtg.totalMonthlyPayment)}/mo",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape,
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%.2f%% · %dy", mtg.interestRatePercent, mtg.termYears),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        BreakdownLine("Principal & Interest", MoneyFormat.wholeDollars(mtg.monthlyPrincipalAndInterest))
+                        BreakdownLine("Property Taxes", MoneyFormat.wholeDollars(mtg.monthlyPropertyTax))
+                        BreakdownLine("Home Insurance", MoneyFormat.wholeDollars(mtg.monthlyHomeInsurance))
+                        if (mtg.monthlyPmi > 0.5) {
+                            BreakdownLine("Monthly PMI", MoneyFormat.wholeDollars(mtg.monthlyPmi))
+                        }
+                        if (mtg.monthlyHoa > 0.5) {
+                            BreakdownLine("HOA Dues", MoneyFormat.wholeDollars(mtg.monthlyHoa))
+                        }
+
+                        FilledTonalButton(
+                            onClick = { viewModel.selectTab(AppTab.MORTGAGE) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Customize Rate, Taxes & Loan Quote →", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                item {
+                    HouseHubActionRow(
+                        icon = Icons.Outlined.Verified,
+                        accent = MintPositive,
+                        title = "Credit & Pre-Approval Readiness",
+                        subtitle = "FICO tiers, DTI ratio & underwriting checklist",
+                        onClick = { viewModel.selectTab(AppTab.PRE_APPROVAL) },
+                    )
+                }
+
+                item {
+                    HouseHubActionRow(
+                        icon = Icons.Outlined.AutoGraph,
+                        accent = RoyalBlue,
+                        title = "What-If Savings Speed Simulator",
+                        subtitle = "See how extra monthly savings moves your buy date up",
+                        onClick = { viewModel.selectTab(AppTab.SIMULATOR) },
+                    )
+                }
+            }
+
+            // ================================================================
+            // 3C. SAVED HOMES, MY HOME & PA BUYER TOOLS
+            // ================================================================
+            else -> {
+                item {
+                    AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 12.dp) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Saved PA Homes (${realSavedHomes.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Open List →",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { viewModel.selectTab(AppTab.HOUSE_HUNT) }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+
+                        if (realSavedHomes.isEmpty()) {
+                            Text(
+                                text = "Save Zillow/Redfin PA listings to compare monthly PITI, taxes, and tour notes side by side.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            realSavedHomes.take(4).forEachIndexed { idx, home ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.selectTab(AppTab.HOUSE_HUNT) }
+                                        .padding(vertical = 3.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = home.address,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${home.bedrooms} bd · ${home.bathrooms} ba · ${home.sqft} sqft",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = MoneyFormat.wholeDollars(home.askingPrice),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.LocationCity, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add or Compare PA Homes", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                item {
+                    HouseHubActionRow(
+                        icon = Icons.Outlined.AccountBalance,
+                        accent = RoyalBlue,
+                        title = "PA Closing Costs, Grants & Buyer Tools",
+                        subtitle = "PHFA grants, county transfer tax, Closing Disclosure & tour tools",
+                        onClick = { viewModel.selectTab(AppTab.BUYER_TOOLS) },
+                    )
+                }
+
+                item {
+                    HouseHubActionRow(
+                        icon = Icons.Outlined.HomeWork,
+                        accent = MintPositive,
+                        title = "Post-Closing Homeowner Command",
+                        subtitle = "Live mortgage equity, PMI drop countdown, escrow & upkeep",
+                        onClick = { viewModel.selectTab(AppTab.HOMEOWNER_EQUITY) },
+                    )
+                }
+
+                item {
+                    HouseHubActionRow(
+                        icon = Icons.Outlined.Apps,
+                        accent = Color(0xFF7C3AED),
+                        title = "30-Year Digital Twin & Wealth Waterfall",
+                        subtitle = "Long-term net worth, multi-goal waterfall & What-If sandbox",
+                        onClick = { viewModel.selectTab(AppTab.WEALTH_OVERVIEW) },
+                    )
+                }
             }
         }
 
-        item { Spacer(Modifier.height(80.dp)) }
+        item { Spacer(Modifier.height(84.dp)) }
     }
 
     if (showEditGoalDialog) {
@@ -551,29 +553,47 @@ fun HouseFundScreen(
 }
 
 @Composable
-private fun VaultHeroStat(
-    label: String,
-    value: String,
-    sub: String,
-    highlightBrass: Boolean = false,
+private fun HouseHubActionRow(
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
 ) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White.copy(alpha = 0.72f),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (highlightBrass) Brass400 else Color.White,
-            fontWeight = FontWeight.ExtraBold,
-        )
-        Text(
-            text = sub,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.74f),
-        )
+    AiryBankingCard(onClick = onClick, contentPadding = 16.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -584,7 +604,7 @@ private fun BreakdownLine(title: String, amount: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp),
+            .padding(vertical = 3.dp),
     ) {
         Text(
             text = title,

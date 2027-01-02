@@ -372,25 +372,21 @@ private fun EvaluatedPropertyCard(
         else -> CoralWarn
     }
     val prop = eval.property
-    val photoRes = when {
-        prop.id == "prop_sample_1" -> com.geist.homekey.R.drawable.photo_prop_colonial
-        prop.id == "prop_sample_2" -> com.geist.homekey.R.drawable.photo_prop_modern
-        (prop.id.hashCode() and 1) == 0 -> com.geist.homekey.R.drawable.photo_prop_colonial
-        else -> com.geist.homekey.R.drawable.photo_hero_home
-    }
 
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Full-bleed architectural listing photo (uses real user Tour Photo when present!)
+            // Shows user's real Tour Photo when present; otherwise a clean modern gradient header (zero stock photos!)
+            val headerHeight = if (eval.tourPhotoPaths.isNotEmpty()) 176.dp else 112.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(176.dp)
+                    .height(headerHeight)
             ) {
                 if (eval.tourPhotoPaths.isNotEmpty()) {
                     LocalStoredPhotoThumbnail(
@@ -398,30 +394,37 @@ private fun EvaluatedPropertyCard(
                         contentDescription = prop.address,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(176.dp),
+                            .height(headerHeight),
                     )
-                } else {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = photoRes),
-                        contentDescription = prop.address,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(176.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.10f),
-                                    Color.Transparent,
-                                    Emerald950.copy(alpha = 0.84f),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(headerHeight)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.10f),
+                                        Color.Transparent,
+                                        Emerald950.copy(alpha = 0.84f),
+                                    )
                                 )
                             )
-                        )
-                )
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(headerHeight)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF0F172A),
+                                        Color(0xFF1E3A8A),
+                                    )
+                                )
+                            )
+                    )
+                }
                 // Floating Grade Pill + Tour Photo Count
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

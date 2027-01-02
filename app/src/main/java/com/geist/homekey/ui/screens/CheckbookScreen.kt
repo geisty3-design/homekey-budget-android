@@ -1,10 +1,10 @@
 package com.geist.homekey.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,35 +19,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
-import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,33 +43,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.geist.homekey.R
 import com.geist.homekey.domain.CheckbookLedgerEntry
 import com.geist.homekey.domain.FlagshipV56Engine
-import com.geist.homekey.domain.SpendingDestinationSlice
+import com.geist.homekey.domain.OrganizationSectionEngine
 import com.geist.homekey.ui.HomeKeyUiState
 import com.geist.homekey.ui.HomeKeyViewModel
+import com.geist.homekey.ui.components.AiryBankingCard
+import com.geist.homekey.ui.components.CheckbookExportAndDossierSheet
 import com.geist.homekey.ui.components.CheckbookTransactionEditorSheet
-import com.geist.homekey.ui.components.MultiBranchChainConsolidatorCard
-import com.geist.homekey.ui.components.PhotoHeroCard
-import com.geist.homekey.ui.components.SpendWatchdogAndPaceCard
+import com.geist.homekey.ui.components.CleanSegmentedBar
+import com.geist.homekey.ui.components.MerchantCategoryBadge
 import com.geist.homekey.ui.components.StatementReconciliationSheet
-import com.geist.homekey.ui.components.ThirtyDayForecastAndRadarCard
-import com.geist.homekey.ui.theme.Brass400
-import com.geist.homekey.ui.theme.CoralWarn
-import com.geist.homekey.ui.theme.Emerald500
+import com.geist.homekey.ui.theme.AmberWarn
+import com.geist.homekey.ui.theme.MintPositive
 import com.geist.homekey.ui.theme.MoneyFormat
-import com.geist.homekey.util.HomeKeyCsvAndDossierExporter
+import com.geist.homekey.ui.theme.RoyalBlue
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CheckbookScreen(
     state: HomeKeyUiState,
@@ -92,743 +74,333 @@ fun CheckbookScreen(
     onOpenReceiptScanner: () -> Unit = {},
     onOpenMoneyCoach: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val report = state.checkbookReport
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
     val ocrTextMap = state.wave3SmartCheckbook.receiptOcrVaultReport.ocrTextByTxId
 
-    var breakdownMode by remember { mutableStateOf("CATEGORIES") }
-    var filterMode by remember { mutableStateOf("ALL") }
+    var activeView by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
-    var batchSelectMode by remember { mutableStateOf(false) }
-    var selectedBatchTxIds by remember { mutableStateOf(emptySet<String>()) }
-    var showBatchCategoryPicker by remember { mutableStateOf(false) }
-    val pinnedCheckbook = state.settings["pinnedCheckbookSection"]
-    var checkbookSection by remember {
-        mutableStateOf(
-            pinnedCheckbook?.takeIf { it in setOf("LEDGER", "ORGANIZATIONS") } ?: "LEDGER"
-        )
-    }
-    var appliedInitialCheckbookPin by remember { mutableStateOf(!pinnedCheckbook.isNullOrBlank()) }
-
-    androidx.compose.runtime.LaunchedEffect(pinnedCheckbook) {
-        if (!appliedInitialCheckbookPin && !pinnedCheckbook.isNullOrBlank()) {
-            checkbookSection = if (pinnedCheckbook == "ORGANIZATIONS") "ORGANIZATIONS" else "LEDGER"
-            appliedInitialCheckbookPin = true
-        }
-    }
-
-    androidx.compose.runtime.LaunchedEffect(state.requestedSectionKey) {
-        val req = state.requestedSectionKey
-        if (req in setOf("LEDGER", "ORGANIZATIONS")) {
-            checkbookSection = req!!
-            appliedInitialCheckbookPin = true
-            viewModel.consumeRequestedSection()
-        }
-    }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
-            YearMonth.parse(state.selectedMonthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+            YearMonth.parse(state.selectedMonthKey).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
         }.getOrDefault(state.selectedMonthKey)
     }
 
-    val visibleEntries = remember(report.entries, filterMode, searchQuery, ocrTextMap) {
-        val q = searchQuery.trim().lowercase(Locale.US)
+    val filteredEntries = remember(report.entries, activeView, searchQuery, ocrTextMap) {
+        val q = searchQuery.trim()
         report.entries.filter { entry ->
-            val typeOk = when (filterMode) {
-                "OUT" -> entry.transaction.type == "EXPENSE"
-                "IN" -> entry.transaction.type == "INCOME"
-                "HOME" -> entry.transaction.type == "HOUSE_DEPOSIT"
-                "PENDING" -> !entry.transaction.isCleared
+            val tx = entry.transaction
+            val typeOk = when (activeView) {
+                "EXPENSES" -> tx.type == "EXPENSE"
+                "INCOME" -> tx.type == "INCOME"
                 else -> true
             }
-            val searchOk = if (q.isEmpty()) true else {
-                entry.displayTitle.lowercase(Locale.US).contains(q) ||
-                    entry.categoryLabel.lowercase(Locale.US).contains(q) ||
-                    entry.transaction.note.lowercase(Locale.US).contains(q) ||
-                    entry.sourceBadge.lowercase(Locale.US).contains(q) ||
-                    (ocrTextMap[entry.transaction.id]?.lowercase(Locale.US)?.contains(q) == true)
-            }
-            typeOk && searchOk
+            if (!typeOk) return@filter false
+            if (q.isBlank()) return@filter true
+            val ocrMatch = FlagshipV56Engine.matchesCheckbookOrReceiptOcr(
+                tx = tx,
+                query = q,
+                ocrTextByTxId = ocrTextMap,
+            )
+            ocrMatch ||
+                entry.displayTitle.contains(q, ignoreCase = true) ||
+                entry.categoryLabel.contains(q, ignoreCase = true) ||
+                tx.note.contains(q, ignoreCase = true)
         }
     }
 
-    val checkbookOrgSections = remember(visibleEntries) {
-        com.geist.homekey.domain.OrganizationSectionEngine.groupCheckbookEntriesByOrganization(visibleEntries)
+    val dateGroupedEntries = remember(filteredEntries) {
+        filteredEntries.groupBy { it.transaction.dateIso }
+            .entries
+            .sortedByDescending { it.key }
+    }
+
+    val merchantSections = remember(filteredEntries) {
+        OrganizationSectionEngine.groupCheckbookEntriesByOrganization(filteredEntries)
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 1. Month Switcher
+        // ====================================================================
+        // 1. MONTH SWITCHER + QUICK ACTIONS (Scan Receipt · Reconcile · Export)
+        // ====================================================================
         item {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(onClick = { viewModel.shiftSelectedMonth(-1) }) {
-                    Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous Month")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { viewModel.shiftSelectedMonth(-1) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous month")
+                    }
+                    Text(
+                        text = formattedMonth,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    IconButton(
+                        onClick = { viewModel.shiftSelectedMonth(1) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next month")
+                    }
                 }
-                Text(
-                    text = formattedMonth,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                IconButton(onClick = { viewModel.shiftSelectedMonth(1) }) {
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Next Month")
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallCheckbookActionIcon(
+                        icon = Icons.Outlined.DocumentScanner,
+                        contentDescription = "Scan Receipt",
+                        onClick = onOpenReceiptScanner,
+                    )
+                    SmallCheckbookActionIcon(
+                        icon = Icons.Outlined.FactCheck,
+                        contentDescription = "Reconcile",
+                        onClick = { showReconciliationSheet = true },
+                    )
+                    SmallCheckbookActionIcon(
+                        icon = Icons.Outlined.FileDownload,
+                        contentDescription = "Export CSV/PDF",
+                        onClick = { showExportSheet = true },
+                    )
                 }
             }
         }
 
-        // 2. Checkbook Balance & Monthly Cash-Flow Hero Card
+        // ====================================================================
+        // 2. AIRY CHECKING & MONTHLY FLOW SUMMARY CARD (Zero Stock Photo!)
+        // ====================================================================
         item {
-            PhotoHeroCard(
-                imageRes = R.drawable.photo_hero_budget,
-                contentDescription = "Checkbook and monthly cash flow",
-                scrimTopAlpha = 0.44f,
-                scrimBottomAlpha = 0.91f,
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+            AiryBankingCard(contentPadding = 20.dp, verticalSpacing = 14.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = if (report.hasLinkedCheckingBalance) "CHECKING BALANCE" else "REGISTER BALANCE",
+                        text = "CHECKING BALANCE",
                         style = MaterialTheme.typography.labelMedium,
-                        color = Brass400,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = MoneyFormat.maskableCents(report.currentCheckingBalance, privacyBlur),
                         style = MaterialTheme.typography.displaySmall,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
+                }
 
-                    Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            Text("MONEY IN", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
-                            Text(
-                                text = "+${MoneyFormat.maskableWhole(report.monthMoneyIn, privacyBlur)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color(0xFF86EFAC),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Column {
-                            Text("MONEY OUT", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
-                            Text(
-                                text = "-${MoneyFormat.maskableWhole(report.monthMoneyOut, privacyBlur)}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("SET ASIDE", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
-                            Text(
-                                text = MoneyFormat.maskableWhole(report.monthSetAsideForHome, privacyBlur),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Brass400,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Text("Money In", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "+${MoneyFormat.maskableWhole(report.monthMoneyIn, privacyBlur)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MintPositive,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column {
+                        Text("Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = MoneyFormat.maskableWhole(report.monthMoneyOut, privacyBlur),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("House Saved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = MoneyFormat.maskableWhole(report.monthSetAsideForHome, privacyBlur),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = RoyalBlue,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
         }
 
-        // Compact 1-Row Quick Launch: Instant Offline "Ask My Checkbook" & Statement Table OCR
+        // ====================================================================
+        // 3. SEARCH BAR + CLEAN SEGMENTED FILTER (All · Expenses · Income · Merchants)
+        // ====================================================================
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search merchants, notes, or receipts…") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                FilledTonalButton(
-                    onClick = { viewModel.openMoneyTool("ASK_MY_CHECKBOOK_OFFLINE") },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ask Checkbook", maxLines = 1)
-                }
-                FilledTonalButton(
-                    onClick = { viewModel.openMoneyTool("STATEMENT_TABLE_OCR_IMPORT") },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Statement OCR", maxLines = 1)
-                }
-            }
+            )
         }
 
-        // Clean 2-Pill Switcher: Transactions vs. By Merchant
         item {
-            val effectivePinnedCheckbook =
-                pinnedCheckbook?.takeIf { it in setOf("LEDGER", "ORGANIZATIONS") } ?: "LEDGER"
-            com.geist.homekey.ui.components.ScreenSectionPillBar(
+            CleanSegmentedBar(
                 options = listOf(
-                    com.geist.homekey.ui.components.SectionPillOption(
-                        key = "LEDGER",
-                        label = "Transactions",
-                        badgeText = "${visibleEntries.size}",
-                    ),
-                    com.geist.homekey.ui.components.SectionPillOption(
-                        key = "ORGANIZATIONS",
-                        label = "By Merchant",
-                        badgeText = "${checkbookOrgSections.size}",
-                    ),
+                    "ALL" to "All",
+                    "EXPENSES" to "Expenses",
+                    "INCOME" to "Income",
+                    "MERCHANTS" to "Merchants",
                 ),
-                selectedKey = checkbookSection,
-                onSelect = { checkbookSection = it },
-                pinnedKey = effectivePinnedCheckbook,
-                onPinDefault = { opt ->
-                    viewModel.pinDefaultSubSection("pinnedCheckbookSection", opt.key, "Checkbook -> ${opt.label}")
-                },
+                selectedKey = activeView,
+                onSelect = { activeView = it },
             )
         }
 
         // ====================================================================
-        // SECTION 1: TRANSACTIONS (Immediate Running-Balance Register!)
+        // 4A. MERCHANTS / ORGANIZATIONS VIEW (Each Organization Cleanly Separated)
         // ====================================================================
-        if (checkbookSection == "LEDGER") {
-            if (state.pendingFloatReport.unclearedItems.isNotEmpty()) {
+        if (activeView == "MERCHANTS") {
+            if (merchantSections.isEmpty()) {
                 item {
-                    val accent = if (state.pendingFloatReport.breaks250SafetyCushion) CoralWarn else Brass400
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.openMoneyTool("FLOAT_SHIELD") },
-                    ) {
+                    AiryBankingCard {
+                        Text(
+                            text = "No transactions in $formattedMonth yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                items(merchantSections, key = { it.organizationKey }) { orgSec ->
+                    val leadEntry = orgSec.entries.firstOrNull()
+                    AiryBankingCard(contentPadding = 16.dp, verticalSpacing = 10.dp) {
                         Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = "${state.pendingFloatReport.unclearedItems.size} pending check/hold(s) · True Available ${MoneyFormat.maskableWhole(state.pendingFloatReport.trueAvailableCheckingAfterFloat, privacyBlur)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
+                            MerchantCategoryBadge(
+                                title = orgSec.organizationName,
+                                categoryId = leadEntry?.transaction?.categoryId ?: "cat_shopping",
+                                type = leadEntry?.transaction?.type ?: "EXPENSE",
+                                size = 40.dp,
                             )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = orgSec.organizationName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "${orgSec.transactionCount} transaction${if (orgSec.transactionCount == 1) "" else "s"} · ${orgSec.categoryLabel}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            val displayTotal = when {
+                                orgSec.totalMoneyOut > 0.0 -> MoneyFormat.maskableCents(orgSec.totalMoneyOut, privacyBlur)
+                                orgSec.totalMoneyIn > 0.0 -> "+${MoneyFormat.maskableCents(orgSec.totalMoneyIn, privacyBlur)}"
+                                else -> MoneyFormat.maskableCents(orgSec.totalHomeSetAside, privacyBlur)
+                            }
                             Text(
-                                text = "Float Shield →",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = displayTotal,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Emerald500,
+                                color = if (orgSec.totalMoneyIn > orgSec.totalMoneyOut) MintPositive else MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                    }
-                }
-            }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        FilledTonalButton(
-                            onClick = onOpenReceiptScanner,
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Scan Receipt", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                        }
-                        OutlinedButton(
-                            onClick = { showReconciliationSheet = true },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Reconcile", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedButton(
-                            onClick = { showExportSheet = true },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                Icons.Outlined.FileDownload,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export CSV / PDF", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.selectTab(com.geist.homekey.ui.AppTab.MONEY_TOOLS) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.outlinedButtonColors(),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Checkbook Tools", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.openMoneyTool("BALANCE_DISCREPANCY_V56") },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Gap Pinpointer", maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                        }
-                        OutlinedButton(
-                            onClick = { viewModel.openMoneyTool("SHARED_IOU_MATCHER_V56") },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Outlined.Group, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            val iouOpen = state.wave3SmartCheckbook.sharedIouReport.openRecords.size
-                            Text(
-                                text = if (iouOpen > 0) "Shared IOUs ($iouOpen)" else "Shared IOUs",
-                                maxLines = 1,
-                                softWrap = false,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
-                    state.reconciledMonthsMap[state.selectedMonthKey]?.takeIf { it.isNotBlank() }?.let { stamp ->
-                        Surface(
-                            color = Emerald500.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showReconciliationSheet = true },
-                        ) {
-                            Text(
-                                text = "✓ $stamp",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Emerald500,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Checkbook Log (${visibleEntries.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = if (batchSelectMode) {
-                                    "Tap rows to multi-select for bulk clear, category, or CSV slice"
-                                } else {
-                                    "Tap any entry to edit, split, mark pending, or attach a receipt"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                onClick = {
-                                    batchSelectMode = !batchSelectMode
-                                    if (!batchSelectMode) {
-                                        selectedBatchTxIds = emptySet()
-                                        showBatchCategoryPicker = false
-                                    }
-                                }
+                        orgSec.entries.take(4).forEach { entry ->
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { editingEntry = entry }
+                                    .padding(vertical = 2.dp),
                             ) {
-                                Icon(Icons.Outlined.Checklist, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (batchSelectMode) "Done" else "Select")
+                                Text(
+                                    text = buildString {
+                                        append(formatFriendlyDate(entry.transaction.dateIso))
+                                        if (entry.transaction.note.isNotBlank()) append(" · ${entry.transaction.note}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = MoneyFormat.maskableCents(entry.transaction.amount, privacyBlur),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            TextButton(onClick = { onOpenQuickLog("EXPENSE") }) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add")
-                            }
-                        }
-                    }
-
-                    if (batchSelectMode) {
-                        val selectedEntries = remember(visibleEntries, selectedBatchTxIds) {
-                            visibleEntries.filter { it.transaction.id in selectedBatchTxIds }
-                        }
-                        val batchSummary = remember(selectedEntries, state.selectedMonthKey) {
-                            FlagshipV56Engine.evaluateBatchSelectionSummary(selectedEntries, state.selectedMonthKey)
-                        }
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(12.dp),
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        text = "${batchSummary.selectedCount} selected · Out ${MoneyFormat.maskableWhole(batchSummary.grossExpensesDollars, privacyBlur)}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                    )
-                                    Row {
-                                        TextButton(
-                                            onClick = {
-                                                selectedBatchTxIds = visibleEntries.map { it.transaction.id }.toSet()
-                                            }
-                                        ) {
-                                            Text("All (${visibleEntries.size})")
-                                        }
-                                        if (selectedBatchTxIds.isNotEmpty()) {
-                                            TextButton(onClick = { selectedBatchTxIds = emptySet() }) {
-                                                Text("None")
-                                            }
-                                        }
-                                    }
-                                }
-
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            viewModel.batchSetTransactionsCleared(selectedBatchTxIds, true)
-                                            selectedBatchTxIds = emptySet()
-                                            batchSelectMode = false
-                                        },
-                                        enabled = selectedBatchTxIds.isNotEmpty(),
-                                    ) {
-                                        Text("Mark Cleared")
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            viewModel.batchSetTransactionsCleared(selectedBatchTxIds, false)
-                                            selectedBatchTxIds = emptySet()
-                                            batchSelectMode = false
-                                        },
-                                        enabled = selectedBatchTxIds.isNotEmpty(),
-                                    ) {
-                                        Text("Mark Pending")
-                                    }
-                                    OutlinedButton(
-                                        onClick = { showBatchCategoryPicker = !showBatchCategoryPicker },
-                                        enabled = selectedBatchTxIds.isNotEmpty(),
-                                    ) {
-                                        Text("Bulk Category")
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            HomeKeyCsvAndDossierExporter.exportAndShareCheckbookCsv(
-                                                context = context,
-                                                entries = selectedEntries,
-                                                scopeLabel = batchSummary.suggestedSliceFilename,
-                                                maskAmounts = privacyBlur,
-                                            )
-                                        },
-                                        enabled = selectedEntries.isNotEmpty(),
-                                    ) {
-                                        Text("Export CSV Slice")
-                                    }
-                                }
-
-                                if (showBatchCategoryPicker && selectedBatchTxIds.isNotEmpty()) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        state.categories.forEach { cat ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = {
-                                                    viewModel.batchRecategorizeTransactions(selectedBatchTxIds, cat.id)
-                                                    showBatchCategoryPicker = false
-                                                    selectedBatchTxIds = emptySet()
-                                                    batchSelectMode = false
-                                                },
-                                                label = { Text(cat.name, style = MaterialTheme.typography.labelSmall) },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search place, category, memo, or receipt OCR text") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        listOf(
-                            "ALL" to "All",
-                            "OUT" to "Money Out",
-                            "IN" to "Money In",
-                            "HOME" to "Set Aside",
-                            "PENDING" to "Pending",
-                        ).forEach { (k, label) ->
-                            FilterChip(
-                                selected = filterMode == k,
-                                onClick = { filterMode = k },
-                                label = { Text(label) },
-                            )
                         }
                     }
                 }
             }
-
-            if (visibleEntries.isEmpty()) {
+        } else {
+            // ================================================================
+            // 4B. DATE-GROUPED COPILOT / MONARCH TRANSACTION LEDGER
+            // ================================================================
+            if (dateGroupedEntries.isEmpty()) {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    AiryBankingCard {
                         Text(
-                            text = "No entries in $formattedMonth match this filter. Sync your Diamond account or tap Add to start your checkbook log.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp),
-                        )
-                    }
-                }
-            } else {
-                val activeQueryLower = searchQuery.trim().lowercase(Locale.US)
-                items(visibleEntries, key = { it.transaction.id }) { entry ->
-                    val matchedByReceiptOcr = activeQueryLower.isNotEmpty() &&
-                        !entry.displayTitle.lowercase(Locale.US).contains(activeQueryLower) &&
-                        !entry.categoryLabel.lowercase(Locale.US).contains(activeQueryLower) &&
-                        !entry.transaction.note.lowercase(Locale.US).contains(activeQueryLower) &&
-                        (ocrTextMap[entry.transaction.id]?.lowercase(Locale.US)?.contains(activeQueryLower) == true)
-
-                    CheckbookLedgerRow(
-                        entry = entry,
-                        privacyBlur = privacyBlur,
-                        batchSelectMode = batchSelectMode,
-                        isBatchSelected = entry.transaction.id in selectedBatchTxIds,
-                        matchedByReceiptOcr = matchedByReceiptOcr,
-                        onClick = {
-                            if (batchSelectMode) {
-                                val id = entry.transaction.id
-                                selectedBatchTxIds = if (id in selectedBatchTxIds) {
-                                    selectedBatchTxIds - id
-                                } else {
-                                    selectedBatchTxIds + id
-                                }
+                            text = if (searchQuery.isNotBlank()) {
+                                "No matching entries for \"$searchQuery\"."
                             } else {
-                                editingEntry = entry
-                            }
-                        },
-                        onDelete = { viewModel.deleteTransaction(entry.transaction) },
-                    )
-                }
-            }
-        }
-
-        // ====================================================================
-        // SECTION 2: BY MERCHANT (Each Organization/Merchant in Its Own Card!)
-        // ====================================================================
-        if (checkbookSection == "ORGANIZATIONS") {
-            item {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(18.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Where Your Money Goes",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilterChip(
-                                    selected = breakdownMode == "CATEGORIES",
-                                    onClick = { breakdownMode = "CATEGORIES" },
-                                    label = { Text("Categories") },
-                                )
-                                FilterChip(
-                                    selected = breakdownMode == "MERCHANTS",
-                                    onClick = { breakdownMode = "MERCHANTS" },
-                                    label = { Text("Top Places") },
-                                )
-                            }
-                        }
-
-                        val slices: List<SpendingDestinationSlice> =
-                            if (breakdownMode == "CATEGORIES") report.topCategories else report.topMerchants
-
-                        if (slices.isEmpty()) {
-                            Text(
-                                text = "Spending breakdown appears automatically as transactions sync or get logged.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            slices.forEach { slice ->
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Text(
-                                                text = slice.label,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "· ${slice.transactionCount}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Text(
-                                            text = "${MoneyFormat.maskableWhole(slice.amount, privacyBlur)}  (${slice.sharePercent}%)",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { slice.shareFraction },
-                                        color = Emerald500,
-                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(999.dp)),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (state.wave3SmartCheckbook.multiBranchAnalyticsReport.consolidatedBrands.isNotEmpty()) {
-                item {
-                    MultiBranchChainConsolidatorCard(
-                        report = state.wave3SmartCheckbook.multiBranchAnalyticsReport,
-                        privacyBlur = privacyBlur,
-                    )
-                }
-            }
-
-            item {
-                FilledTonalButton(
-                    onClick = { viewModel.openMoneyTool("ORG_CLEANUP_SEASONAL") },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = "Merchant Cleanup, Spend Caps & Seasonal Curves →",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Organizations & Merchants (${checkbookOrgSections.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Filter organizations by name or category") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            if (checkbookOrgSections.isEmpty()) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "No organizations or merchants found in $formattedMonth yet.",
+                                "No entries logged for $formattedMonth yet. Tap + Log below or link your Diamond account."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(18.dp),
                         )
                     }
                 }
             } else {
-                items(checkbookOrgSections, key = { it.organizationKey }) { orgSec ->
-                    com.geist.homekey.ui.components.CheckbookOrganizationSectionCard(
-                        section = orgSec,
-                        privacyBlur = privacyBlur,
-                        onClickEntry = { editingEntry = it },
-                        onDeleteEntry = { viewModel.deleteTransaction(it.transaction) },
-                    )
+                dateGroupedEntries.forEach { (dateIso, entriesForDay) ->
+                    item(key = "hdr_$dateIso") {
+                        Text(
+                            text = formatFriendlyDate(dateIso).uppercase(Locale.US),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                        )
+                    }
+                    item(key = "grp_$dateIso") {
+                        AiryBankingCard(contentPadding = 14.dp, verticalSpacing = 10.dp) {
+                            entriesForDay.forEachIndexed { idx, entry ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                                AiryTransactionRow(
+                                    entry = entry,
+                                    privacyBlur = privacyBlur,
+                                    onClick = { editingEntry = entry },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -875,7 +447,7 @@ fun CheckbookScreen(
     }
 
     if (showExportSheet) {
-        com.geist.homekey.ui.components.CheckbookExportAndDossierSheet(
+        CheckbookExportAndDossierSheet(
             state = state,
             onDismiss = { showExportSheet = false },
             onStatusMessage = { msg -> viewModel.saveSetting("lastCloudSyncStatus", msg) },
@@ -884,176 +456,136 @@ fun CheckbookScreen(
 }
 
 @Composable
-private fun CheckbookLedgerRow(
+private fun AiryTransactionRow(
     entry: CheckbookLedgerEntry,
     privacyBlur: Boolean,
-    batchSelectMode: Boolean = false,
-    isBatchSelected: Boolean = false,
-    matchedByReceiptOcr: Boolean = false,
     onClick: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val tx = entry.transaction
-    val isCredit = tx.type == "INCOME"
+    val isIncome = tx.type == "INCOME"
     val isHome = tx.type == "HOUSE_DEPOSIT"
 
     val amountColor = when {
-        isCredit -> Emerald500
-        isHome -> Brass400
+        isIncome -> MintPositive
+        isHome -> RoyalBlue
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val signPrefix = when {
-        isCredit -> "+"
-        else -> "-"
-    }
+    val prefix = if (isIncome) "+" else ""
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (batchSelectMode && isBatchSelected) {
-                Emerald500.copy(alpha = 0.14f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        ),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 3.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-        ) {
-            if (batchSelectMode) {
-                Icon(
-                    imageVector = if (isBatchSelected) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
-                    contentDescription = if (isBatchSelected) "Selected" else "Not selected",
-                    tint = if (isBatchSelected) Emerald500 else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
+        MerchantCategoryBadge(
+            title = entry.displayTitle,
+            categoryId = tx.categoryId,
+            type = tx.type,
+            size = 42.dp,
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = entry.displayTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = entry.displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
+                if (!tx.isCleared) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(999.dp),
+                        color = AmberWarn.copy(alpha = 0.14f),
+                        shape = CircleShape,
                     ) {
                         Text(
-                            text = entry.sourceBadge,
+                            text = "Pending",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            color = AmberWarn,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                         )
                     }
-                    if (!tx.isCleared) {
-                        Spacer(Modifier.width(4.dp))
-                        Surface(
-                            color = CoralWarn.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = "Pending",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CoralWarn,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    if (matchedByReceiptOcr) {
-                        Spacer(Modifier.width(4.dp))
-                        Surface(
-                            color = Brass400.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = "OCR Match",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Emerald500,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    if (tx.receiptUri.isNotBlank()) {
-                        Spacer(Modifier.width(4.dp))
-                        Surface(
-                            color = Emerald500.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ReceiptLong,
-                                    contentDescription = "Receipt attached",
-                                    tint = Emerald500,
-                                    modifier = Modifier.size(11.dp),
-                                )
-                            }
-                        }
-                    }
                 }
-                Spacer(Modifier.height(3.dp))
-                val metaParts = buildList {
-                    add(tx.dateIso)
-                    add(entry.categoryLabel)
-                    if (entry.accountBadge.isNotBlank()) add(entry.accountBadge)
-                    if (tx.note.isNotBlank()) add(tx.note)
+                if (tx.receiptUri.isNotBlank()) {
+                    Icon(
+                        imageVector = Icons.Outlined.ReceiptLong,
+                        contentDescription = "Receipt attached",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp),
+                    )
                 }
-                Text(
-                    text = metaParts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-
-            Spacer(Modifier.width(10.dp))
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "$signPrefix${MoneyFormat.maskableCents(tx.amount, privacyBlur)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = amountColor,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                HorizontalDivider(modifier = Modifier.width(64.dp), thickness = 0.5.dp)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Bal ${MoneyFormat.maskableCents(entry.runningBalanceAfter, privacyBlur)}",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val subText = buildString {
+                append(entry.categoryLabel)
+                if (entry.accountBadge.isNotBlank()) append(" · ${entry.accountBadge}")
+                if (tx.note.isNotBlank()) append(" · ${tx.note}")
             }
+            Text(
+                text = subText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DeleteOutline,
-                    contentDescription = "Delete entry",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.size(17.dp),
-                )
-            }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "$prefix${MoneyFormat.maskableCents(tx.amount, privacyBlur)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = amountColor,
+            )
+            Text(
+                text = MoneyFormat.maskableWhole(entry.runningBalanceAfter, privacyBlur),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
+}
+
+@Composable
+private fun SmallCheckbookActionIcon(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+private fun formatFriendlyDate(dateIso: String): String {
+    return runCatching {
+        val date = LocalDate.parse(dateIso)
+        val today = LocalDate.now()
+        when (date) {
+            today -> "Today"
+            today.minusDays(1) -> "Yesterday"
+            else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+        }
+    }.getOrDefault(dateIso)
 }
