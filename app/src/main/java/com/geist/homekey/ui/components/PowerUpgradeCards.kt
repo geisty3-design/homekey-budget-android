@@ -187,6 +187,8 @@ fun ZillowRedfinShortlistSection(
     var editingProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
     var scorecardProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
     var offerPlaybookProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
+    var photoPickerProperty by remember { mutableStateOf<SavedPropertyEntity?>(null) }
+    var lightboxListingPhoto by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
     // Automatically open pre-filled Save Property dialog when user shares from Zillow / Redfin!
@@ -230,7 +232,7 @@ fun ZillowRedfinShortlistSection(
                     }
                 }
                 Text(
-                    text = "Share any Zillow, Redfin, Realtor.com, or Trulia listing, snap tour photos, run the 10-point scorecard, and build a 3-tier Offer Playbook.",
+                    text = "Share any Zillow, Redfin, Realtor.com, or Trulia listing, swipe through exterior & room photos, run the 10-point scorecard, and build an Offer Playbook.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -253,12 +255,20 @@ fun ZillowRedfinShortlistSection(
                 )
             }
         } else {
-            state.evaluatedProperties.forEach { eval ->
+            state.evaluatedProperties.forEachIndexed { idx, eval ->
                 EvaluatedPropertyCard(
                     eval = eval,
+                    fallbackPresetIndex = idx,
+                    showPhotoFrame = state.wave11CleanVisuals.isPhotoAccented,
                     onEdit = {
                         editingProperty = eval.property
                         showAddDialog = true
+                    },
+                    onAddPhoto = {
+                        photoPickerProperty = eval.property
+                    },
+                    onPhotoTap = { spec ->
+                        lightboxListingPhoto = spec to eval.property.address
                     },
                     onOpenTourScorecard = {
                         scorecardProperty = eval.property
@@ -292,6 +302,26 @@ fun ZillowRedfinShortlistSection(
                 )
             }
         }
+    }
+
+    photoPickerProperty?.let { targetProp ->
+        CleanCoverPhotoPickerSheet(
+            sheetTitle = "Add Photo · ${targetProp.address}",
+            currentPhotoSpec = targetProp.tourPhotoUris.lineSequence().firstOrNull().orEmpty(),
+            allowHidePhoto = false,
+            onSelectPhotoSpec = { spec ->
+                viewModel.addPhotoToSavedProperty(targetProp, spec)
+            },
+            onDismiss = { photoPickerProperty = null },
+        )
+    }
+
+    lightboxListingPhoto?.let { (spec, title) ->
+        PinchToZoomPhotoLightboxDialog(
+            photoSpec = spec,
+            title = title,
+            onDismiss = { lightboxListingPhoto = null },
+        )
     }
 
     scorecardProperty?.let { targetProp ->
@@ -357,7 +387,11 @@ fun ZillowRedfinShortlistSection(
 @Composable
 private fun EvaluatedPropertyCard(
     eval: PropertyAffordabilityEvaluation,
+    fallbackPresetIndex: Int,
+    showPhotoFrame: Boolean,
     onEdit: () -> Unit,
+    onAddPhoto: () -> Unit,
+    onPhotoTap: (String) -> Unit,
     onOpenTourScorecard: () -> Unit,
     onOpenOfferPlaybook: () -> Unit,
     onDelete: () -> Unit,
@@ -367,11 +401,17 @@ private fun EvaluatedPropertyCard(
 ) {
     val gradeColor = when (eval.letterGrade) {
         "A+", "A" -> Emerald500
-        "B" -> Color(0xFF2E7D32)
+        "B" -> Color(0xFF2563EB)
         "C" -> AmberWarn
         else -> CoralWarn
     }
     val prop = eval.property
+    val carouselPhotos = remember(prop.tourPhotoUris, fallbackPresetIndex) {
+        com.geist.homekey.domain.FlagshipV72Engine.parsePropertyPhotoList(
+            rawUris = prop.tourPhotoUris,
+            fallbackPresetIndex = fallbackPresetIndex,
+        )
+    }
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -381,140 +421,91 @@ private fun EvaluatedPropertyCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Shows user's real Tour Photo when present; otherwise a clean modern gradient header (zero stock photos!)
-            val headerHeight = if (eval.tourPhotoPaths.isNotEmpty()) 176.dp else 112.dp
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(headerHeight)
-            ) {
-                if (eval.tourPhotoPaths.isNotEmpty()) {
-                    LocalStoredPhotoThumbnail(
-                        storedPath = eval.tourPhotoPaths.first(),
-                        contentDescription = prop.address,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(headerHeight),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(headerHeight)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.10f),
-                                        Color.Transparent,
-                                        Emerald950.copy(alpha = 0.84f),
-                                    )
+            if (showPhotoFrame) {
+                SwipeableListingPhotoCarousel(
+                    photoSpecs = carouselPhotos,
+                    priceLabel = MoneyFormat.wholeDollars(prop.askingPrice),
+                    gradeBadgeText = "Grade ${eval.letterGrade}",
+                    gradeBadgeColor = gradeColor,
+                    height = 186.dp,
+                    onAddPhotoClick = onAddPhoto,
+                    onPhotoTap = onPhotoTap,
+                    topEndActions = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Surface(
+                                color = Color(0xFF0F172A).copy(alpha = 0.65f),
+                                shape = CircleShape,
+                                onClick = onEdit,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Edit,
+                                    contentDescription = "Edit",
+                                    tint = Color.White,
+                                    modifier = Modifier.padding(7.dp).size(16.dp),
                                 )
-                            )
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(headerHeight)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFF0F172A),
-                                        Color(0xFF1E3A8A),
-                                    )
+                            }
+                            Surface(
+                                color = Color(0xFF0F172A).copy(alpha = 0.65f),
+                                shape = CircleShape,
+                                onClick = onDelete,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Delete",
+                                    tint = Color(0xFFFFB4AB),
+                                    modifier = Modifier.padding(7.dp).size(16.dp),
                                 )
-                            )
-                    )
-                }
-                // Floating Grade Pill + Tour Photo Count
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                ) {
-                    Surface(
-                        color = gradeColor,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            text = eval.letterGrade,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        )
-                    }
-                    if (eval.tourPhotoPaths.isNotEmpty()) {
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(10.dp),
-                            onClick = onOpenTourScorecard,
-                        ) {
-                            Text(
-                                text = "${eval.tourPhotoPaths.size} Tour Photo${if (eval.tourPhotoPaths.size == 1) "" else "s"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            )
+                            }
                         }
-                    }
-                }
-                // Floating Edit / Delete Actions
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp),
-                ) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.48f),
-                        shape = CircleShape,
-                        onClick = onEdit,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Edit,
-                            contentDescription = "Edit",
-                            tint = Color.White,
-                            modifier = Modifier.padding(7.dp).size(16.dp),
-                        )
-                    }
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.48f),
-                        shape = CircleShape,
-                        onClick = onDelete,
-                    ) {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = "Delete",
-                            tint = Color(0xFFFFB4AB),
-                            modifier = Modifier.padding(7.dp).size(16.dp),
-                        )
-                    }
-                }
-                // Price + Address overlaid cleanly on bottom scrim
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        text = MoneyFormat.wholeDollars(prop.askingPrice),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = "${prop.address}  ·  ${prop.bedrooms} bd · ${prop.bathrooms} ba · ${prop.sqft} sqft",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.90f),
-                    )
-                }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(16.dp),
             ) {
+                // Clean white/slate address & property specs header BELOW the photo (zero dark-scrim clutter!)
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = prop.address,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${prop.bedrooms} bd · ${prop.bathrooms} ba · ${prop.sqft} sqft",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!showPhotoFrame) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = MoneyFormat.wholeDollars(prop.askingPrice),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = eval.verdictHeadline,
                     style = MaterialTheme.typography.bodySmall,

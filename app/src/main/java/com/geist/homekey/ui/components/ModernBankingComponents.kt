@@ -1,7 +1,11 @@
 package com.geist.homekey.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,16 +39,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.geist.homekey.domain.FlagshipV72Engine
 import java.util.Locale
 
 /**
@@ -87,7 +94,7 @@ fun AiryBankingCard(
 }
 
 /**
- * Smooth rounded pill progress bar (Copilot / Monarch style).
+ * Smooth spring-animated rounded pill progress bar (Copilot / Monarch style).
  */
 @Composable
 fun SmoothPillProgressBar(
@@ -98,6 +105,14 @@ fun SmoothPillProgressBar(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pillProgress",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -105,10 +120,10 @@ fun SmoothPillProgressBar(
             .clip(CircleShape)
             .background(trackColor),
     ) {
-        if (clamped > 0.005f) {
+        if (animatedProgress > 0.005f) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(clamped)
+                    .fillMaxWidth(animatedProgress)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(color),
@@ -119,7 +134,7 @@ fun SmoothPillProgressBar(
 
 /**
  * Sleek single-row segmented control (like Copilot / Monarch / Apple Wallet)
- * replacing multi-row filter chip clutter.
+ * replacing multi-row filter chip clutter, with subtle Pixel haptic tick.
  */
 @Composable
 fun CleanSegmentedBar(
@@ -128,6 +143,7 @@ fun CleanSegmentedBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = RoundedCornerShape(14.dp),
@@ -149,7 +165,10 @@ fun CleanSegmentedBar(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(key) },
+                        .clickable {
+                            if (!selected) performPixelScrubTickHaptic(view)
+                            onSelect(key)
+                        },
                 ) {
                     Text(
                         text = label,
@@ -207,7 +226,8 @@ fun resolveCategoryVisual(
 }
 
 /**
- * Colorful circular merchant/category badge (Copilot / Monarch / Rocket Money style).
+ * Colorful circular merchant/category badge (Copilot / Monarch / Rocket Money style)
+ * upgraded in Wave 11 (v7.2.0) with recognized PA & national signature brand palettes.
  */
 @Composable
 fun MerchantCategoryBadge(
@@ -217,33 +237,57 @@ fun MerchantCategoryBadge(
     size: Dp = 42.dp,
 ) {
     val visual = resolveCategoryVisual(categoryId = categoryId, title = title, type = type)
-    val cleanLetters = title.trim()
-        .split(Regex("\\s+"))
-        .filter { it.isNotBlank() && it.first().isLetter() }
-        .take(2)
-        .joinToString("") { it.first().uppercaseChar().toString() }
+    val brand = FlagshipV72Engine.resolveBrandVisualIdentity(
+        title = title,
+        categoryId = categoryId,
+        type = type,
+    )
+    val effectiveAccent = if (brand.isRecognizedBrand && brand.accentHex != 0L) {
+        Color(brand.accentHex)
+    } else {
+        visual.accent
+    }
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(visual.accent.copy(alpha = 0.14f)),
-    ) {
-        if (cleanLetters.length >= 2 && type == "EXPENSE") {
+    if (brand.isRecognizedBrand && type == "EXPENSE") {
+        // Signature brand badge: rounded squircle/circle with crisp tinted fill & hairline brand border
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(effectiveAccent.copy(alpha = 0.16f))
+                .border(1.dp, effectiveAccent.copy(alpha = 0.35f), CircleShape),
+        ) {
             Text(
-                text = cleanLetters,
+                text = brand.monogram,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.ExtraBold,
-                color = visual.accent,
+                color = effectiveAccent,
             )
-        } else {
-            Icon(
-                imageVector = visual.icon,
-                contentDescription = null,
-                tint = visual.accent,
-                modifier = Modifier.size(size * 0.50f),
-            )
+        }
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(effectiveAccent.copy(alpha = 0.14f)),
+        ) {
+            if (brand.monogram.length >= 2 && type == "EXPENSE") {
+                Text(
+                    text = brand.monogram,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = effectiveAccent,
+                )
+            } else {
+                Icon(
+                    imageVector = visual.icon,
+                    contentDescription = null,
+                    tint = effectiveAccent,
+                    modifier = Modifier.size(size * 0.50f),
+                )
+            }
         }
     }
 }

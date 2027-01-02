@@ -113,6 +113,7 @@ fun StandingsAndAccountsScreen(
     var editingAccount by remember { mutableStateOf<FinancialAccountEntity?>(null) }
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var showConnectOptions by remember { mutableStateOf(false) }
+    var lightboxPhoto by remember { mutableStateOf<Triple<String, String, String>?>(null) }
 
     val organizationSections = remember(state.financialAccounts, state.diamondScope.diamondOnlyMode) {
         com.geist.homekey.domain.OrganizationSectionEngine.groupAccountsByOrganization(
@@ -172,7 +173,7 @@ fun StandingsAndAccountsScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         // ====================================================================
-        // 1. AIRY TOTAL CASH & SUMMARY HERO CARD (Zero Stock Photo!)
+        // 1. AIRY TOTAL CASH & 120HZ 30-DAY SPARKLINE HERO CARD
         // ====================================================================
         item {
             AiryBankingCard(contentPadding = 22.dp, verticalSpacing = 14.dp) {
@@ -236,6 +237,11 @@ fun StandingsAndAccountsScreen(
                     text = MoneyFormat.maskableWhole(report.totalLiquidCash, privacyBlur),
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                com.geist.homekey.ui.components.OverviewCashTrendSparklineSection(
+                    report = state.wave11CleanVisuals.overviewCashSparkline,
+                    privacyBlur = privacyBlur,
                 )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -615,6 +621,20 @@ fun StandingsAndAccountsScreen(
                                     maxLines = 1,
                                 )
                             }
+                            if (tx.receiptUri.isNotBlank()) {
+                                com.geist.homekey.ui.components.InlineCheckbookPhotoThumbnail(
+                                    photoSpec = tx.receiptUri,
+                                    contentDescription = "Receipt photo",
+                                    size = 40.dp,
+                                    onClick = {
+                                        lightboxPhoto = Triple(
+                                            tx.receiptUri,
+                                            entry.displayTitle,
+                                            "${tx.dateIso} · ${MoneyFormat.maskableCents(tx.amount, privacyBlur)}",
+                                        )
+                                    },
+                                )
+                            }
                             Text(
                                 text = (if (isIncome) "+" else "") + MoneyFormat.maskableCents(tx.amount, privacyBlur),
                                 style = MaterialTheme.typography.titleSmall,
@@ -675,6 +695,15 @@ fun StandingsAndAccountsScreen(
         }
 
         item { Spacer(Modifier.height(84.dp)) }
+    }
+
+    lightboxPhoto?.let { (photoPath, title, sub) ->
+        com.geist.homekey.ui.components.PinchToZoomPhotoLightboxDialog(
+            photoSpec = photoPath,
+            title = title,
+            subtitle = sub,
+            onDismiss = { lightboxPhoto = null },
+        )
     }
 
     // Official Plaid Configuration & Multi-Bank Management Dialog

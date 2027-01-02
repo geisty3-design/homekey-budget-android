@@ -81,6 +81,8 @@ fun BudgetScreen(
     var showAddBillDialog by remember { mutableStateOf(false) }
     var showSmartAutoTuneSheet by remember { mutableStateOf(false) }
     var budgetSection by remember { mutableStateOf("CATEGORIES") }
+    var coverPickerGoalKeyAndTitle by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var lightboxGoalPhoto by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -110,7 +112,7 @@ fun BudgetScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         // ====================================================================
-        // 1. CLEAN MONTH SWITCHER + ADD CATEGORY / BILL ACTION
+        // 1. CLEAN MONTH SWITCHER + ADD CATEGORY / BILL / GOAL ACTION
         // ====================================================================
         item {
             Row(
@@ -144,7 +146,11 @@ fun BudgetScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable {
-                            if (budgetSection == "BILLS") showAddBillDialog = true else showAddCategoryDialog = true
+                            when (budgetSection) {
+                                "BILLS" -> showAddBillDialog = true
+                                "GOALS" -> viewModel.selectTab(com.geist.homekey.ui.AppTab.WEALTH_WATERFALL)
+                                else -> showAddCategoryDialog = true
+                            }
                         },
                 ) {
                     Row(
@@ -159,7 +165,11 @@ fun BudgetScreen(
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
-                            text = if (budgetSection == "BILLS") "Bill" else "Category",
+                            text = when (budgetSection) {
+                                "BILLS" -> "Bill"
+                                "GOALS" -> "Goal"
+                                else -> "Category"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -169,7 +179,7 @@ fun BudgetScreen(
         }
 
         // ====================================================================
-        // 2. AIRY COPILOT / MONARCH MONTHLY PACE HERO CARD
+        // 2. AIRY COPILOT / MONARCH MONTHLY PACE & 120HZ SPARKLINE HERO CARD
         // ====================================================================
         item {
             AiryBankingCard(contentPadding = 22.dp, verticalSpacing = 14.dp) {
@@ -223,6 +233,12 @@ fun BudgetScreen(
                     height = 10.dp,
                 )
 
+                com.geist.homekey.ui.components.BudgetSpendPaceSparklineSection(
+                    report = state.wave11CleanVisuals.budgetPaceSparkline,
+                    privacyBlur = privacyBlur,
+                    accentColor = paceBarColor,
+                )
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Row(
@@ -262,102 +278,194 @@ fun BudgetScreen(
         }
 
         // ====================================================================
-        // 3. CLEAN 2-WAY SEGMENTED SWITCHER (Categories · Recurring Bills)
+        // 3. CLEAN 3-WAY SEGMENTED SWITCHER (Categories · Bills · Goals)
         // ====================================================================
         item {
             CleanSegmentedBar(
                 options = listOf(
                     "CATEGORIES" to "Categories",
-                    "BILLS" to "Recurring Bills (${state.recurringBills.size})",
+                    "BILLS" to "Bills (${state.recurringBills.size})",
+                    "GOALS" to "Goals",
                 ),
                 selectedKey = budgetSection,
                 onSelect = { budgetSection = it },
             )
         }
 
-        // ====================================================================
-        // 4A. CATEGORIES LIST (Crisp Icon Badges + Smooth Progress Bars)
-        // ====================================================================
-        if (budgetSection == "CATEGORIES") {
-            items(activeStatuses, key = { it.category.id }) { status ->
-                AiryCategoryCard(
-                    status = status,
-                    privacyBlur = privacyBlur,
-                    onClick = { editingCategory = status.category },
-                )
+        when (budgetSection) {
+            // ================================================================
+            // 4A. CATEGORIES LIST (Crisp Icon Badges + Smooth Progress Bars)
+            // ================================================================
+            "CATEGORIES" -> {
+                items(activeStatuses, key = { it.category.id }) { status ->
+                    AiryCategoryCard(
+                        status = status,
+                        privacyBlur = privacyBlur,
+                        onClick = { editingCategory = status.category },
+                    )
+                }
             }
-        } else {
+
             // ================================================================
             // 4B. RECURRING MONTHLY BILLS LIST
             // ================================================================
-            if (state.recurringBills.isEmpty()) {
-                item {
-                    AiryBankingCard {
-                        Text(
-                            text = "No monthly bills added yet. Tap + Bill above to track due dates.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            "BILLS" -> {
+                if (state.recurringBills.isEmpty()) {
+                    item {
+                        AiryBankingCard {
+                            Text(
+                                text = "No monthly bills added yet. Tap + Bill above to track due dates.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            } else {
-                item {
-                    AiryBankingCard(contentPadding = 16.dp, verticalSpacing = 12.dp) {
-                        state.recurringBills.forEachIndexed { idx, bill ->
-                            if (idx > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                MerchantCategoryBadge(
-                                    title = bill.title,
-                                    categoryId = bill.categoryId,
-                                    size = 40.dp,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = bill.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "Due day ${bill.dueDayOfMonth}" + if (bill.autoPay) " · Auto-pay" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                } else {
+                    item {
+                        AiryBankingCard(contentPadding = 16.dp, verticalSpacing = 12.dp) {
+                            state.recurringBills.forEachIndexed { idx, bill ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
-                                Text(
-                                    text = MoneyFormat.maskableWhole(bill.amount, privacyBlur),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                if (isPaid) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CheckCircle,
-                                        contentDescription = "Paid",
-                                        tint = MintPositive,
-                                        modifier = Modifier.size(20.dp),
+                                val isPaid = bill.lastPaidMonthKey == state.selectedMonthKey
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    MerchantCategoryBadge(
+                                        title = bill.title,
+                                        categoryId = bill.categoryId,
+                                        size = 40.dp,
                                     )
-                                } else {
-                                    TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
-                                        Text("Paid")
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = bill.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "Due day ${bill.dueDayOfMonth}" + if (bill.autoPay) " · Auto-pay" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = MoneyFormat.maskableWhole(bill.amount, privacyBlur),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    if (isPaid) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.CheckCircle,
+                                            contentDescription = "Paid",
+                                            tint = MintPositive,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    } else {
+                                        TextButton(onClick = { viewModel.markBillPaidForSelectedMonth(bill) }) {
+                                            Text("Paid")
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.deleteRecurringBill(bill.id) },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Delete",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { viewModel.deleteRecurringBill(bill.id) },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Delete",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ================================================================
+            // 4C. CLEAN COVER-PHOTO SAVINGS GOALS (Wave 11 · v7.2.0)
+            // ================================================================
+            else -> {
+                val stages = state.wave5WealthAndFreedom.waterfallReport.stages
+                val isPhotoAccented = state.wave11CleanVisuals.isPhotoAccented
+                val coverMap = state.wave11CleanVisuals.goalCoverMap
+
+                items(stages, key = { "${it.rank}_${it.stageKey}" }) { stage ->
+                    val goalKey = stage.stageKey
+                    val coverSpec = coverMap[goalKey] ?: com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE
+                    val barColor = when (stage.statusCode) {
+                        "COMPLETED" -> MintPositive
+                        "ACTIVE_FOCUS" -> com.geist.homekey.ui.theme.RoyalBlue
+                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                    }
+
+                    com.geist.homekey.ui.components.SplitFramePhotoBankingCard(
+                        photoSpec = coverSpec,
+                        showPhotoFrame = isPhotoAccented && coverSpec != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE,
+                        photoHeight = 138.dp,
+                        onPhotoTap = {
+                            if (coverSpec.isNotBlank() && coverSpec != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE) {
+                                lightboxGoalPhoto = coverSpec to stage.title
+                            }
+                        },
+                        topEndPill = {
+                            com.geist.homekey.ui.components.FloatingGlassPill(
+                                text = "Cover",
+                                onClick = { coverPickerGoalKeyAndTitle = goalKey to stage.title },
+                            )
+                        },
+                        contentPadding = 16.dp,
+                        verticalSpacing = 10.dp,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stage.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = stage.projectedCompletionMonthLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!isPhotoAccented || coverSpec == com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE) {
+                                TextButton(onClick = { coverPickerGoalKeyAndTitle = goalKey to stage.title }) {
+                                    Text("+ Cover")
                                 }
+                            }
+                        }
+
+                        SmoothPillProgressBar(
+                            progress = stage.progressFraction,
+                            color = barColor,
+                            height = 8.dp,
+                        )
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "${MoneyFormat.maskableWhole(stage.currentFundedDollars, privacyBlur)} of ${MoneyFormat.maskableWhole(stage.targetDollars, privacyBlur)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (stage.activeMonthlyAllocationDollars > 0.5) {
+                                Text(
+                                    text = "+${MoneyFormat.maskableWhole(stage.activeMonthlyAllocationDollars, privacyBlur)}/mo",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MintPositive,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }
@@ -366,6 +474,29 @@ fun BudgetScreen(
         }
 
         item { Spacer(Modifier.height(84.dp)) }
+    }
+
+    coverPickerGoalKeyAndTitle?.let { (goalKey, goalTitle) ->
+        com.geist.homekey.ui.components.CleanCoverPhotoPickerSheet(
+            sheetTitle = "Cover Photo · $goalTitle",
+            currentPhotoSpec = state.wave11CleanVisuals.goalCoverMap[goalKey].orEmpty(),
+            allowHidePhoto = true,
+            onSelectPhotoSpec = { chosen ->
+                if (chosen != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE && !state.wave11CleanVisuals.isPhotoAccented) {
+                    viewModel.setPhotoDensityMode(com.geist.homekey.domain.CleanPhotoDensityMode.PHOTO_ACCENTED)
+                }
+                viewModel.setGoalCoverPhotoSpec(goalKey, chosen)
+            },
+            onDismiss = { coverPickerGoalKeyAndTitle = null },
+        )
+    }
+
+    lightboxGoalPhoto?.let { (spec, title) ->
+        com.geist.homekey.ui.components.PinchToZoomPhotoLightboxDialog(
+            photoSpec = spec,
+            title = title,
+            onDismiss = { lightboxGoalPhoto = null },
+        )
     }
 
     // Smart Checkbook Auto-Budget Bottom Sheet (tucked cleanly behind "Auto-Tune" pill!)

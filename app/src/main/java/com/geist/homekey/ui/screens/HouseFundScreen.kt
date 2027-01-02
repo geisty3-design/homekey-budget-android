@@ -73,16 +73,22 @@ fun HouseFundScreen(
     onOpenQuickDeposit: () -> Unit,
 ) {
     var showEditGoalDialog by remember { mutableStateOf(false) }
+    var showDreamCoverPicker by remember { mutableStateOf(false) }
+    var listingPhotoPickerTarget by remember { mutableStateOf<com.geist.homekey.data.SavedPropertyEntity?>(null) }
+    var lightboxTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var houseSection by remember { mutableStateOf("SAVINGS") }
 
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
     val cash = state.cashToClose
     val timeline = state.baselineTimeline
     val mtg = state.mortgageBreakdown
-    val realSavedHomes = remember(state.savedProperties) {
-        state.savedProperties.filterNot { it.id.startsWith("prop_sample_") }
+    val visuals = state.wave11CleanVisuals
+    val realEvaluatedHomes = remember(state.evaluatedProperties) {
+        state.evaluatedProperties.filterNot { it.property.id.startsWith("prop_sample_") }
     }
     val pctInt = (cash.progressFraction * 100f).toInt().coerceIn(0, 100)
+    val showDreamPhoto = visuals.isPhotoAccented &&
+        visuals.dreamHomeCoverSpec != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -90,10 +96,34 @@ fun HouseFundScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         // ====================================================================
-        // 1. AIRY HOUSE GOAL HERO CARD (Zero Stock Photo, Crisp Numbers!)
+        // 1. CLEAN SPLIT-FRAME DREAM-HOME PHOTO CARD (Unobstructed 16:9 Photo +
+        //    Pure White / Slate Typography Below — Zero Dark-Scrim Clutter!)
         // ====================================================================
         item {
-            AiryBankingCard(contentPadding = 22.dp, verticalSpacing = 14.dp) {
+            com.geist.homekey.ui.components.SplitFramePhotoBankingCard(
+                photoSpec = visuals.dreamHomeCoverSpec,
+                showPhotoFrame = showDreamPhoto,
+                photoHeight = 186.dp,
+                onPhotoTap = {
+                    lightboxTarget = visuals.dreamHomeCoverSpec to state.houseGoal.goalName
+                },
+                topStartPill = {
+                    com.geist.homekey.ui.components.FloatingGlassPill(
+                        text = "Dream Cover",
+                        icon = androidx.compose.material.icons.Icons.Outlined.PhotoCamera,
+                        onClick = { showDreamCoverPicker = true },
+                    )
+                },
+                topEndPill = {
+                    com.geist.homekey.ui.components.FloatingGlassPill(
+                        text = "Edit Goal",
+                        icon = Icons.Outlined.Edit,
+                        onClick = { showEditGoalDialog = true },
+                    )
+                },
+                contentPadding = 22.dp,
+                verticalSpacing = 14.dp,
+            ) {
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -104,30 +134,51 @@ fun HouseFundScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showEditGoalDialog = true },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = "Edit Goal",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = "Edit Goal",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold,
-                            )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!showDreamPhoto) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { showDreamCoverPicker = true },
+                            ) {
+                                Text(
+                                    text = "+ Photo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        if (!showDreamPhoto) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { showEditGoalDialog = true },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit Goal",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = "Edit Goal",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -190,7 +241,7 @@ fun HouseFundScreen(
         }
 
         // ====================================================================
-        // 2. CLEAN 3-WAY SEGMENTED BAR (Savings · Payment · Homes & Tools)
+        // 2. CLEAN 3-WAY SEGMENTED BAR (Savings · Payment · Homes & More)
         // ====================================================================
         item {
             CleanSegmentedBar(
@@ -427,80 +478,163 @@ fun HouseFundScreen(
             }
 
             // ================================================================
-            // 3C. SAVED HOMES, MY HOME & PA BUYER TOOLS
+            // 3C. ZILLOW / AIRBNB-STYLE SAVED PA HOMES PHOTO CARDS & TOOLS
             // ================================================================
             else -> {
                 item {
-                    AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 12.dp) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Saved PA Homes (${realSavedHomes.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "Open List →",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { viewModel.selectTab(AppTab.HOUSE_HUNT) }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = "Saved PA Homes (${realEvaluatedHomes.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "+ Add / Compare →",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { viewModel.selectTab(AppTab.HOUSE_HUNT) }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
 
-                        if (realSavedHomes.isEmpty()) {
+                if (realEvaluatedHomes.isEmpty()) {
+                    item {
+                        AiryBankingCard(contentPadding = 18.dp, verticalSpacing = 12.dp) {
                             Text(
-                                text = "Save Zillow/Redfin PA listings to compare monthly PITI, taxes, and tour notes side by side.",
+                                text = "Save Zillow or Redfin PA listings with exterior & room photos to compare monthly PITI and Cash-to-Close side by side.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else {
-                            realSavedHomes.take(4).forEachIndexed { idx, home ->
-                                if (idx > 0) {
+                            FilledTonalButton(
+                                onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Outlined.LocationCity, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add First PA Home Listing", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    items(realEvaluatedHomes, key = { it.property.id }) { eval ->
+                        val home = eval.property
+                        val photos = remember(home.tourPhotoUris, home.id) {
+                            com.geist.homekey.domain.FlagshipV72Engine.parsePropertyPhotoList(
+                                rawUris = home.tourPhotoUris,
+                                fallbackPresetIndex = kotlin.math.abs(home.id.hashCode()),
+                            )
+                        }
+                        val gradeColor = when (eval.letterGrade) {
+                            "A+", "A" -> MintPositive
+                            "B" -> RoyalBlue
+                            else -> com.geist.homekey.ui.theme.AmberWarn
+                        }
+
+                        androidx.compose.material3.Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (visuals.isPhotoAccented) {
+                                    com.geist.homekey.ui.components.SwipeableListingPhotoCarousel(
+                                        photoSpecs = photos,
+                                        priceLabel = MoneyFormat.wholeDollars(home.askingPrice),
+                                        gradeBadgeText = "Grade ${eval.letterGrade}",
+                                        gradeBadgeColor = gradeColor,
+                                        height = 172.dp,
+                                        onAddPhotoClick = { listingPhotoPickerTarget = home },
+                                        onPhotoTap = { spec ->
+                                            lightboxTarget = spec to home.address
+                                        },
+                                    )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { viewModel.selectTab(AppTab.HOUSE_HUNT) }
-                                        .padding(vertical = 3.dp),
+                                        .padding(16.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = home.address,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "${home.bedrooms} bd · ${home.bathrooms} ba · ${home.sqft} sqft",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = home.address,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${home.bedrooms} bd · ${home.bathrooms} ba · ${home.sqft} sqft",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (!visuals.isPhotoAccented) {
+                                            Text(
+                                                text = MoneyFormat.wholeDollars(home.askingPrice),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = MoneyFormat.wholeDollars(home.askingPrice),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                                Text("Est. Monthly", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = "${MoneyFormat.wholeDollars(eval.monthlyPitiPlusHoaAndPmi)}/mo",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                                Text("Cash-to-Close", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = MoneyFormat.wholeDollars(eval.cashToCloseNeeded),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = RoyalBlue,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        }
-
-                        FilledTonalButton(
-                            onClick = { viewModel.selectTab(AppTab.HOUSE_HUNT) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.LocationCity, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add or Compare PA Homes", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -538,6 +672,41 @@ fun HouseFundScreen(
         }
 
         item { Spacer(Modifier.height(84.dp)) }
+    }
+
+    if (showDreamCoverPicker) {
+        com.geist.homekey.ui.components.CleanCoverPhotoPickerSheet(
+            sheetTitle = "Dream PA Home Cover Photo",
+            currentPhotoSpec = visuals.dreamHomeCoverSpec,
+            allowHidePhoto = true,
+            onSelectPhotoSpec = { spec ->
+                if (spec != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE && !visuals.isPhotoAccented) {
+                    viewModel.setPhotoDensityMode(com.geist.homekey.domain.CleanPhotoDensityMode.PHOTO_ACCENTED)
+                }
+                viewModel.setDreamHomeCoverSpec(spec)
+            },
+            onDismiss = { showDreamCoverPicker = false },
+        )
+    }
+
+    listingPhotoPickerTarget?.let { targetHome ->
+        com.geist.homekey.ui.components.CleanCoverPhotoPickerSheet(
+            sheetTitle = "Add Photo · ${targetHome.address}",
+            currentPhotoSpec = targetHome.tourPhotoUris.lineSequence().firstOrNull().orEmpty(),
+            allowHidePhoto = false,
+            onSelectPhotoSpec = { spec ->
+                viewModel.addPhotoToSavedProperty(targetHome, spec)
+            },
+            onDismiss = { listingPhotoPickerTarget = null },
+        )
+    }
+
+    lightboxTarget?.let { (spec, title) ->
+        com.geist.homekey.ui.components.PinchToZoomPhotoLightboxDialog(
+            photoSpec = spec,
+            title = title,
+            onDismiss = { lightboxTarget = null },
+        )
     }
 
     if (showEditGoalDialog) {

@@ -1115,6 +1115,15 @@ data class HomeKeyUiState(
             azeoReport = azeoStatementTimingReport,
             wave5Wealth = wave5WealthAndFreedom,
         ),
+    val wave11CleanVisuals: com.geist.homekey.domain.Wave11CleanVisualsBundle =
+        com.geist.homekey.domain.FlagshipV72Engine.evaluateWave11CleanVisuals(
+            settings = emptyMap(),
+            currentLiquidCashDollars = 0.0,
+            selectedMonthKey = selectedMonthKey,
+            monthlyBudgetTargetDollars = 0.0,
+            allEligibleTransactions = emptyList(),
+            monthTransactions = emptyList(),
+        ),
     val rollingVaultSnapshots: List<com.geist.homekey.domain.RollingVaultSnapshotMeta> = emptyList(),
     val dynamicPixelShortcuts: List<com.geist.homekey.domain.DynamicPixelShortcutSpec> = emptyList(),
     val activeWorkspaceMode: WorkspaceMode = WorkspaceMode.DAILY_MONEY,
@@ -2106,6 +2115,14 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             lastP2pSyncSummary = meta.settings["p2pLastSyncSummary"].orEmpty(),
             selectedMonthKey = session.selectedMonthKey,
         )
+        val wave11CleanVisuals = com.geist.homekey.domain.FlagshipV72Engine.evaluateWave11CleanVisuals(
+            settings = meta.settings,
+            currentLiquidCashDollars = standings.totalLiquidCash,
+            selectedMonthKey = session.selectedMonthKey,
+            monthlyBudgetTargetDollars = budgetSummary.totalCategoryBudgeted,
+            allEligibleTransactions = eligibleTxs,
+            monthTransactions = monthTxs,
+        )
         val savedWorkspaceMode = when (meta.settings["activeWorkspaceMode"]) {
             "HOMEOWNER" -> if (isHomeownerGraduated) WorkspaceMode.HOMEOWNER else WorkspaceMode.HOMEBUYER
             "HOMEBUYER" -> WorkspaceMode.HOMEBUYER
@@ -2245,6 +2262,7 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
             wave8PaTaxPrecision = wave8PaTaxPrecision,
             wave9PixelVoiceWidgetWatch = wave9PixelVoiceWidgetWatch,
             wave10DigitalTwinMajor = wave10DigitalTwinMajor,
+            wave11CleanVisuals = wave11CleanVisuals,
             rollingVaultSnapshots = rollingVaultSnapshots,
             dynamicPixelShortcuts = dynamicPixelShortcuts,
             activeWorkspaceMode = effectiveWorkspaceMode,
@@ -9006,6 +9024,60 @@ class HomeKeyViewModel(application: Application) : AndroidViewModel(application)
                     postBanner("P2P Household Sync Error: $msg")
                 },
             )
+        }
+    }
+
+    // ========================================================================
+    // WAVE 11 (v7.2.0): CLEAN SPLIT-FRAME PHOTOGRAPHY, GOAL COVERS & DENSITY
+    // ========================================================================
+
+    fun setPhotoDensityMode(mode: com.geist.homekey.domain.CleanPhotoDensityMode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(AppSettingEntity("photoDensityMode", mode.storageKey))
+            markDirtyAndSync()
+        }
+    }
+
+    fun setDreamHomeCoverSpec(photoSpec: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "dreamHomeCoverSpec",
+                    photoSpec.trim().ifBlank { com.geist.homekey.domain.FlagshipV72Engine.DEFAULT_DREAM_HOME_COVER },
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun setGoalCoverPhotoSpec(goalKey: String, photoSpec: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = dao.getSettingValue("goalCoverPhotosJson")
+            val map = com.geist.homekey.domain.FlagshipV72Engine.parseGoalCoverPhotosJson(raw).toMutableMap()
+            map[goalKey.trim()] = photoSpec.trim()
+            dao.upsertSetting(
+                AppSettingEntity(
+                    "goalCoverPhotosJson",
+                    com.geist.homekey.domain.FlagshipV72Engine.serializeGoalCoverPhotosJson(map),
+                )
+            )
+            markDirtyAndSync()
+        }
+    }
+
+    fun addPhotoToSavedProperty(property: SavedPropertyEntity, newPhotoSpec: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updatedUris = com.geist.homekey.domain.FlagshipV72Engine.appendPropertyPhoto(
+                existingRawUris = property.tourPhotoUris,
+                newPathOrPreset = newPhotoSpec,
+            )
+            dao.upsertSavedProperty(
+                property.copy(
+                    tourPhotoUris = updatedUris,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            markDirtyAndSync()
         }
     }
 }

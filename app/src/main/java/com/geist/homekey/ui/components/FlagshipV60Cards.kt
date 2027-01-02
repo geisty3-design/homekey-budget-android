@@ -413,9 +413,12 @@ fun MultiGoalSavingsWaterfallCard(
 ) {
     val privacyBlur = state.settings["privacyBlurEnabled"] == "true"
     val rep = state.wave5WealthAndFreedom.waterfallReport
+    val visuals = state.wave11CleanVisuals
     var customTitle by remember { mutableStateOf("") }
     var customTarget by remember { mutableStateOf("") }
     var customSaved by remember { mutableStateOf("") }
+    var coverPickerTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var lightboxTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -500,9 +503,17 @@ fun MultiGoalSavingsWaterfallCard(
             }
 
             rep.stages.forEach { stage ->
+                val goalKey = stage.stageKey
+                val coverSpec = visuals.goalCoverMap[goalKey]
+                    ?: com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE
+
                 WaterfallStageItemCard(
                     stage = stage,
                     privacyBlur = privacyBlur,
+                    coverSpec = coverSpec,
+                    showCoverPhoto = visuals.isPhotoAccented && coverSpec != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE,
+                    onPickCover = { coverPickerTarget = goalKey to stage.title },
+                    onZoomCover = { lightboxTarget = coverSpec to stage.title },
                     onDeleteCustom = if (stage.isCustomGoal) {
                         { viewModel.deleteCustomWaterfallGoal(stage.customGoalId) }
                     } else null,
@@ -563,12 +574,39 @@ fun MultiGoalSavingsWaterfallCard(
             }
         }
     }
+
+    coverPickerTarget?.let { (goalKey, goalTitle) ->
+        CleanCoverPhotoPickerSheet(
+            sheetTitle = "Cover Photo · $goalTitle",
+            currentPhotoSpec = visuals.goalCoverMap[goalKey].orEmpty(),
+            allowHidePhoto = true,
+            onSelectPhotoSpec = { chosen ->
+                if (chosen != com.geist.homekey.domain.FlagshipV72Engine.COVER_NONE && !visuals.isPhotoAccented) {
+                    viewModel.setPhotoDensityMode(com.geist.homekey.domain.CleanPhotoDensityMode.PHOTO_ACCENTED)
+                }
+                viewModel.setGoalCoverPhotoSpec(goalKey, chosen)
+            },
+            onDismiss = { coverPickerTarget = null },
+        )
+    }
+
+    lightboxTarget?.let { (spec, title) ->
+        PinchToZoomPhotoLightboxDialog(
+            photoSpec = spec,
+            title = title,
+            onDismiss = { lightboxTarget = null },
+        )
+    }
 }
 
 @Composable
 private fun WaterfallStageItemCard(
     stage: WaterfallGoalStageRow,
     privacyBlur: Boolean,
+    coverSpec: String,
+    showCoverPhoto: Boolean,
+    onPickCover: () -> Unit,
+    onZoomCover: () -> Unit,
     onDeleteCustom: (() -> Unit)?,
 ) {
     val accent = when (stage.statusCode) {
@@ -578,83 +616,108 @@ private fun WaterfallStageItemCard(
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(12.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stage.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.ExtraBold,
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (showCoverPhoto) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(122.dp)
+                        .clickable(onClick = onZoomCover),
+                ) {
+                    EditorialPhotoSurface(
+                        photoSpec = coverSpec,
+                        contentDescription = stage.title,
+                        modifier = Modifier.fillMaxWidth().height(122.dp),
                     )
-                    Text(
-                        text = stage.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = accent.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(999.dp),
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
                     ) {
-                        Text(
-                            text = stage.projectedCompletionMonthLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        )
-                    }
-                    if (onDeleteCustom != null) {
-                        IconButton(onClick = onDeleteCustom, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(16.dp))
-                        }
+                        FloatingGlassPill(text = "Cover", onClick = onPickCover)
                     }
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { stage.progressFraction.coerceIn(0f, 1f) },
-                color = accent,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(12.dp),
             ) {
-                val leftText = if (stage.stageKey == "HIGH_APR_DEBT_ZERO") {
-                    if (stage.remainingGapDollars <= 0.5) "$0.00 balance remaining"
-                    else "${MoneyFormat.maskableWhole(stage.remainingGapDollars, privacyBlur)} balance to crush"
-                } else {
-                    "${MoneyFormat.maskableWhole(stage.currentFundedDollars, privacyBlur)} / ${MoneyFormat.maskableWhole(stage.targetDollars, privacyBlur)}"
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stage.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            text = stage.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!showCoverPhoto) {
+                            TextButton(onClick = onPickCover) {
+                                Text("+ Cover", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        Surface(
+                            color = accent.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = stage.projectedCompletionMonthLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                        if (onDeleteCustom != null) {
+                            IconButton(onClick = onDeleteCustom, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
-                Text(
-                    text = leftText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+
+                SmoothPillProgressBar(
+                    progress = stage.progressFraction,
+                    color = accent,
+                    height = 7.dp,
                 )
-                if (stage.activeMonthlyAllocationDollars > 0.5) {
+
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val leftText = if (stage.stageKey == "HIGH_APR_DEBT_ZERO") {
+                        if (stage.remainingGapDollars <= 0.5) "$0.00 balance remaining"
+                        else "${MoneyFormat.maskableWhole(stage.remainingGapDollars, privacyBlur)} balance to crush"
+                    } else {
+                        "${MoneyFormat.maskableWhole(stage.currentFundedDollars, privacyBlur)} / ${MoneyFormat.maskableWhole(stage.targetDollars, privacyBlur)}"
+                    }
                     Text(
-                        text = "Active: +${MoneyFormat.maskableWhole(stage.activeMonthlyAllocationDollars, privacyBlur)}/mo",
+                        text = leftText,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Brass500,
+                        fontWeight = FontWeight.SemiBold,
                     )
+                    if (stage.activeMonthlyAllocationDollars > 0.5) {
+                        Text(
+                            text = "Active: +${MoneyFormat.maskableWhole(stage.activeMonthlyAllocationDollars, privacyBlur)}/mo",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Brass500,
+                        )
+                    }
                 }
             }
         }

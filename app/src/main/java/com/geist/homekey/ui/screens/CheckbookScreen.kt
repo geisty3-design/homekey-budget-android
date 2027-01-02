@@ -83,6 +83,7 @@ fun CheckbookScreen(
     var editingEntry by remember { mutableStateOf<CheckbookLedgerEntry?>(null) }
     var showReconciliationSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var lightboxTarget by remember { mutableStateOf<Triple<String, String, String>?>(null) }
 
     val formattedMonth = remember(state.selectedMonthKey) {
         runCatching {
@@ -326,7 +327,7 @@ fun CheckbookScreen(
                         orgSec.entries.take(4).forEach { entry ->
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -345,6 +346,20 @@ fun CheckbookScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (entry.transaction.receiptUri.isNotBlank()) {
+                                    com.geist.homekey.ui.components.InlineCheckbookPhotoThumbnail(
+                                        photoSpec = entry.transaction.receiptUri,
+                                        contentDescription = "Receipt photo",
+                                        size = 34.dp,
+                                        onClick = {
+                                            lightboxTarget = Triple(
+                                                entry.transaction.receiptUri,
+                                                entry.displayTitle,
+                                                "${formatFriendlyDate(entry.transaction.dateIso)} · ${MoneyFormat.maskableCents(entry.transaction.amount, privacyBlur)}",
+                                            )
+                                        },
+                                    )
+                                }
                                 Text(
                                     text = MoneyFormat.maskableCents(entry.transaction.amount, privacyBlur),
                                     style = MaterialTheme.typography.labelLarge,
@@ -393,6 +408,15 @@ fun CheckbookScreen(
                                     entry = entry,
                                     privacyBlur = privacyBlur,
                                     onClick = { editingEntry = entry },
+                                    onPhotoClick = {
+                                        if (entry.transaction.receiptUri.isNotBlank()) {
+                                            lightboxTarget = Triple(
+                                                entry.transaction.receiptUri,
+                                                entry.displayTitle,
+                                                "${formatFriendlyDate(entry.transaction.dateIso)} · ${MoneyFormat.maskableCents(entry.transaction.amount, privacyBlur)}",
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -402,6 +426,15 @@ fun CheckbookScreen(
         }
 
         item { Spacer(Modifier.height(88.dp)) }
+    }
+
+    lightboxTarget?.let { (photoPath, title, sub) ->
+        com.geist.homekey.ui.components.PinchToZoomPhotoLightboxDialog(
+            photoSpec = photoPath,
+            title = title,
+            subtitle = sub,
+            onDismiss = { lightboxTarget = null },
+        )
     }
 
     editingEntry?.let { activeEntry ->
@@ -456,6 +489,7 @@ private fun AiryTransactionRow(
     entry: CheckbookLedgerEntry,
     privacyBlur: Boolean,
     onClick: () -> Unit,
+    onPhotoClick: () -> Unit,
 ) {
     val tx = entry.transaction
     val isIncome = tx.type == "INCOME"
@@ -510,14 +544,6 @@ private fun AiryTransactionRow(
                         )
                     }
                 }
-                if (tx.receiptUri.isNotBlank()) {
-                    Icon(
-                        imageVector = Icons.Outlined.ReceiptLong,
-                        contentDescription = "Receipt attached",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
             }
             val subText = buildString {
                 append(entry.categoryLabel)
@@ -530,6 +556,15 @@ private fun AiryTransactionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (tx.receiptUri.isNotBlank()) {
+            com.geist.homekey.ui.components.InlineCheckbookPhotoThumbnail(
+                photoSpec = tx.receiptUri,
+                contentDescription = "View receipt or check photo",
+                size = 44.dp,
+                onClick = onPhotoClick,
             )
         }
 

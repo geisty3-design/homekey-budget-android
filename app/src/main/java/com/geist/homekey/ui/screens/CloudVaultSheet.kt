@@ -184,6 +184,12 @@ fun CloudVaultSheet(
                 }
             }
 
+            // 1B. Wave 11 (v7.2.0): 1-Tap "Clean Photos vs. Ultra-Minimal" Density Toggle
+            com.geist.homekey.ui.components.CleanPhotoDensitySettingCard(
+                currentMode = state.wave11CleanVisuals.densityMode,
+                onSelectMode = { mode -> viewModel.setPhotoDensityMode(mode) },
+            )
+
             // 2. Sibling Geist Pixel App Quick Switcher (when installed on Pixel 10 Pro XL)
             if (commandCenterIntent != null || sidelineIntent != null) {
                 Card(
